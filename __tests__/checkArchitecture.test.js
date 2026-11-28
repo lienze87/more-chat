@@ -67,9 +67,22 @@ it('keeps ui independent from the app assembly layer', () => {
   expect(result.stderr).toContain('ui 不得依赖 app 组装层');
 });
 
+it('keeps features independent from the app assembly layer', () => {
+  const result = checkFixture({
+    'src/features/sample.ts': "import {AppRoot} from '../app/AppRoot';",
+    'src/app/AppRoot.ts': '',
+  });
+
+  expect(result.status).toBe(1);
+  expect(result.stderr).toContain('发现 1 处层次倒置');
+  expect(result.stderr).toContain('features 不得依赖 ui 或 app');
+});
+
 it.each([
   ['features', 'react-native'],
   ['features', 'react/jsx-runtime'],
+  ['features', 'react-dom'],
+  ['features', '@react-native-community/netinfo'],
   ['features', '@react-native-async-storage/async-storage'],
   ['utils', 'react-native/Libraries/Utilities/Platform'],
   ['utils', 'expo-crypto'],
@@ -82,6 +95,17 @@ it.each([
   expect(result.status).toBe(1);
   expect(result.stderr).toContain('发现 1 处层次倒置');
   expect(result.stderr).toContain(`${source}:1 -> ${specifier}`);
+});
+
+it.each([
+  ['require calls', "const platform = require('react-native');"],
+  ['import equals require', "import platform = require('react-native');"],
+])('checks layer boundaries for %s', (_syntax, source) => {
+  const result = checkFixture({'src/features/sample.ts': source});
+
+  expect(result.status).toBe(1);
+  expect(result.stderr).toContain('发现 1 处层次倒置');
+  expect(result.stderr).toContain('src/features/sample.ts:1 -> react-native');
 });
 
 it('keeps utils limited to pure cross-layer helpers', () => {

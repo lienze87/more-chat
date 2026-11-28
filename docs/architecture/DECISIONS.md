@@ -13,7 +13,8 @@
 混进同一提交。
 
 **后果**：提交历史即治理记录；跨批冲突需要显式合并。验证命令在 worktree 内执行，
-Windows 下 Jest 需显式设置 `NODE_OPTIONS=--experimental-vm-modules`。
+Windows 下 Jest 需显式设置 `NODE_OPTIONS=--experimental-vm-modules`（G-17 后已取消：
+`pnpm test` 直接在脚本里传 Node 参数，见 [`GOVERNANCE.md`](GOVERNANCE.md)）。
 
 ## ADR-0002：分层规则由脚本执行，而不是只写在文档里
 

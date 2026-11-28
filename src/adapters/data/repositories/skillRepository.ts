@@ -22,7 +22,8 @@ function parseStoredSkill(raw: string): SkillPackage | undefined {
     !name ||
     typeof description !== 'string' ||
     typeof enabled !== 'boolean' ||
-    !isRecord(files)
+    !isRecord(files) ||
+    Array.isArray(files)
   ) {
     return undefined;
   }

@@ -5,7 +5,8 @@ import {Keyboard, Platform} from 'react-native';
  * 键盘与输入区底部的避让状态。
  *
  * 原生端监听键盘事件；Web 端用 `visualViewport` 估算软键盘占用的高度，仅在
- * 输入框聚焦且页面未缩放时生效。
+ * 聊天页的多行输入框（react-native-web 渲染为 `textarea`）聚焦且页面未缩放时
+ * 生效。当前只服务聊天输入区，新增其它输入框时需要扩展这里的判定。
  */
 export function useKeyboardInset() {
   const [keyboardVisible, setKeyboardVisible] = useState(

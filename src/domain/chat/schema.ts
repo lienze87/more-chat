@@ -45,7 +45,9 @@ export type ServerToolCall = z.infer<typeof serverToolCallSchema>;
 const serverToolStepSchema = z.looseObject({
   index: z.number(),
   reasoning_content: z.string().optional(),
-  calls: z.array(serverToolCallSchema),
+  // 流式阶段可能先到只含推理的步骤；与 streamReducer 的 `step.calls ?? []`
+  // 对齐，避免缺 calls 的步骤让整段会话在冷启动时被丢弃。
+  calls: z.array(serverToolCallSchema).default([]),
 });
 export type ServerToolStep = z.infer<typeof serverToolStepSchema>;
 

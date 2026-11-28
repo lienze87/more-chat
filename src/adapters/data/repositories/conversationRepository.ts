@@ -44,13 +44,19 @@ export const conversationRepository = {
   async load(): Promise<Conversation[]> {
     const raw = await readJson(STORAGE_KEYS.conversations);
     const conversations: Conversation[] = [];
+    let skipped = 0;
     if (Array.isArray(raw)) {
       for (const value of raw) {
         const parsed = conversationSchema.safeParse(value);
         if (parsed.success) {
           conversations.push(parsed.data);
+        } else {
+          skipped += 1;
         }
       }
+    }
+    if (skipped > 0) {
+      console.warn(`[storage] skipped ${skipped} invalid conversation(s)`);
     }
     for (const conversation of conversations) {
       conversation.messages = conversation.messages.map(message =>
