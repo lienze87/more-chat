@@ -24,7 +24,8 @@ L0  utils/          跨层纯函数：文本、URL；不得依赖平台或状态
 
 oxlint 不做跨文件依赖分析，knip 只管未使用代码，两者都发现不了循环依赖与层次
 倒置。`pnpm arch` 通过 `scripts/check-architecture.mjs` 检查以下规则。脚本复用项目的
-TypeScript 解析器，读取静态导入、重导出、类型依赖和字面量 `import()`。
+TypeScript 解析器，读取静态导入、重导出、类型依赖、字面量 `import()`、`require()`
+和 `import x = require()`。
 
 | 规则                        | 约束                                                                            |
 | --------------------------- | ------------------------------------------------------------------------------- |
@@ -32,7 +33,7 @@ TypeScript 解析器，读取静态导入、重导出、类型依赖和字面量
 | `config`                    | 不得依赖 `src/` 内的模块                                                        |
 | `ui/primitives`、`ui/theme` | 不得依赖 features / adapters / app（主题由调用方注入）                          |
 | `ui`                        | 不得依赖 `app`（路由契约由 `ui/navigation` 拥有）                               |
-| `features`                  | 不得依赖 ui，也不得直接依赖 React Native / Expo 平台包                          |
+| `features`                  | 不得依赖 ui / app，也不得直接依赖 React Native / Expo / Web 平台包              |
 | `utils`                     | 只放纯函数；不得依赖 features / adapters / ui / app 或平台包                    |
 | `adapters`                  | 不得依赖 features / ui / app                                                    |
 | 全局                        | 任何模块级别的循环依赖                                                          |

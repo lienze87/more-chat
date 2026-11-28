@@ -83,6 +83,20 @@ describe('skillRepository', () => {
     await expect(skillRepository.load()).resolves.toEqual([]);
   });
 
+  it('skips records whose files field is an array', async () => {
+    jest.mocked(fileStorage.keys).mockResolvedValue(['skill/array-files']);
+    jest.mocked(fileStorage.read).mockResolvedValue(
+      JSON.stringify({
+        name: 'array-files',
+        description: 'array files',
+        enabled: true,
+        files: [],
+      }),
+    );
+
+    await expect(skillRepository.load()).resolves.toEqual([]);
+  });
+
   it('treats missing records as absent', async () => {
     jest.mocked(fileStorage.keys).mockResolvedValue(['skill/missing']);
     jest.mocked(fileStorage.read).mockResolvedValue(undefined);

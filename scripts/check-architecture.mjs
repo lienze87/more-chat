@@ -42,10 +42,17 @@ function dependencySpecifier(node) {
     return node.argument.literal;
   }
   if (
-    ts.isCallExpression(node) &&
-    node.expression.kind === ts.SyntaxKind.ImportKeyword
+    ts.isImportEqualsDeclaration(node) &&
+    ts.isExternalModuleReference(node.moduleReference)
   ) {
-    return node.arguments[0];
+    return node.moduleReference.expression;
+  }
+  if (ts.isCallExpression(node) && node.arguments.length > 0) {
+    const callee = node.expression;
+    const isRequire = ts.isIdentifier(callee) && callee.text === 'require';
+    if (isRequire || callee.kind === ts.SyntaxKind.ImportKeyword) {
+      return node.arguments[0];
+    }
   }
 }
 
@@ -139,12 +146,12 @@ const RULES = [
   },
   {
     from: /^src\/features\//,
-    to: /^src\/ui\//,
-    reason: 'features 不得依赖 UI',
+    to: /^src\/(?:ui|app)\//,
+    reason: 'features 不得依赖 ui 或 app',
   },
   {
     from: /^src\/(?:features|utils)\//,
-    to: /^(?:react|react-native(?:-[^/]+)?|expo(?:-[^/]+)?|@(?:expo|react-native|react-native-async-storage|react-navigation)\/[^/]+)(?:\/|$)/,
+    to: /^(?:react|react-dom|react-native(?:-[^/]+)?|expo(?:-[^/]+)?|@(?:expo|react-native|react-native-async-storage|react-native-community|react-navigation)\/[^/]+)(?:\/|$)/,
     reason: 'features 和 utils 不得直接依赖平台包',
   },
   {

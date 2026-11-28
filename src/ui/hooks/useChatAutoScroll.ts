@@ -42,6 +42,7 @@ export function useChatAutoScroll() {
     () => () => {
       if (scrollFrame.current !== null) {
         cancelAnimationFrame(scrollFrame.current);
+        scrollFrame.current = null;
       }
     },
     [],

@@ -131,6 +131,9 @@ App.tsx
 | G-22 | `domain` 两条分层规则重复命中同一平台导入，报错重复且难读                         | 合并为单条叶子规则并补 fixture                   | 低   | 门禁自测 + arch                       | done                                     |
 | G-23 | 外链打开在 Markdown、引用列表、工具卡片、设置页各写一份 `Linking.openURL().catch` | 收敛到 adapters/platform/linking                 | 低   | typecheck + web export                | done                                     |
 | G-24 | `TextField` 把 Web 按压样式套在输入框上，禁用文本选中且显示 pointer 光标          | 输入框不再套 `webPointer`                        | 低   | typecheck + web export                | done                                     |
+| G-25 | 架构门禁漏检 `features -> app`、`react-dom` 与 `require` 导入                     | 补齐规则并加 fixture                             | 低   | 门禁自测 + arch                       | done                                     |
+| G-26 | `skillRepository` 把数组当作合法 `files`，损坏记录未被隔离                        | 拒绝数组并补单测                                 | 低   | repository 单测                       | done                                     |
+| G-27 | 冷启动丢弃会话时无任何记录；schema 要求 `calls`，reducer 却允许缺失               | 丢弃计数日志；schema 与 reducer 对齐             | 低   | 仓储 / schema 单测                    | done                                     |
 
 ## 每轮闭环
 
@@ -156,17 +159,17 @@ App.tsx
 
 ## 当前进展
 
-治理分支 `arch/entropy` 已完成 23 项任务（G-01 至 G-24 中除 G-12 外的全部条目），
+治理分支 `arch/entropy` 已完成 26 项任务（G-01 至 G-27 中除 G-12 外的全部条目），
 保留 G-12 一项待确认事项。当前状态：
 
 | 检查                | 当前结果                                     |
 | ------------------- | -------------------------------------------- |
-| `pnpm arch`         | 110 个模块，396 条内部依赖边，0 循环，0 倒置 |
+| `pnpm arch`         | 110 个模块，397 条内部依赖边，0 循环，0 倒置 |
 | `pnpm typecheck`    | 通过                                         |
 | `pnpm lint`         | 0 warning / 0 error                          |
 | `pnpm knip`         | 通过                                         |
 | `pnpm format:check` | 通过                                         |
-| Jest                | 33 个 suite / 257 个用例通过                 |
+| Jest                | 33 个 suite / 270 个用例通过                 |
 | `pnpm check`        | 通过（格式、lint、架构、类型、knip、测试）   |
 | Expo Web 导出       | 通过                                         |
 | Expo Android 导出   | 通过                                         |
