@@ -7,9 +7,10 @@ import {z} from 'zod';
  * 先改这里，仓储与 UI 会同时得到约束。
  */
 
-const toolActionSchema = z.object({type: z.string()}).catchall(z.unknown());
+// 多轮请求会原样回传服务端工具载荷，包括各层的扩展字段。
+const toolActionSchema = z.looseObject({type: z.string()});
 
-const toolSourceSchema = z.object({
+const toolSourceSchema = z.looseObject({
   type: z.string().optional(),
   url: z.string(),
   title: z.string().optional(),
@@ -21,13 +22,13 @@ const toolSourceSchema = z.object({
 });
 export type ToolSource = z.infer<typeof toolSourceSchema>;
 
-const toolPageSchema = z.object({
+const toolPageSchema = z.looseObject({
   url: z.string(),
   title: z.string().nullish(),
   published_at: z.string().nullish(),
 });
 
-const serverToolCallSchema = z.object({
+const serverToolCallSchema = z.looseObject({
   index: z.number(),
   id: z.string(),
   type: z.string(),
@@ -37,11 +38,11 @@ const serverToolCallSchema = z.object({
   sources: z.array(toolSourceSchema).optional(),
   page: toolPageSchema.optional(),
   signature: z.string().optional(),
-  error: z.object({code: z.string().optional()}).optional(),
+  error: z.looseObject({code: z.string().optional()}).optional(),
 });
 export type ServerToolCall = z.infer<typeof serverToolCallSchema>;
 
-const serverToolStepSchema = z.object({
+const serverToolStepSchema = z.looseObject({
   index: z.number(),
   reasoning_content: z.string().optional(),
   calls: z.array(serverToolCallSchema),
@@ -74,7 +75,7 @@ const clientToolCallSchema = z.object({
 });
 export type ClientToolCall = z.infer<typeof clientToolCallSchema>;
 
-const citationAnnotationSchema = z.object({
+export const citationAnnotationSchema = z.object({
   type: z.literal('url_citation'),
   url_citation: z.object({
     url: z.string(),

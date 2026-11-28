@@ -67,21 +67,26 @@ it('keeps ui independent from the app assembly layer', () => {
   expect(result.stderr).toContain('ui 不得依赖 app 组装层');
 });
 
-it('keeps feature code independent from platform packages', () => {
+it.each([
+  ['features', 'react-native'],
+  ['features', 'react/jsx-runtime'],
+  ['features', '@react-native-async-storage/async-storage'],
+  ['utils', 'react-native/Libraries/Utilities/Platform'],
+  ['utils', 'expo-crypto'],
+])('rejects platform imports from %s to %s', (layer, specifier) => {
+  const source = `src/${layer}/sample.ts`;
   const result = checkFixture({
-    'src/features/sample.ts': "import {Platform} from 'react-native';",
+    [source]: `import '${specifier}';`,
   });
 
   expect(result.status).toBe(1);
   expect(result.stderr).toContain('发现 1 处层次倒置');
-  expect(result.stderr).toContain(
-    'features 通过 adapters/platform 访问平台能力',
-  );
+  expect(result.stderr).toContain(`${source}:1 -> ${specifier}`);
 });
 
 it('keeps utils limited to pure cross-layer helpers', () => {
   const result = checkFixture({
-    'src/utils/format.ts': "import {getRandomValues} from 'expo-crypto';",
+    'src/utils/format.ts': "import 'zustand/vanilla';",
   });
 
   expect(result.status).toBe(1);

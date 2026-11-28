@@ -1,5 +1,4 @@
 import type {
-  CitationAnnotation,
   ServerToolEvent,
   ServerToolStep,
   Usage,
@@ -71,7 +70,7 @@ export interface ChunkDelta {
   role?: string;
   content?: string | null;
   reasoning_content?: string | null;
-  annotations?: CitationAnnotation[];
+  annotations?: unknown;
   server_tool_calls?: ServerToolStep[];
   tool_calls?: ApiToolCallDelta[];
   title?: string;

@@ -143,15 +143,14 @@ const RULES = [
     reason: 'features 不得依赖 UI',
   },
   {
-    from: /^src\/features\//,
-    to: /^(?:react|react-native|react-native-.*|expo(?:\/.*)?|expo-.*|@expo\/.*|@react-native\/.*|@react-navigation\/.*)$/,
-    reason:
-      'features 通过 adapters/platform 访问平台能力，保持可脱离 React 测试',
+    from: /^src\/(?:features|utils)\//,
+    to: /^(?:react|react-native(?:-[^/]+)?|expo(?:-[^/]+)?|@(?:expo|react-native|react-native-async-storage|react-navigation)\/[^/]+)(?:\/|$)/,
+    reason: 'features 和 utils 不得直接依赖平台包',
   },
   {
     from: /^src\/utils\//,
-    to: /^(?:react|react-native|react-native-.*|expo(?:\/.*)?|expo-.*|@expo\/.*|@react-native\/.*|@react-navigation\/.*|zustand)$|^src\/(?:features|adapters|ui|app)\//,
-    reason: 'utils 只放跨层纯函数；平台实现与状态放 features/adapters',
+    to: /^zustand(?:\/|$)|^src\/(?:features|adapters|ui|app)\//,
+    reason: 'utils 只放跨层纯函数；状态放 features/adapters',
   },
   {
     from: /^src\/adapters\//,

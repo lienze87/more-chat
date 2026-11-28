@@ -3,6 +3,7 @@ import type {
   ApiToolCallDelta,
   ChatCompletionChunk,
 } from '../../adapters/api/types';
+import {citationAnnotationSchema} from '../../domain/chat/schema';
 import type {
   AssistantMessage,
   AssistantSegment,
@@ -354,8 +355,12 @@ export function applyStreamChunk(
   if (delta.tool_calls && delta.tool_calls.length > 0) {
     next = applyToolCallDeltas(next, delta.tool_calls);
   }
-  if (delta.annotations) {
-    next = {...next, annotations: delta.annotations};
+  if (Array.isArray(delta.annotations)) {
+    const annotations = delta.annotations.flatMap(annotation => {
+      const parsed = citationAnnotationSchema.safeParse(annotation);
+      return parsed.success ? [parsed.data] : [];
+    });
+    next = {...next, annotations};
   }
   if (delta.title) {
     next = {...next, title: delta.title};
