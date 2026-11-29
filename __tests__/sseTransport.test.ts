@@ -84,6 +84,23 @@ it('posts an SSE request and decodes UTF-8 across chunks before flushing the tai
   expect(onError).not.toHaveBeenCalled();
 });
 
+it('reports the response status and request id before streaming', async () => {
+  mockFetch.mockResolvedValueOnce({
+    ok: true,
+    status: 200,
+    headers: new Headers({'x-request-id': 'req-9'}),
+    body: new ReadableStream({
+      start(controller) {
+        controller.close();
+      },
+    }),
+  } as Awaited<ReturnType<typeof fetch>>);
+  const onResponse = jest.fn();
+  const {finished} = open({onResponse});
+  await finished;
+  expect(onResponse).toHaveBeenCalledWith(200, 'req-9');
+});
+
 it('emits complete events while the response is still open', async () => {
   let stream!: ReadableStreamDefaultController<Uint8Array>;
   response(
