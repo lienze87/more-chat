@@ -150,6 +150,14 @@ export function commitConversationEvent(
     const session = sessions.get(id);
     if (!session) throw new Error('对话已不存在。');
     const previous = session.projection.conversation;
+    if (
+      payload.type === 'conversation.title.updated' &&
+      payload.titleSource !== 'user' &&
+      (previous?.titleSource === 'user' ||
+        (payload.titleSource === 'auto' && previous?.title === payload.title))
+    ) {
+      return session.projection;
+    }
     try {
       const projection = await append(id, session, payload);
       if (projection.conversation !== previous) {
@@ -234,7 +242,12 @@ export const useChatStore = create<ChatState>()(set => ({
       for (const id of ids) {
         try {
           const facts = await readFacts(id);
-          if (facts.issues.some(issue => issue.reason === 'version')) {
+          const deleted =
+            facts.events.at(0)?.payload.type === 'conversation.deleted';
+          if (
+            !deleted &&
+            facts.issues.some(issue => issue.reason === 'version')
+          ) {
             // 不做跨版本兼容：旧契约日志直接丢弃，避免永久 blocked。
             if (writable) {
               await conversationLog.remove(id);
@@ -244,8 +257,6 @@ export const useChatStore = create<ChatState>()(set => ({
             }
             continue;
           }
-          const deleted =
-            facts.events.at(0)?.payload.type === 'conversation.deleted';
           const blocked = facts.issues.some(
             issue => issue.reason !== 'uncommitted',
           );

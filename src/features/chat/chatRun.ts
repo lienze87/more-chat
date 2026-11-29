@@ -113,19 +113,24 @@ export function createChatRunController(deps: ChatRunDeps) {
     let writing: Promise<void> | undefined;
     let handle: StreamChatHandle | undefined;
     let finished = false;
-    let flushRequested = false;
     let firstChunkMs: number | undefined;
     let finishReason: string | null | undefined;
     let usage: ChatCompletionChunk['usage'];
     let diagnostics: StreamDiagnostics | undefined;
 
-    const flush = () => {
+    const writePending = () => {
       clearTimeout(timer);
       timer = undefined;
       if (pending.length === 0) return Promise.resolve();
       const chunks = pending;
       pending = [];
-      return commit({type: 'model.delta_batch', runId, round, chunks});
+      const batch = commit({type: 'model.delta_batch', runId, round, chunks});
+      writing = batch;
+      void batch.then(() => {
+        writing = undefined;
+        return schedule();
+      }, close);
+      return batch;
     };
 
     const close = (error?: unknown) => {
@@ -139,35 +144,17 @@ export function createChatRunController(deps: ChatRunDeps) {
 
     const schedule = () => {
       if (finished || writing || timer !== undefined || !pending.length) return;
-      timer = setTimeout(flushNow, CHAT_LIMITS.streamFlushIntervalMs);
+      timer = setTimeout(writePending, CHAT_LIMITS.streamFlushIntervalMs);
     };
 
-    const flushNow = () => {
-      if (finished || !pending.length) return;
-      if (writing) {
-        flushRequested = true;
-        return;
-      }
-      flushRequested = false;
-      writing = flush();
-      void observeWrite(writing);
-    };
-
-    const observeWrite = async (batch: Promise<void>) => {
-      try {
-        await batch;
-      } catch (error) {
-        close(error);
-        return;
-      }
-      writing = undefined;
-      if (flushRequested) flushNow();
-      else schedule();
-    };
-    // 退到后台时等待当前批次落盘后再提交剩余 chunk。
+    // 退到后台或传输结束时，等当前批次落盘后再提交剩余 chunk。
     const drain = async () => {
-      if (writing) await writing;
-      await flush();
+      let inFlight = writing;
+      while (inFlight) {
+        await inFlight;
+        inFlight = writing;
+      }
+      await writePending();
     };
     flushActiveStream = drain;
 
@@ -210,8 +197,7 @@ export function createChatRunController(deps: ChatRunDeps) {
 
     const error = await transportEnded;
     try {
-      await writing;
-      await flush();
+      await drain();
       const outcome = signal.aborted
         ? 'cancelled'
         : error !== undefined &&
@@ -267,16 +253,8 @@ export function createChatRunController(deps: ChatRunDeps) {
           item.id === assistantId && item.role === 'assistant',
       );
     const syncAutoTitle = async () => {
-      const current = conversation();
       const title = assistant()?.title?.trim();
-      if (
-        !current ||
-        current.titleSource === 'user' ||
-        !title ||
-        current.title === title
-      ) {
-        return;
-      }
+      if (!title) return;
       await commit({
         type: 'conversation.title.updated',
         title,
@@ -295,14 +273,11 @@ export function createChatRunController(deps: ChatRunDeps) {
     });
     inputCommitted = true;
     if (run.initialTitle) {
-      const current = conversation();
-      if (current && current.titleSource !== 'user') {
-        await commit({
-          type: 'conversation.title.updated',
-          title: run.initialTitle,
-          titleSource: 'fallback',
-        });
-      }
+      await commit({
+        type: 'conversation.title.updated',
+        title: run.initialTitle,
+        titleSource: 'fallback',
+      });
     }
 
     let outcome: RunOutcome = 'aborted';
