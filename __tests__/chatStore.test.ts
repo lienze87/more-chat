@@ -268,6 +268,44 @@ it.each([true, false])(
   },
 );
 
+it('reopens a cleared conversation when the old log occupied the next segment', async () => {
+  const {id} = await store().createConversation();
+  files.set(`${id}.2.jsonl`, 'invalid\n');
+  files.set(`${id}.4.jsonl`, 'old data\n');
+  await store().hydrate();
+  expect(store().storageError).toContain('损坏');
+
+  await removeConversationHistory(id, false);
+  await store().renameConversation(id, '清空后的标题');
+  await store().hydrate();
+
+  expect([...files.keys()]).toEqual([`${id}.5.jsonl`]);
+  expect(store().storageError).toBeUndefined();
+  expect(store().conversations).toEqual([
+    expect.objectContaining({id, title: '清空后的标题', messages: []}),
+  ]);
+});
+
+it('keeps the deletion marker until all segments are removed, including after a gap', async () => {
+  const {id} = await store().createConversation();
+  const laterSegment = `${id}.3.jsonl`;
+  files.set(laterSegment, 'old data\n');
+  await store().hydrate();
+  const remove = logStorage.remove.getMockImplementation();
+  if (!remove) throw new Error('Missing log storage mock');
+  logStorage.remove
+    .mockImplementationOnce(remove)
+    .mockRejectedValueOnce(new Error('cleanup interrupted'));
+
+  await removeConversationHistory(id, true);
+  expect(store().conversations).toEqual([]);
+  expect([...files.keys()]).toEqual([laterSegment, `${id}.4.jsonl`]);
+
+  await store().hydrate();
+  expect(store().conversations).toEqual([]);
+  expect([...files.keys()]).toEqual([]);
+});
+
 it('removes every log segment on clear-all, including undeclared ids', async () => {
   const {id} = await start();
   files.set(

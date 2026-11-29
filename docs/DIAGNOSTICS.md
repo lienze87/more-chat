@@ -48,8 +48,9 @@
 日志或写入失败时，内存投影也会把未闭合运行收尾为 `aborted`，不会永久停在
 `streaming`。
 
-清空从新分段提交空历史，保留会话 ID 和标题，然后移除旧分段。删除时先提交删除
-标记，再移除旧分段和标记。应用退出导致清理未完成时，启动会从已提交的标记继续
+清空和删除均在现有所有分段之后写入新根，日志损坏时位置可能跳过被舍弃的分段。
+清空提交空历史，保留会话 ID 和标题，然后移除旧分段。删除先提交删除标记，再移除
+该会话的其他分段，最后移除标记。应用退出导致清理未完成时，启动会从已提交的标记继续
 清理；清理失败只记录告警，不把已经完成的清空/删除报成失败。清空全部会删除所有
 分段，包括界面上不可见的损坏或旧版本日志。
 
@@ -75,7 +76,8 @@
 
 ```bash
 pnpm test --runInBand __tests__/conversationLog.test.ts \
-  __tests__/chatStore.test.ts __tests__/chatEngine.test.ts
+  __tests__/chatStore.test.ts __tests__/chatEngine.test.ts \
+  __tests__/chatEngine.persistence.test.ts
 pnpm check
 pnpm export:android
 pnpm export:web

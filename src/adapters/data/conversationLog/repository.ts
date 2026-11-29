@@ -193,7 +193,7 @@ export const conversationLog = {
   async append(
     event: ConversationEvent,
     cursor: LogCursor,
-    newSegment = false,
+    newRoot = false,
   ): Promise<LogCursor> {
     const id = event.conversationId;
     if (
@@ -202,34 +202,46 @@ export const conversationLog = {
     ) {
       throw new Error('日志写入位置无效。');
     }
-    const line = JSON.stringify(event) + '\n';
+    // A reset must sort after every existing segment, including damaged ones.
+    const position = newRoot
+      ? Math.max(
+          event.position,
+          (segments(await logStorage.names(), id).at(-1) ?? 0) + 1,
+        )
+      : event.position;
+    if (!Number.isSafeInteger(position)) {
+      throw new Error('日志写入位置无效。');
+    }
+    const line = JSON.stringify({...event, position}) + '\n';
     const bytes = strToU8(line).length;
     let start = cursor.start;
     let occupied = cursor.bytes;
     if (
-      newSegment ||
+      newRoot ||
       cursor.torn ||
       (occupied && occupied + bytes > CONVERSATION_LOG.segmentBytes)
     ) {
-      start = event.position;
+      start = position;
       occupied = 0;
     }
     const name = segmentName(id, start);
     // A torn first record already occupies this segment name. Reuse only its
     // position, removing the uncommitted bytes before appending the replacement.
-    if (start === event.position && cursor.start === start && cursor.torn) {
+    if (start === position && cursor.start === start && cursor.torn) {
       await logStorage.remove(name);
     }
     await logStorage.append(name, line);
-    return {position: event.position, start, bytes: occupied + bytes};
+    return {position, start, bytes: occupied + bytes};
   },
 
-  async prune(id: string, before: number, deleted: boolean): Promise<void> {
+  async prune(id: string, root: number, deleted: boolean): Promise<void> {
     const starts = segments(await logStorage.names(), id);
     for (const start of starts) {
-      if (start < before) await logStorage.remove(segmentName(id, start));
+      if (start !== root && (deleted || start < root)) {
+        await logStorage.remove(segmentName(id, start));
+      }
     }
-    if (deleted) await logStorage.remove(segmentName(id, before));
+    if (deleted) await logStorage.remove(segmentName(id, root));
   },
 
   async remove(id: string): Promise<void> {
