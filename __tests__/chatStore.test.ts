@@ -1,314 +1,341 @@
-import AsyncStorage from '@react-native-async-storage/async-storage';
-import {STORAGE_KEYS} from '../src/config/appConfig';
-import type {
-  AssistantMessage,
-  ChatMessage,
-  Conversation,
-} from '../src/domain/chat/types';
 import {
+  commitConversationEvent,
   ensureLaunchConversation,
-  flushConversations,
-  sortConversationsByRecency,
+  readConversationFacts,
+  removeAllConversationData,
+  removeConversationHistory,
   useChatStore,
 } from '../src/features/chat/chatStore';
-import {createAssistantMessage} from '../src/features/chat/streamReducer';
+import {buildApiMessages} from '../src/adapters/api/requestBuilder';
+import {buildConversationDiagnostics} from '../src/features/chat/exportConversationJournal';
+import type {ConversationEventInput} from '../src/domain/chat/conversationEvent';
+import type {createLogStorageMock} from '../test-support/conversationLogStorage';
 
-const conversation = (
-  id: string,
-  overrides: Partial<Conversation> = {},
-): Conversation => ({
-  id,
-  title: '新对话',
-  titleSource: 'fallback',
-  createdAt: 1,
-  updatedAt: 1,
-  messages: [],
-  ...overrides,
-});
+jest.mock('../src/adapters/data/conversationLog/storage', () =>
+  jest
+    .requireActual('../test-support/conversationLogStorage')
+    .createLogStorageMock(),
+);
 
-const userMessage = (id: string, content: string): ChatMessage => ({
-  id,
-  role: 'user',
-  envInfo: '<env_info>测试</env_info>',
-  reminder: '2026-11-22,星期日,上海,App,中文',
-  content,
-  createdAt: 1,
-  status: 'complete',
-});
+const {files, logStorage} = jest.requireMock<
+  ReturnType<typeof createLogStorageMock>
+>('../src/adapters/data/conversationLog/storage');
 
-const assistantMessage = (
-  id: string,
-  overrides: Partial<AssistantMessage> = {},
-): AssistantMessage => ({...createAssistantMessage(id, 1), ...overrides});
+const store = useChatStore.getState;
+const model = {runId: 'run', round: 0};
+const secret = 'private content';
 
-const readPersisted = async (): Promise<Conversation[]> => {
-  const raw = await AsyncStorage.getItem(STORAGE_KEYS.conversations);
-  return raw ? (JSON.parse(raw) as Conversation[]) : [];
-};
-
-describe('chatStore', () => {
-  beforeEach(async () => {
-    jest.useFakeTimers();
-    await AsyncStorage.clear();
-    useChatStore.setState({
-      conversations: [],
-      streaming: null,
-      hydrated: false,
-    });
+async function start() {
+  const {id} = await store().createConversation();
+  const commit = (payload: ConversationEventInput) =>
+    commitConversationEvent(id, payload);
+  await commit({
+    type: 'run.started',
+    assistantId: 'answer',
+    operation: {
+      kind: 'send',
+      user: {
+        id: 'user',
+        role: 'user',
+        status: 'complete',
+        createdAt: 1,
+        content: secret,
+        reminder: 'time',
+        envInfo: 'env',
+      },
+    },
+    runId: model.runId,
+    model: 'model',
+    appVersion: 'test',
+    platform: 'android',
   });
+  await commit({type: 'model.started', ...model});
+  return {id, commit};
+}
 
-  afterEach(() => {
-    jest.clearAllTimers();
-    jest.useRealTimers();
-  });
-
-  it('hydrates persisted conversations newest first and repairs interrupted streams', async () => {
-    await AsyncStorage.setItem(
-      STORAGE_KEYS.conversations,
-      JSON.stringify([
-        conversation('old', {
-          updatedAt: 5,
-          messages: [userMessage('u1', '旧'), assistantMessage('a1')],
-        }),
-        conversation('new', {updatedAt: 9}),
-      ]),
-    );
-
-    await useChatStore.getState().hydrate();
-
-    const state = useChatStore.getState();
-    expect(state.hydrated).toBe(true);
-    expect(state.conversations.map(item => item.id)).toEqual(['new', 'old']);
-    // 冷启动时仍在 streaming 的历史消息会被修复成 aborted，避免永久转圈。
-    const restored = state.conversations[1].messages[1] as AssistantMessage;
-    expect(restored.status).toBe('aborted');
-  });
-
-  it('prepends a blank conversation and persists it', async () => {
-    useChatStore.setState({conversations: [conversation('existing')]});
-
-    const created = useChatStore.getState().createConversation();
-
-    expect(useChatStore.getState().conversations[0].id).toBe(created.id);
-    expect(created.messages).toEqual([]);
-
-    await flushConversations();
-    expect((await readPersisted()).map(item => item.id)).toContain(created.id);
-  });
-
-  it('fills a fallback title only on the first exchange', () => {
-    const created = conversation('c1');
-    useChatStore.setState({conversations: [created]});
-
-    useChatStore
-      .getState()
-      .startExchange(
-        'c1',
-        userMessage('u1', '帮我写一个排序算法'),
-        assistantMessage('a1'),
-      );
-
-    expect(useChatStore.getState().conversations[0].title).toBe(
-      '帮我写一个排序算法',
-    );
-    expect(useChatStore.getState().conversations[0].titleSource).toBe(
-      'fallback',
-    );
-
-    const rename = useChatStore.getState().renameConversation;
-    rename('c1', '自定义标题');
-    useChatStore
-      .getState()
-      .startExchange(
-        'c1',
-        userMessage('u2', '再来一个'),
-        assistantMessage('a2'),
-      );
-
-    expect(useChatStore.getState().conversations[0].title).toBe('自定义标题');
-  });
-
-  it('merges stream chunks into the streaming assistant message', () => {
-    useChatStore.setState({
-      conversations: [conversation('c1', {messages: [assistantMessage('a1')]})],
-    });
-
-    useChatStore.getState().appendAssistantChunks('c1', 'a1', [
-      {id: 'chunk', choices: [{index: 0, delta: {content: '你'}}]},
-      {id: 'chunk', choices: [{index: 0, delta: {content: '好'}}]},
-    ]);
-
-    const message = useChatStore.getState().conversations[0]
-      .messages[0] as AssistantMessage;
-    expect(message.content).toBe('你好');
-    expect(message.segments).toEqual([
-      {kind: 'text', id: 'a1-seg0', text: '你好'},
-    ]);
-  });
-
-  it('ignores chunks for unknown conversations or messages', () => {
-    useChatStore.setState({
-      conversations: [conversation('c1', {messages: [assistantMessage('a1')]})],
-    });
-
-    useChatStore
-      .getState()
-      .appendAssistantChunks('nope', 'a1', [
-        {id: 'chunk', choices: [{index: 0, delta: {content: 'x'}}]},
-      ]);
-    useChatStore
-      .getState()
-      .appendAssistantChunks('c1', 'nope', [
-        {id: 'chunk', choices: [{index: 0, delta: {content: 'x'}}]},
-      ]);
-
-    const message = useChatStore.getState().conversations[0]
-      .messages[0] as AssistantMessage;
-    expect(message.content).toBe('');
-  });
-
-  it('applies message updaters through updateAssistantMessage', () => {
-    useChatStore.setState({
-      conversations: [conversation('c1', {messages: [assistantMessage('a1')]})],
-    });
-
-    useChatStore.getState().updateAssistantMessage('c1', 'a1', current => ({
-      ...current,
-      status: 'error',
-      error: '网络连接失败',
-    }));
-
-    const message = useChatStore.getState().conversations[0]
-      .messages[0] as AssistantMessage;
-    expect(message.status).toBe('error');
-    expect(message.error).toBe('网络连接失败');
-  });
-
-  it('does not touch state for unknown conversations or messages', () => {
-    useChatStore.setState({
-      conversations: [conversation('c1', {messages: [assistantMessage('a1')]})],
-    });
-    const before = useChatStore.getState();
-
-    useChatStore
-      .getState()
-      .updateAssistantMessage('missing', 'a1', message => ({
-        ...message,
-        status: 'error',
-      }));
-    expect(useChatStore.getState()).toBe(before);
-
-    useChatStore
-      .getState()
-      .updateAssistantMessage('c1', 'missing', message => ({
-        ...message,
-        status: 'error',
-      }));
-    expect(useChatStore.getState()).toBe(before);
-  });
-
-  it('truncates from a message so regenerate can rewrite it and later turns', () => {
-    useChatStore.setState({
-      conversations: [
-        conversation('c1', {
-          messages: [
-            userMessage('u1', '第一个问题'),
-            assistantMessage('a1'),
-            userMessage('u2', '追问'),
-            assistantMessage('a2'),
+async function startTool() {
+  const session = await start();
+  await session.commit({
+    type: 'model.delta_batch',
+    ...model,
+    chunks: [
+      {
+        at: 1,
+        chunk: {
+          choices: [
+            {
+              delta: {
+                tool_calls: [
+                  {
+                    index: 0,
+                    id: 'call',
+                    function: {name: 'write_file', arguments: secret},
+                  },
+                ],
+              },
+              finish_reason: 'tool_calls',
+            },
           ],
-        }),
-      ],
-    });
-
-    useChatStore.getState().truncateFrom('c1', 'a1');
-
-    expect(
-      useChatStore.getState().conversations[0].messages.map(item => item.id),
-    ).toEqual(['u1']);
+        },
+      },
+    ],
   });
-
-  it('ignores truncation for unknown messages', () => {
-    useChatStore.setState({
-      conversations: [
-        conversation('c1', {
-          messages: [userMessage('u1', '问题'), assistantMessage('a1')],
-        }),
-      ],
-    });
-
-    useChatStore.getState().truncateFrom('c1', 'missing');
-
-    expect(useChatStore.getState().conversations[0].messages).toHaveLength(2);
+  await session.commit({type: 'model.ended', ...model, outcome: 'done'});
+  await session.commit({
+    type: 'tool.started',
+    ...model,
+    toolCallId: 'call',
+    toolName: 'write_file',
   });
+  return session;
+}
 
-  it('removes only the requested conversation', () => {
-    useChatStore.setState({
-      conversations: [conversation('c1'), conversation('c2')],
-    });
+let warnSpy: jest.SpyInstance;
 
-    useChatStore.getState().deleteConversation('c1');
+beforeEach(async () => {
+  files.clear();
+  jest.clearAllMocks();
+  warnSpy = jest.spyOn(console, 'warn').mockImplementation();
+  await store().hydrate();
+});
 
-    expect(useChatStore.getState().conversations.map(item => item.id)).toEqual([
-      'c2',
-    ]);
-  });
+afterEach(() => {
+  warnSpy.mockRestore();
+});
 
-  it('does not override a user title with the model generated one', () => {
-    useChatStore.setState({
-      conversations: [
-        conversation('c1', {title: '我的标题', titleSource: 'user'}),
-      ],
-    });
-
-    useChatStore.getState().applyAutoTitle('c1', '模型标题');
-
-    expect(useChatStore.getState().conversations[0].title).toBe('我的标题');
-  });
-
-  it('reuses the latest blank conversation on launch', () => {
-    const blank = conversation('blank', {updatedAt: 100});
-    useChatStore.setState({
-      conversations: [
-        blank,
-        conversation('used', {
-          updatedAt: 200,
-          messages: [userMessage('u1', 'x')],
-        }),
-      ],
-    });
-
-    expect(ensureLaunchConversation().id).toBe('blank');
-  });
-
-  it('creates a conversation when everything else has messages', () => {
-    useChatStore.setState({
-      conversations: [
-        conversation('used', {
-          updatedAt: 200,
-          messages: [userMessage('u1', 'x')],
-        }),
-      ],
-    });
-
-    const created = ensureLaunchConversation();
-
-    expect(created.id).not.toBe('used');
-    expect(useChatStore.getState().conversations).toHaveLength(2);
-  });
-
-  it('sorts conversations by recency without mutating the input', () => {
-    const input = [
-      conversation('a', {updatedAt: 1}),
-      conversation('b', {updatedAt: 3}),
-      conversation('c', {updatedAt: 2}),
-    ];
-
-    expect(sortConversationsByRecency(input).map(item => item.id)).toEqual([
-      'b',
-      'c',
-      'a',
-    ]);
-    expect(input.map(item => item.id)).toEqual(['a', 'b', 'c']);
+it('reuses a blank launch conversation and restores its manually chosen title', async () => {
+  const conversation = await ensureLaunchConversation();
+  expect(conversation).toBeDefined();
+  expect(await ensureLaunchConversation()).toBe(conversation);
+  if (!conversation) throw new Error('Missing conversation');
+  await store().renameConversation(conversation.id, '私有标题');
+  await store().hydrate();
+  expect(store().conversations[0]).toMatchObject({
+    id: conversation.id,
+    title: '私有标题',
+    titleSource: 'user',
   });
 });
+
+it('rebuilds the same messages, thinking time and signed model history from JSONL', async () => {
+  const {id, commit} = await start();
+  await commit({
+    type: 'model.delta_batch',
+    ...model,
+    chunks: [
+      {at: 101, chunk: {choices: [{delta: {reasoning_content: 'think'}}]}},
+      {
+        at: 102,
+        chunk: {
+          choices: [
+            {
+              delta: {
+                content: 'answer',
+                title: '标题',
+                server_tool_calls: [
+                  {
+                    index: 0,
+                    reasoning_content: 'signed reasoning',
+                    calls: [
+                      {
+                        id: 'server-call',
+                        index: 0,
+                        type: 'server',
+                        kind: 'search',
+                        action: {type: 'search', query: 'query'},
+                        signature: 'signed',
+                      },
+                    ],
+                  },
+                ],
+              },
+              finish_reason: 'stop',
+            },
+          ],
+        },
+      },
+    ],
+  });
+  await commit({type: 'model.ended', ...model, outcome: 'done'});
+  await commit({type: 'run.ended', runId: model.runId, outcome: 'complete'});
+  const expected = store().conversations[0];
+  const expectedHistory = buildApiMessages(expected);
+  expect(expected.messages[1]).toMatchObject({
+    segments: [
+      expect.objectContaining({startedAt: 101, endedAt: 102}),
+      expect.anything(),
+      expect.anything(),
+    ],
+  });
+  expect(JSON.stringify(expectedHistory)).toContain('"signature":"signed"');
+  useChatStore.setState({conversations: []});
+  await store().hydrate();
+  expect(store().conversations).toEqual([expected]);
+  expect(buildApiMessages(store().conversations[0])).toEqual(expectedHistory);
+  expect((await readConversationFacts(id)).issues).toEqual([]);
+});
+
+it('recovers a torn tool tail exactly once and quotes no private payload in diagnostics', async () => {
+  const {id} = await startTool();
+  const name = [...files.keys()][0];
+  files.set(name, files.get(name) + '{"half":');
+  await store().hydrate();
+  const restored = store().conversations[0];
+  expect(restored.messages.at(-1)).toMatchObject({
+    status: 'aborted',
+    clientToolCalls: [
+      {id: 'call', status: 'failed', error: '工具调用已中断，执行结果未知。'},
+    ],
+  });
+  const exported = await buildConversationDiagnostics(id);
+  expect(exported).toContain('"outcome":"unknown"');
+  expect(exported).toContain('"outcome":"interrupted"');
+  expect(exported).toContain('"reason":"uncommitted"');
+  expect(exported).not.toContain(secret);
+  const written = logStorage.append.mock.calls.length;
+  await store().hydrate();
+  expect(store().conversations[0]).toEqual(restored);
+  expect(logStorage.append).toHaveBeenCalledTimes(written);
+});
+
+it('stops at an invalid committed record, without manufacturing a recovery outcome', async () => {
+  const {id} = await start();
+  const name = [...files.keys()][0];
+  files.set(name, files.get(name) + 'invalid\n');
+  const written = logStorage.append.mock.calls.length;
+  await store().hydrate();
+  expect(store().storageError).toContain('损坏');
+  // 日志损坏时无法补记终态，但内存投影仍要收尾，不能永久停在 streaming。
+  expect(store().conversations[0].messages.at(-1)?.status).toBe('aborted');
+  expect((await readConversationFacts(id)).issues).toEqual([
+    {
+      reason: 'invalid',
+      position: 4,
+      segment: `${id}.1.jsonl`,
+      line: 4,
+    },
+  ]);
+  await expect(store().renameConversation(id, '新标题')).rejects.toThrow(
+    '暂不可写',
+  );
+  expect(logStorage.append).toHaveBeenCalledTimes(written);
+});
+
+it('publishes only committed records and stops appending after a storage failure', async () => {
+  const {id, commit} = await start();
+  logStorage.append.mockRejectedValueOnce(new Error('disk full'));
+  await expect(
+    commit({
+      type: 'model.delta_batch',
+      ...model,
+      chunks: [{at: 20, chunk: {choices: [{delta: {content: 'lost'}}]}}],
+    }),
+  ).rejects.toThrow('写入失败');
+  expect(store().conversations[0].messages.at(-1)?.content).toBe('');
+  await expect(
+    commit({type: 'model.ended', ...model, outcome: 'done'}),
+  ).rejects.toThrow('暂不可写');
+  const facts = await readConversationFacts(id);
+  expect(facts.events.map(event => event.payload.type)).toEqual([
+    'conversation.created',
+    'run.started',
+    'model.started',
+  ]);
+  await store().hydrate();
+  expect(store().conversations[0].messages.at(-1)?.status).toBe('aborted');
+});
+
+it.each([true, false])(
+  'can clear or delete a blocked conversation without reviving old history (delete: %s)',
+  async deleted => {
+    const {id} = await start();
+    const name = [...files.keys()][0];
+    files.set(name, files.get(name) + 'invalid\n');
+    await store().hydrate();
+    expect(store().storageError).toContain('损坏');
+
+    await expect(
+      removeConversationHistory(id, deleted),
+    ).resolves.toBeUndefined();
+    expect(files.size).toBe(deleted ? 0 : 1);
+    expect(store().conversations).toHaveLength(deleted ? 0 : 1);
+    expect(
+      store().conversations.map(conversation => ({
+        id: conversation.id,
+        messages: conversation.messages,
+      })),
+    ).toEqual(deleted ? [] : [{id, messages: []}]);
+  },
+);
+
+it('removes every log segment on clear-all, including undeclared ids', async () => {
+  const {id} = await start();
+  files.set(
+    'conv_orphan.1.jsonl',
+    `${JSON.stringify({
+      schemaVersion: 1,
+      conversationId: 'conv_orphan',
+      position: 1,
+      occurredAt: 1,
+      payload: {
+        type: 'conversation.created',
+        title: '孤儿',
+        titleSource: 'fallback',
+        createdAt: 1,
+      },
+    })}\n`,
+  );
+
+  await removeAllConversationData();
+
+  expect(files.size).toBe(0);
+  expect(store().conversations).toEqual([]);
+  expect(await readConversationFacts(id)).toMatchObject({
+    events: [],
+  });
+});
+
+it('discards logs written by an unsupported schema version', async () => {
+  const {id} = await start();
+  const name = [...files.keys()][0];
+  files.set(
+    name,
+    JSON.stringify({
+      schemaVersion: 999,
+      conversationId: id,
+      position: 1,
+      occurredAt: 1,
+      payload: {type: 'conversation.deleted'},
+    }) + '\n',
+  );
+
+  await store().hydrate();
+
+  expect(files.size).toBe(0);
+  expect(store().conversations).toEqual([]);
+  expect(store().storageError).toContain('旧版本');
+});
+
+it.each([true, false])(
+  'finishes interrupted cleanup without reviving old history (delete: %s)',
+  async deleted => {
+    const {id, commit} = await start();
+    await commit({type: 'model.ended', ...model, outcome: 'cancelled'});
+    await commit({type: 'run.ended', runId: model.runId, outcome: 'aborted'});
+    logStorage.remove.mockRejectedValueOnce(new Error('cleanup stopped'));
+    // 清理旧分段失败不影响清空/删除结果，下次加载继续清理。
+    await expect(
+      removeConversationHistory(id, deleted),
+    ).resolves.toBeUndefined();
+    expect(warnSpy).toHaveBeenCalledWith(
+      '[chat] conversation log cleanup pending',
+      expect.any(Error),
+    );
+    expect([...files.values()].join('')).toContain(secret);
+    await store().hydrate();
+    expect([...files.values()].join('')).not.toContain(secret);
+    const emptyConversation = expect.objectContaining({id, messages: []});
+    expect(store().conversations).toEqual(deleted ? [] : [emptyConversation]);
+    expect(files.size).toBe(deleted ? 0 : 1);
+  },
+);
