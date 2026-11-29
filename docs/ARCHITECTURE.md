@@ -11,8 +11,8 @@
 ```text
 L5  app/            组装：Provider、导航、启动引导
 L5  ui/             展示：screens（页面）、components（消息/思考/工具）、primitives（设计系统）、navigation（路由契约）
-L4  features/       状态与编排：chatStore、settingsStore、chatEngine、chatRun、streamReducer
-L2  adapters/       实现：api（请求构造、SSE 传输/解析、错误翻译）、data（AsyncStorage 仓储）、files、js、platform（ID、剪贴板、运行平台）
+L4  features/       状态与编排：chatStore、chatEngine、chatRun、conversationProjection、streamReducer、settingsStore
+L2  adapters/       实现：api（请求构造、SSE 传输/解析、错误翻译）、data（设置、Skill 与会话日志仓储）、files、js、platform（ID、剪贴板、运行平台）
 L0  domain/         纯逻辑：消息模型、客户端工具参数、引用编号、latest_reminder
 L0  config/         常量与默认系统提示词：存储 key、超时、长度上限
 L0  utils/          跨层纯函数：文本、URL；不得依赖平台或状态层
@@ -57,7 +57,7 @@ AssistantMessage {
 
 `segments` 保留模型输出的真实顺序：思考 → 搜索 → 思考 → 阅读网页 → 回答。UI 把相邻 thinking 合并为可折叠块，tool 渲染为卡片，text 渲染为 Markdown。
 
-消息模型和持久化契约在 [`src/domain/chat/schema.ts`](../src/domain/chat/schema.ts) 用 Zod 定义，TypeScript 类型由 `z.infer` 派生；冷启动读取用同一 schema 校验，单条损坏记录会被丢弃。
+消息模型和事件契约分别在 [`schema.ts`](../src/domain/chat/schema.ts) 和 [`conversationEvent.ts`](../src/domain/chat/conversationEvent.ts) 用 Zod 定义；投影在 [`conversationProjection.ts`](../src/features/chat/conversationProjection.ts) 把已提交事件归并为消息。写入和冷启动读取使用同一事件契约。
 
 `ask_user` 调用会暂停运行，等待用户选择或自定义回答后再继续；自定义输入框聚焦期间暂停计时，失焦、离开页面或应用退到后台时恢复剩余计时，60 秒内未确认则按“未选择”返回并继续运行。
 
@@ -68,24 +68,20 @@ AssistantMessage {
 ```text
 ChatScreen.submit
   └─ chatEngine.sendMessage
-       ├─ 写入 user 消息（含 latest_reminder 与 <env_info> 快照）
-       ├─ 写入 assistant 占位（status=streaming）
-       ├─ buildChatRequest（默认提示词 + 设置页附加提示词，按设置拼 tools / thinking / safety / title）
-       └─ chatRun.start（createChatRunController）
-            ├─ streamChatCompletion
-            │    └─ openSseTransport（Expo Fetch 可读流）
-            │         └─ SseParser → JSON chunk → onChunk
-            ├─ 批量 flush → chatStore.appendAssistantChunks
-            │    └─ applyStreamChunk（纯函数）
-            └─ 完成 / 失败 / 停止
-                 ├─ 确认助手消息终态
-                 ├─ 写入模型标题
-                 └─ 释放运行态、清 streaming
+       └─ chatRun.start
+            ├─ 提交 run.started → 归并用户消息与助手占位
+            ├─ 提交 conversation.title.updated（首轮兜底标题）
+            ├─ 提交 model.started → 发起 DeepSeek 请求
+            ├─ 提交 model.delta_batch → 归并流式输出
+            ├─ 提交 model.ended
+            ├─ 提交 conversation.title.updated（模型标题）
+            ├─ 提交 tool.started → 执行客户端工具 → 提交 tool.ended
+            └─ 提交 run.ended → 归并终态、释放运行
 ```
 
-`chatRun` 管理当前运行、缓冲队列与定时器，并向 store 同步界面使用的
-`streaming` 标记。完成、失败、启动异常和主动停止共用收尾逻辑。删除或清空对话时，
-`chatEngine` 先取消对应的运行，再修改会话数据。主动停止通过 AbortController 中止请求，并忽略该轮迟到的回调。
+`chatRun` 管理当前运行、流式缓冲和取消。发送、流式归并和工具回传等操作都通过
+会话队列提交事件。主动停止会取消请求，清空或删除会话先等待运行收尾。已结束运行的
+迟到回调会被忽略。
 
 设计要点：
 
@@ -97,12 +93,15 @@ ChatScreen.submit
 
 ## 持久化
 
-- AsyncStorage 存放 `settings` 和 `conversations`。
-- Skill 包通过 `skillRepository` 保存到 `fileStorage` 的 `skill/*` 键，加载时校验结构并跳过损坏记录。
-- 会话写入使用 `createThrottledSaver`：流式期间按 [`PERSISTENCE_INTERVALS.conversationsThrottleMs`](../src/config/appConfig.ts) 合并写入，应用退到后台时立即提交待写数据。
-- 读取时校验当前会话结构，并将中断的生成和工具调用收尾。
-- 原生端通过 `credentialsRepository` 将 API Key 保存至 SecureStore，Web 端由
-  `credentialsRepository.web.ts` 在页面内存中持有。
+- 每个会话的 raw event JSONL 是消息、标题、模型历史、中断恢复和诊断的持久化来源；
+  标题通过独立的 `conversation.title.updated` 事件写入并在投影时直接回显。
+  [`chatStore`](../src/features/chat/chatStore.ts) 保存内存投影，实时提交和冷启动重放
+  共用 [`applyConversationEvent`](../src/features/chat/conversationProjection.ts)。
+- Android 和 iOS 在应用私有目录保存 JSONL 分段，Web 在 IndexedDB 保存同样的分段。
+  会话级顺序和中断清理由日志仓储处理。平台布局、事件契约和诊断导出见
+  [对话事件日志](DIAGNOSTICS.md)。
+- AsyncStorage 存放设置。Skill 包通过 `skillRepository` 保存到 `fileStorage` 的
+  `skill/*` 键。原生端用 SecureStore 保存 API Key，Web 端在页面内存中持有。
 
 ## 主题与自适应
 
@@ -121,7 +120,7 @@ ChatScreen.submit
 | 运行中向用户提问               | `features/extensions/askUser` 的提问队列 + `ask_user` 工具定义 + `AskUserCard`                                              |
 | 语音输入 / TTS                 | 新增 `api/audio` + Composer 麦克风按钮                                                                                      |
 | 客户端工具（function calling） | `features/extensions/clientTools` 生成每轮工具快照，`toolDefinitions` 定义 Zod schema；供模型声明、直接调用和脚本子调用共用 |
-| 会话分片存储                   | 替换 `conversationRepository`，store 接口不变                                                                               |
+| 会话分片存储                   | `adapters/data/conversationLog` 的仓储与平台适配                                                                            |
 | 凭据存储                       | `credentialsRepository.ts`（原生）和 `credentialsRepository.web.ts`                                                         |
 
 [`code_exec` 设计与维护说明](CODE_EXEC.md)记录脚本接口、宿主工具桥接、各平台的执行后端及验证方式。

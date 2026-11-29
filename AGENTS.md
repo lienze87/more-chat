@@ -18,7 +18,7 @@ MoreChat 是使用 TypeScript、React Native 和 Expo 构建的单包应用，An
 ## 按任务查阅
 
 - **界面、交互或主题**。修改前读 [DESIGN.md](DESIGN.md) 和 [UI 系统](docs/UI_SYSTEM.md)，优先复用 `src/ui/primitives` 与主题令牌，按设计规范验证受影响状态。
-- **分层、会话、工具执行或持久化**。先读 [架构说明](docs/ARCHITECTURE.md)，再从 `src/features` 追踪状态与编排，从 `src/adapters` 核对协议、存储和平台实现。分层规则以 [`scripts/check-architecture.mjs`](scripts/check-architecture.mjs) 为准。
+- **分层、会话、工具执行或持久化**。先读 [架构说明](docs/ARCHITECTURE.md)，再从 `src/features` 追踪状态与编排，从 `src/adapters` 核对协议、存储和平台实现。会话事件与恢复契约见 [对话事件日志](docs/DIAGNOSTICS.md)。分层规则以 [`scripts/check-architecture.mjs`](scripts/check-architecture.mjs) 为准。
 - **DeepSeek 请求、流式事件或工具回传**。先读 [DeepSeek 集成说明](docs/DEEPSEEK_INTEGRATION.md)，再核对请求构造、事件归并和历史回放的实现。
 - **运行限额和默认时序**。以 [`src/config/appConfig.ts`](src/config/appConfig.ts) 为准。工具描述、错误提示及表单约束复用对应配置。
 - **原生构建或平台配置**。先读 [README 的构建说明](README.md)，再核对 [`app.json`](app.json) 和 `plugins/`。`android/` 与 `ios/` 由 Expo Prebuild 生成，持久配置写在生成源中。

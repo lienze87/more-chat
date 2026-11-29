@@ -59,7 +59,7 @@
 | `choice.server_tool_event`            | `step_reasoning_done` 关闭思考块；`call_started` / `call_completed` 更新工具卡片 |
 | `delta.server_tool_calls`（末 chunk） | 合并为权威工具数据并写入 `reasoning`                                             |
 | `delta.annotations`                   | 保存引用，渲染为角标                                                             |
-| `delta.title`                         | 更新会话标题（用户手动命名时不覆盖）                                             |
+| `delta.title`                         | 提交独立的会话标题事件（用户手动命名时不覆盖）                                   |
 | `delta.refusal`                       | 记录拒答说明                                                                     |
 | `finish_reason`                       | `stop` 完成；`length` 标记截断；`content_filter` 进入拒答态                      |
 | `usage`                               | 记录 token 用量                                                                  |
@@ -122,8 +122,9 @@
 
 ### 恢复
 
-冷启动时不可能还有「运行中」的工具调用：持久化层会把 `running` 收尾成
-`failed`、把整条消息从 `awaiting_tool` 收尾成 `aborted`，避免 UI 卡在加载态。
+冷启动重放会话日志后，客户端按已提交事件补记未闭合的工具、模型和运行终态。执行结果
+未知的工具在卡片上显示中断，未完成的助手消息收尾为 `aborted`。此前提交的工具结果
+和已完成的工具子轮次仍可用于后续请求。
 
 ## 引用
 
