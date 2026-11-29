@@ -3,6 +3,7 @@ import {
   chatCompletionsUrl,
   streamChatCompletion,
 } from '../src/adapters/api/chatClient';
+import {CHAT_LIMITS} from '../src/config/appConfig';
 import {DEFAULT_BASE_URL} from '../src/domain/settings/types';
 
 describe('chatCompletionsUrl', () => {
@@ -144,3 +145,45 @@ it('reports an HTTP failure termination with the status code', async () => {
     }),
   );
 });
+
+it.each([
+  [40001, '40001'],
+  [{detail: 'not-an-id'}, undefined],
+  [
+    'x'.repeat(CHAT_LIMITS.maxDiagnosticIdLength + 10),
+    'x'.repeat(CHAT_LIMITS.maxDiagnosticIdLength),
+  ],
+] as const)(
+  'normalizes provider error code %j before diagnostics',
+  async (code, expected) => {
+    jest.mocked(fetch).mockResolvedValueOnce({
+      ok: true,
+      status: 200,
+      body: new ReadableStream({
+        start(controller) {
+          controller.enqueue(
+            new TextEncoder().encode(
+              `data: ${JSON.stringify({error: {message: 'blocked', code}})}\n\n`,
+            ),
+          );
+          controller.close();
+        },
+      }),
+    } as Awaited<ReturnType<typeof fetch>>);
+    const onDiagnostics = jest.fn();
+    await new Promise<void>(resolve => {
+      streamChatCompletion({
+        apiKey: 'key',
+        baseUrl: '',
+        request: {model: 'deepseek-flash', messages: [], stream: true},
+        onChunk: jest.fn(),
+        onDiagnostics,
+        onDone: resolve,
+        onError: () => resolve(),
+      });
+    });
+    expect(onDiagnostics).toHaveBeenCalledWith(
+      expect.objectContaining({outcome: 'provider_error', errorCode: expected}),
+    );
+  },
+);

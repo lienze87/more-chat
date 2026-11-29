@@ -20,6 +20,7 @@ import {
   stopStreaming,
 } from '../../features/chat/chatEngine';
 import {
+  isConversationBlocked,
   latestConversationId,
   sortConversationsByRecency,
   useChatStore,
@@ -125,8 +126,13 @@ export function ChatScreen({navigation}: Props) {
     setDrawerVisible(false);
     setInput('');
     resetFollowing();
-    // 当前已经是空白新对话时直接复用，避免堆积多个“新对话”。
-    if (conversation && conversation.messages.length === 0) {
+    // 当前已经是可写的空白新对话时直接复用；损坏或暂不可写的会话不复用，
+    // 否则“新建对话”会被提前返回，用户会停在一条无法发送的会话上。
+    if (
+      conversation &&
+      conversation.messages.length === 0 &&
+      !isConversationBlocked(conversation.id)
+    ) {
       return;
     }
     try {
@@ -140,14 +146,25 @@ export function ChatScreen({navigation}: Props) {
     async (conversationId: string) => {
       try {
         await deleteConversation(conversationId);
-        if (conversationId !== activeId) return;
-        const remaining = useChatStore.getState().conversations;
-        const next = sortConversationsByRecency(remaining)[0];
-        setInput('');
-        resetFollowing();
-        setActiveId((next ?? (await createConversation())).id);
       } catch (error) {
         showAlert('删除对话失败', describeError(error));
+        return;
+      }
+      if (conversationId !== activeId) {
+        return;
+      }
+      const remaining = useChatStore.getState().conversations;
+      const next = sortConversationsByRecency(remaining)[0];
+      setInput('');
+      resetFollowing();
+      if (next) {
+        setActiveId(next.id);
+        return;
+      }
+      try {
+        setActiveId((await createConversation()).id);
+      } catch (error) {
+        showAlert('新建对话失败', describeError(error));
       }
     },
     [activeId, createConversation, resetFollowing],

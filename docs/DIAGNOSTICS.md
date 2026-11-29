@@ -39,27 +39,32 @@
 
 启动读取带换行的已提交记录，校验 schema、会话 ID、位置和生命周期。未换行尾部
 视为未提交，继续写入时使用新分段。若撕裂发生在分段的第一行，重写该位置前会删除
-该分段的未提交字节。
+该分段的未提交字节。分段读取异常与文件缺失同样按 `missing` 处理，保留其他分段的
+可信前缀。若整个日志没有任何可确认事件（例如只剩中间分段），纯未提交尾部在可写端
+直接清理；位置断裂或读取失败时保留原始分段，并列出“无法读取的对话”空会话，供用户
+删除（只读端只能展示），避免误删可能仍可恢复的后续分段。
 
 持有写入权的应用启动时从有效日志补记中断终态，顺序为工具、模型、运行。重复加载
 已恢复的会话不会再补记。工具开始后若结果未知，恢复只标记中断，历史工具和请求
 均不会重新执行。位置断裂或已提交行无效时只显示可信前缀并暂停该会话的写入，但仍
 允许清空或删除：这两个操作会开启新的根分段，不依赖损坏的旧前缀。只读页面、损坏
 日志或写入失败时，内存投影也会把未闭合运行收尾为 `aborted`，不会永久停在
-`streaming`。
+`streaming`；retry 的旧回答按与补记终态相同的方式恢复。
 
 清空和删除均在现有所有分段之后写入新根，日志损坏时位置可能跳过被舍弃的分段。
 清空提交空历史，保留会话 ID 和标题，然后移除旧分段。删除先提交删除标记，再移除
 该会话的其他分段，最后移除标记。应用退出导致清理未完成时，启动会从已提交的标记继续
-清理；清理失败只记录告警，不把已经完成的清空/删除报成失败。清空全部会删除所有
-分段，包括界面上不可见的损坏或旧版本日志。
+清理；清理失败只记录告警，不把已经完成的清空/删除报成失败。清空全部使用平台级
+清空（原生删除会话目录，Web 清空 IndexedDB store），避免逐文件删除只完成一半留下
+无根日志。
 
 ## 导出运行轨迹
 
 从会话抽屉的「更多操作」选择「导出诊断日志」。导出的首行为
 `journal.export.conversation`，其余行是该会话的运行、模型和工具元数据，以及
-读取问题 `journal.issue`。导出包含 ID、状态、耗时、用量和错误码，正文、标题、
-思考内容、工具参数或结果及用户可见错误原文留在本地会话日志中。
+读取问题 `journal.issue`。导出包含 ID、状态、耗时、用量和错误码（ID 与错误码在
+写入前会归一化为短字符串），正文、标题、思考内容、工具参数或结果及用户可见错误原文
+留在本地会话日志中。
 
 ```jsonl
 {"type":"journal.export.conversation","schemaVersion":1,"conversationId":"conv_ab12","exportedAt":1764300000000,"appVersion":"0.4.0","events":1}
@@ -69,7 +74,8 @@
 
 读取问题的 `reason` 包括 `missing`、`uncommitted`、`invalid`、`order`、`version` 和
 `lifecycle`，依次表示分段不可读、尾部未提交、事件无效、位置或归属不一致、
-`schemaVersion` 不支持及生命周期冲突；问题会带上 `segment` 和 `line` 便于定位。
+`schemaVersion` 不支持及生命周期冲突；问题会尽量带上 `segment` 和 `line` 便于定位，
+`lifecycle` 可能没有分段信息。
 诊断导出为只读操作。
 
 ## 验证
@@ -77,7 +83,8 @@
 ```bash
 pnpm test --runInBand __tests__/conversationLog.test.ts \
   __tests__/chatStore.test.ts __tests__/chatEngine.test.ts \
-  __tests__/chatEngine.persistence.test.ts
+  __tests__/chatEngine.persistence.test.ts __tests__/chatRun.test.ts \
+  __tests__/conversationProjection.test.ts __tests__/chatReadOnly.test.ts
 pnpm check
 pnpm export:android
 pnpm export:web

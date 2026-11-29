@@ -36,6 +36,10 @@ export const logStorage: LogStorage = {
     const file = new File(directory(), name);
     if (file.exists) file.delete();
   },
+  async clear() {
+    const root = directory();
+    if (root.exists) root.delete();
+  },
   async claimWriter() {
     // Android and iOS use a single application runtime.
     return true;

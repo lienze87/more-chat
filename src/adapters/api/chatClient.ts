@@ -1,5 +1,6 @@
 import type {ChatCompletionChunk, ChatCompletionRequest} from './types';
 import {DEFAULT_BASE_URL} from '../../domain/settings/types';
+import {CHAT_LIMITS} from '../../config/appConfig';
 import {ApiError} from './errors';
 import {
   openSseTransport,
@@ -30,6 +31,21 @@ export interface StreamChatOptions {
 
 export interface StreamChatHandle {
   abort: () => void;
+}
+
+/**
+ * provider 返回的 code / request id 属于不可信数据；统一转成短字符串，
+ * 避免非字符串值让事件校验失败，也避免长文本进入诊断导出。
+ */
+function diagnosticId(value: unknown): string | undefined {
+  if (typeof value !== 'string' && typeof value !== 'number') {
+    return undefined;
+  }
+  if (typeof value === 'number' && !Number.isFinite(value)) {
+    return undefined;
+  }
+  const text = String(value).trim();
+  return text ? text.slice(0, CHAT_LIMITS.maxDiagnosticIdLength) : undefined;
 }
 
 export function chatCompletionsUrl(baseUrl: string): string {
@@ -117,10 +133,10 @@ export function streamChatCompletion(
         return;
       }
       if (parsed.error) {
-        errorCode = parsed.error.code;
+        errorCode = diagnosticId(parsed.error.code);
         finishWithError(
           new ApiError(parsed.error.message ?? '服务返回错误', {
-            code: parsed.error.code,
+            code: errorCode,
           }),
           'provider_error',
         );
@@ -131,7 +147,7 @@ export function streamChatCompletion(
     },
     onResponse: (status, id) => {
       httpStatus = status;
-      requestId = id;
+      requestId = diagnosticId(id);
     },
     onTermination: outcome => {
       transportEnd = outcome;

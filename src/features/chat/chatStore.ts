@@ -55,6 +55,10 @@ function hasWriteAccess() {
   return (writeAccess ??= conversationLog.claimWriter());
 }
 
+export function isConversationBlocked(id: string): boolean {
+  return sessions.get(id)?.blocked === true;
+}
+
 async function requireWriter() {
   if (!(await hasWriteAccess())) {
     throw new Error(
@@ -257,6 +261,41 @@ export const useChatStore = create<ChatState>()(set => ({
             }
             continue;
           }
+          // 没有任何可确认事件的日志无法投影成会话。纯未提交尾部可直接清理；
+          // 位置断裂或读取失败时保留原始分段，并列出空会话供用户删除，避免误删
+          // 可能仍可恢复的后续分段。
+          if (!facts.events.length && !facts.projection.conversation) {
+            const unreadable = facts.issues.some(
+              issue => issue.reason !== 'uncommitted',
+            );
+            if (!unreadable) {
+              if (writable) {
+                await conversationLog.remove(id).catch(() => {
+                  storageError = '部分无法读取的对话日志尚未清理完成。';
+                });
+              }
+              continue;
+            }
+            const placeholder: Conversation = {
+              id,
+              title: '无法读取的对话',
+              titleSource: 'fallback',
+              createdAt: 0,
+              updatedAt: 0,
+              messages: [],
+            };
+            const session: Session = {
+              cursor: facts.cursor,
+              projection: {conversation: placeholder},
+              blocked: true,
+            };
+            sessions.set(id, session);
+            conversations.push(placeholder);
+            storageError = writable
+              ? '部分对话日志无法读取，已列出可删除的空会话。'
+              : '存在无法读取的对话日志，当前页面只能读取。';
+            continue;
+          }
           const blocked = facts.issues.some(
             issue => issue.reason !== 'uncommitted',
           );
@@ -285,13 +324,6 @@ export const useChatStore = create<ChatState>()(set => ({
               } catch {
                 storageError = '部分对话中断状态未能保存。';
               }
-            }
-            if (!facts.events.length && !facts.projection.conversation) {
-              await conversationLog
-                .prune(id, facts.cursor.start, true)
-                .catch(() => {
-                  storageError = '部分旧日志尚未清理完成。';
-                });
             }
           }
           // 只读、日志损坏或补记失败时无法持久化中断终态，但内存投影必须收尾，
@@ -363,7 +395,8 @@ export async function ensureLaunchConversation(): Promise<
 > {
   const {conversations, createConversation} = useChatStore.getState();
   const blank = sortConversationsByRecency(conversations).find(
-    conversation => !conversation.messages.length,
+    conversation =>
+      !conversation.messages.length && !isConversationBlocked(conversation.id),
   );
   if (blank) return blank;
   if (!(await hasWriteAccess()))

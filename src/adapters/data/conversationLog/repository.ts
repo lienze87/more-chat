@@ -88,7 +88,13 @@ export const conversationLog = {
     // A clear or delete begins a new segment and supersedes all older segments.
     for (let index = starts.length - 1; index >= 0; index -= 1) {
       const start = starts[index];
-      const text = await logStorage.read(segmentName(id, start));
+      let text: string | undefined;
+      try {
+        text = await logStorage.read(segmentName(id, start));
+      } catch {
+        // 读取异常与文件缺失同样按 missing 处理，保留其余分段的可信前缀。
+        text = undefined;
+      }
       texts.set(start, text);
       const newline = text?.indexOf('\n') ?? -1;
       if (!text || newline < 0) continue;
@@ -252,8 +258,7 @@ export const conversationLog = {
   },
 
   async removeAll(): Promise<void> {
-    for (const name of await logStorage.names()) {
-      await logStorage.remove(name);
-    }
+    // 一次清空整个存储，避免逐文件删除只完成一半时留下无根日志。
+    await logStorage.clear();
   },
 };

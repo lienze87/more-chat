@@ -1,4 +1,4 @@
-import {createStore, del, get, keys, update} from 'idb-keyval';
+import {clear, createStore, del, get, keys, update} from 'idb-keyval';
 import {CONVERSATION_LOG} from '../../../config/appConfig';
 import type {LogStorage} from './storageTypes';
 
@@ -10,6 +10,7 @@ export const logStorage: LogStorage = {
   append: (name, line) =>
     update<string>(name, current => (current ?? '') + line, storage),
   remove: name => del(name, storage),
+  clear: () => clear(storage),
   async claimWriter() {
     const locks = globalThis.navigator?.locks;
     if (!locks) return false;
