@@ -104,3 +104,10 @@ export const FILE_EXPORT_TIMING = {
   nativeCacheRetentionMs: 24 * 60 * 60 * 1000,
   webObjectUrlRetentionMs: 1_000,
 } as const;
+
+export const CONVERSATION_LOG = {
+  segmentBytes: 128 * 1024,
+  exportName: 'morechat-diagnostics.jsonl',
+  storageName: 'morechat-conversations',
+  maxPendingChunks: 1024,
+} as const;
