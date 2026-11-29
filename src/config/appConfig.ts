@@ -20,8 +20,8 @@ export const DEFAULT_REFUSAL_MESSAGE =
 export const NETWORK_TIMEOUT_MS = 300_000;
 
 export const CHAT_LIMITS = {
-  maxToolRounds: 8,
-  maxCallsPerRound: 8,
+  maxToolRounds: 64,
+  maxCallsPerRound: 128,
   streamFlushIntervalMs: 40,
   maxTitleInputLength: 60,
 } as const;
