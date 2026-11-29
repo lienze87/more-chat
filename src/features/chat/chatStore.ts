@@ -1,16 +1,22 @@
 import {create} from 'zustand';
-import {PERSISTENCE_INTERVALS} from '../../config/appConfig';
-import type {
-  AssistantMessage,
-  ChatMessage,
-  Conversation,
-} from '../../domain/chat/types';
-import {applyStreamChunk} from './streamReducer';
-import type {ChatCompletionChunk} from '../../adapters/api/types';
+import {
+  CONVERSATION_EVENT_VERSION,
+  conversationEventSchema,
+  type ConversationEventInput,
+} from '../../domain/chat/conversationEvent';
+import type {Conversation} from '../../domain/chat/types';
 import {createId} from '../../adapters/platform/ids';
-import {conversationRepository} from '../../adapters/data/repositories/conversationRepository';
-import {createThrottledSaver} from '../../adapters/data/persistence';
-import {fallbackTitle} from '../../utils/text';
+import {
+  conversationLog,
+  type LogCursor,
+  type LogIssue,
+} from '../../adapters/data/conversationLog/repository';
+import {
+  applyConversationEvent,
+  finalizeInterruptedRun,
+  interruptionEvents,
+  type ConversationProjection,
+} from './conversationProjection';
 import type {StreamingState} from './chatRun';
 
 export type {StreamingState};
@@ -19,256 +25,337 @@ interface ChatState {
   conversations: Conversation[];
   streaming: StreamingState | null;
   hydrated: boolean;
+  storageError?: string;
   hydrate: () => Promise<void>;
-  createConversation: () => Conversation;
-  deleteConversation: (conversationId: string) => void;
-  deleteAllConversations: () => void;
-  renameConversation: (conversationId: string, title: string) => void;
-  clearMessages: (conversationId: string) => void;
-  startExchange: (
-    conversationId: string,
-    userMessage: ChatMessage,
-    assistantMessage: AssistantMessage,
-  ) => void;
-  addAssistantMessage: (
-    conversationId: string,
-    assistantMessage: AssistantMessage,
-  ) => void;
-  appendAssistantChunks: (
-    conversationId: string,
-    messageId: string,
-    chunks: ChatCompletionChunk[],
-  ) => void;
-  updateAssistantMessage: (
-    conversationId: string,
-    messageId: string,
-    updater: (message: AssistantMessage) => AssistantMessage,
-  ) => void;
-  /** 丢弃从 messageId 开始的全部消息（含它本身），用于从某条回复重写。 */
-  truncateFrom: (conversationId: string, messageId: string) => void;
-  applyAutoTitle: (conversationId: string, title: string) => void;
+  createConversation: () => Promise<Conversation>;
+  renameConversation: (id: string, title: string) => Promise<void>;
   setStreaming: (streaming: StreamingState | null) => void;
 }
 
-const conversationsSaver = createThrottledSaver<Conversation[]>(
-  conversations => conversationRepository.save(conversations),
-  PERSISTENCE_INTERVALS.conversationsThrottleMs,
-);
-
-function persist(): void {
-  conversationsSaver.schedule(useChatStore.getState().conversations);
+interface Session {
+  projection: ConversationProjection;
+  cursor: LogCursor;
+  blocked: boolean;
 }
 
-export function flushConversations(): Promise<void> {
-  return conversationsSaver.flush();
+const sessions = new Map<string, Session>();
+let writeAccess: Promise<boolean> | undefined;
+let queue = Promise.resolve();
+
+function enqueue<T>(work: () => Promise<T>): Promise<T> {
+  const result = queue.then(work);
+  queue = result.then(
+    () => undefined,
+    () => undefined,
+  );
+  return result;
 }
 
-const touch = (conversation: Conversation): Conversation => ({
-  ...conversation,
-  updatedAt: Date.now(),
-});
+function hasWriteAccess() {
+  return (writeAccess ??= conversationLog.claimWriter());
+}
 
-type ConversationUpdater = (conversation: Conversation) => Conversation | null;
-
-export const useChatStore = create<ChatState>()((set, get) => {
-  /**
-   * 只更新目标对话，并在确实变化时触发一次持久化。
-   *
-   * 返回 `null` 或原对象表示无变化，避免流式回调落到已删除的消息上时仍写盘。
-   */
-  const updateConversation = (
-    conversationId: string,
-    update: ConversationUpdater,
-  ) => {
-    const {conversations} = get();
-    const index = conversations.findIndex(
-      conversation => conversation.id === conversationId,
+async function requireWriter() {
+  if (!(await hasWriteAccess())) {
+    throw new Error(
+      '当前页面只能读取对话。请关闭其他 MoreChat 标签页后刷新，并确认浏览器支持 Web Locks。',
     );
+  }
+}
+
+async function readFacts(id: string) {
+  const log = await conversationLog.read(id);
+  let projection: ConversationProjection = {};
+  let count = 0;
+  const issues: LogIssue[] = log.issues.slice();
+  for (const event of log.events) {
+    try {
+      projection = applyConversationEvent(projection, event);
+      count += 1;
+    } catch {
+      issues.push({position: event.position, reason: 'lifecycle'});
+      break;
+    }
+  }
+  return {...log, events: log.events.slice(0, count), issues, projection};
+}
+
+export function readConversationFacts(id: string) {
+  return enqueue(() => readFacts(id));
+}
+
+function publish(id: string, projection: ConversationProjection) {
+  const {conversation} = projection;
+  useChatStore.setState(state => {
+    const index = state.conversations.findIndex(item => item.id === id);
+    const conversations = state.conversations.slice();
     if (index < 0) {
+      if (conversation) conversations.unshift(conversation);
+    } else if (conversation) {
+      conversations[index] = conversation;
+    } else {
+      conversations.splice(index, 1);
+    }
+    return {conversations};
+  });
+}
+
+function blockSession(session: Session): void {
+  session.blocked = true;
+  session.projection = finalizeInterruptedRun(session.projection, Date.now());
+}
+
+async function append(
+  id: string,
+  session: Session,
+  payload: ConversationEventInput,
+) {
+  const reset =
+    payload.type === 'conversation.cleared' ||
+    payload.type === 'conversation.deleted';
+  // 清空/删除会开启新分段，不依赖旧前缀；即使旧日志损坏也允许执行。
+  if (session.blocked && !reset)
+    throw new Error('此对话的日志暂不可写，请重新启动应用后检查。');
+  const checked = conversationEventSchema.safeParse({
+    schemaVersion: CONVERSATION_EVENT_VERSION,
+    conversationId: id,
+    position: session.cursor.position + 1,
+    occurredAt: Date.now(),
+    payload,
+  });
+  if (!checked.success) {
+    blockSession(session);
+    throw new Error('事件内容无法写入对话日志，请重新启动应用后检查。');
+  }
+  const event = checked.data;
+  let projection: ConversationProjection;
+  try {
+    projection = applyConversationEvent(reset ? {} : session.projection, event);
+    session.cursor = await conversationLog.append(event, session.cursor, reset);
+  } catch {
+    blockSession(session);
+    throw new Error('对话日志写入失败，请重新启动应用后检查。');
+  }
+  session.projection = projection;
+  if (reset) session.blocked = false;
+  return projection;
+}
+
+export function commitConversationEvent(
+  id: string,
+  payload: ConversationEventInput,
+) {
+  return enqueue(async () => {
+    await requireWriter();
+    const session = sessions.get(id);
+    if (!session) throw new Error('对话已不存在。');
+    const previous = session.projection.conversation;
+    try {
+      const projection = await append(id, session, payload);
+      if (projection.conversation !== previous) {
+        publish(id, projection);
+      }
+      return projection;
+    } catch (error) {
+      // 写入失败时 append 已把内存投影收尾；把可展示状态发布出去，
+      // 避免界面永久停在“正在生成”。
+      if (session.projection.conversation !== previous) {
+        publish(id, session.projection);
+      }
+      throw error;
+    }
+  });
+}
+
+export function removeConversationHistory(
+  id: string,
+  deleted: boolean,
+): Promise<void> {
+  return enqueue(async () => {
+    await requireWriter();
+    const session = sessions.get(id);
+    if (!session?.projection.conversation) {
+      await conversationLog.remove(id);
+      sessions.delete(id);
+      publish(id, {});
       return;
     }
-    const next = update(conversations[index]);
-    if (next === null || next === conversations[index]) {
-      return;
+    const previous = session.projection.conversation;
+    const {createdAt, title, titleSource} = previous;
+    let projection: ConversationProjection;
+    try {
+      projection = await append(
+        id,
+        session,
+        deleted
+          ? {type: 'conversation.deleted'}
+          : {type: 'conversation.cleared', createdAt, title, titleSource},
+      );
+    } catch (error) {
+      if (session.projection.conversation !== previous) {
+        publish(id, session.projection);
+      }
+      throw error;
     }
-    const updated = conversations.slice();
-    updated[index] = next;
-    set({conversations: updated});
-    persist();
-  };
+    publish(id, projection);
+    if (deleted) sessions.delete(id);
+    // 会话本身已经清空/删除；旧分段清理失败不影响结果，下次加载会继续。
+    await conversationLog
+      .prune(id, session.cursor.start, deleted)
+      .catch(error => {
+        console.warn('[chat] conversation log cleanup pending', error);
+      });
+  });
+}
 
-  return {
-    conversations: [],
-    streaming: null,
-    hydrated: false,
+/** 清空全部会话日志，包括界面上不可见的损坏或旧版本日志。 */
+export function removeAllConversationData(): Promise<void> {
+  return enqueue(async () => {
+    await requireWriter();
+    await conversationLog.removeAll();
+    sessions.clear();
+    useChatStore.setState({conversations: [], streaming: null});
+  });
+}
 
-    hydrate: async () => {
-      const conversations = await conversationRepository.load();
-      set({conversations, hydrated: true, streaming: null});
-    },
+export const useChatStore = create<ChatState>()(set => ({
+  conversations: [],
+  streaming: null,
+  hydrated: false,
+  setStreaming: streaming => set({streaming}),
 
-    createConversation: () => {
-      const now = Date.now();
-      const conversation: Conversation = {
-        id: createId('conv'),
+  hydrate: () =>
+    enqueue(async () => {
+      const writable = await hasWriteAccess();
+      const ids = await conversationLog.ids();
+      const conversations: Conversation[] = [];
+      let storageError = writable ? undefined : '当前页面只能读取对话。';
+      sessions.clear();
+      for (const id of ids) {
+        try {
+          const facts = await readFacts(id);
+          if (facts.issues.some(issue => issue.reason === 'version')) {
+            // 不做跨版本兼容：旧契约日志直接丢弃，避免永久 blocked。
+            if (writable) {
+              await conversationLog.remove(id);
+              storageError = '已丢弃不兼容的旧版本对话日志。';
+            } else {
+              storageError = '存在不兼容的旧版本对话日志，当前页面无法清理。';
+            }
+            continue;
+          }
+          const deleted =
+            facts.events.at(0)?.payload.type === 'conversation.deleted';
+          const blocked = facts.issues.some(
+            issue => issue.reason !== 'uncommitted',
+          );
+          const session: Session = {
+            cursor: facts.cursor,
+            projection: facts.projection,
+            blocked,
+          };
+          if (blocked) storageError = '部分对话日志损坏，仅显示已确认的历史。';
+          // 删除标记本身足以判定会话已删除；即使后面还有损坏记录也继续清理。
+          if (writable && (deleted || !blocked)) {
+            if (facts.obsolete.length || deleted) {
+              await conversationLog
+                .prune(id, facts.events[0].position, deleted)
+                .catch(() => {
+                  storageError = '部分旧日志尚未清理完成。';
+                });
+            }
+            if (session.projection.run) {
+              try {
+                for (const event of interruptionEvents(
+                  session.projection.run,
+                )) {
+                  await append(id, session, event);
+                }
+              } catch {
+                storageError = '部分对话中断状态未能保存。';
+              }
+            }
+            if (!facts.events.length && !facts.projection.conversation) {
+              await conversationLog
+                .prune(id, facts.cursor.start, true)
+                .catch(() => {
+                  storageError = '部分旧日志尚未清理完成。';
+                });
+            }
+          }
+          // 只读、日志损坏或补记失败时无法持久化中断终态，但内存投影必须收尾，
+          // 否则界面会一直显示“正在生成”。
+          if (session.projection.run) {
+            session.projection = finalizeInterruptedRun(
+              session.projection,
+              Date.now(),
+            );
+          }
+          if (session.projection.conversation) {
+            sessions.set(id, session);
+            conversations.push(session.projection.conversation);
+          }
+        } catch {
+          storageError = '部分对话日志无法读取。';
+        }
+      }
+      set({
+        conversations: sortConversationsByRecency(conversations),
+        hydrated: true,
+        streaming: null,
+        storageError,
+      });
+    }),
+
+  createConversation: () =>
+    enqueue(async () => {
+      await requireWriter();
+      const id = createId('conv');
+      const session: Session = {
+        projection: {},
+        cursor: {position: 0, start: 1, bytes: 0},
+        blocked: false,
+      };
+      const {conversation} = await append(id, session, {
+        type: 'conversation.created',
         title: '新对话',
         titleSource: 'fallback',
-        createdAt: now,
-        updatedAt: now,
-        messages: [],
-      };
-      set(state => ({conversations: [conversation, ...state.conversations]}));
-      persist();
+        createdAt: Date.now(),
+      });
+      if (!conversation) throw new Error('新建对话失败。');
+      sessions.set(id, session);
+      publish(id, session.projection);
       return conversation;
-    },
+    }),
 
-    deleteConversation: conversationId => {
-      set(state => ({
-        conversations: state.conversations.filter(
-          conversation => conversation.id !== conversationId,
-        ),
-      }));
-      persist();
-    },
-
-    deleteAllConversations: () => {
-      set({conversations: []});
-      persist();
-    },
-
-    renameConversation: (conversationId, title) => {
-      const nextTitle = title.trim();
-      if (!nextTitle) {
-        return;
-      }
-      updateConversation(conversationId, conversation => ({
-        ...touch(conversation),
-        title: nextTitle,
+  renameConversation: async (id, title) => {
+    const normalized = title.trim();
+    if (normalized)
+      await commitConversationEvent(id, {
+        type: 'conversation.title.updated',
+        title: normalized,
         titleSource: 'user',
-      }));
-    },
-
-    clearMessages: conversationId => {
-      updateConversation(conversationId, conversation => ({
-        ...touch(conversation),
-        messages: [],
-      }));
-    },
-
-    startExchange: (conversationId, userMessage, assistantMessage) => {
-      updateConversation(conversationId, conversation => {
-        const shouldSetTitle =
-          conversation.messages.length === 0 &&
-          conversation.titleSource !== 'user';
-        return {
-          ...touch(conversation),
-          title: shouldSetTitle
-            ? fallbackTitle(userMessage.content)
-            : conversation.title,
-          messages: [...conversation.messages, userMessage, assistantMessage],
-        };
       });
-    },
-
-    addAssistantMessage: (conversationId, assistantMessage) => {
-      updateConversation(conversationId, conversation => ({
-        ...touch(conversation),
-        messages: [...conversation.messages, assistantMessage],
-      }));
-    },
-
-    appendAssistantChunks: (conversationId, messageId, chunks) => {
-      if (chunks.length === 0) {
-        return;
-      }
-      updateConversation(conversationId, conversation => {
-        let changed = false;
-        const messages = conversation.messages.map(message => {
-          if (message.id !== messageId || message.role !== 'assistant') {
-            return message;
-          }
-          let next = message;
-          for (const chunk of chunks) {
-            next = applyStreamChunk(next, chunk);
-          }
-          changed = true;
-          return next;
-        });
-        return changed ? {...touch(conversation), messages} : conversation;
-      });
-    },
-
-    updateAssistantMessage: (conversationId, messageId, updater) => {
-      updateConversation(conversationId, conversation => {
-        let changed = false;
-        const messages = conversation.messages.map(message => {
-          if (message.id !== messageId || message.role !== 'assistant') {
-            return message;
-          }
-          const next = updater(message);
-          changed = next !== message;
-          return next;
-        });
-        return changed ? {...touch(conversation), messages} : conversation;
-      });
-    },
-
-    truncateFrom: (conversationId, messageId) => {
-      updateConversation(conversationId, conversation => {
-        const index = conversation.messages.findIndex(
-          message => message.id === messageId,
-        );
-        if (index < 0) {
-          return conversation;
-        }
-        return {
-          ...touch(conversation),
-          messages: conversation.messages.slice(0, index),
-        };
-      });
-    },
-
-    applyAutoTitle: (conversationId, title) => {
-      const nextTitle = title.trim();
-      if (!nextTitle) {
-        return;
-      }
-      updateConversation(conversationId, conversation =>
-        conversation.titleSource !== 'user'
-          ? {...conversation, title: nextTitle, titleSource: 'auto'}
-          : conversation,
-      );
-    },
-
-    setStreaming: streaming => set({streaming}),
-  };
-});
+  },
+}));
 
 export const sortConversationsByRecency = (
   conversations: Conversation[],
 ): Conversation[] =>
   conversations.slice().sort((a, b) => b.updatedAt - a.updatedAt);
 
-export const latestConversationId = (): string | undefined => {
-  const {conversations} = useChatStore.getState();
-  return sortConversationsByRecency(conversations)[0]?.id;
-};
+export const latestConversationId = (): string | undefined =>
+  sortConversationsByRecency(useChatStore.getState().conversations)[0]?.id;
 
-/**
- * 应用启动后进入的对话。
- *
- * 优先复用最近一个空白对话，避免每次冷启动都多出一条“新对话”；没有空白
- * 对话时再新建，保证首页始终停在一个可以直接输入的新会话上。
- */
-export function ensureLaunchConversation(): Conversation {
+export async function ensureLaunchConversation(): Promise<
+  Conversation | undefined
+> {
   const {conversations, createConversation} = useChatStore.getState();
-  // 取“最近的一个空白对话”，而不是“最近对话若恰好空白”——后者会在最近
-  // 对话已有内容时新开一条，让旧的空白对话永远留在列表里。
   const blank = sortConversationsByRecency(conversations).find(
-    conversation => conversation.messages.length === 0,
+    conversation => !conversation.messages.length,
   );
-  if (blank) {
-    return blank;
-  }
+  if (blank) return blank;
+  if (!(await hasWriteAccess()))
+    return sortConversationsByRecency(conversations)[0];
   return createConversation();
 }

@@ -9,9 +9,9 @@ import {
 } from '@react-navigation/native';
 import {
   ensureLaunchConversation,
-  flushConversations,
   useChatStore,
 } from '../features/chat/chatStore';
+import {flushChatStream} from '../features/chat/chatEngine';
 import {
   flushSettings,
   useSettingsStore,
@@ -19,10 +19,10 @@ import {
 import {Logo} from '../ui/components/Logo';
 import {AppText} from '../ui/primitives/AppText';
 import {DialogHost} from '../ui/primitives/Dialog';
+import {showAlert} from '../ui/primitives/dialogStore';
 import {ThemeProvider, useTheme} from '../ui/theme/ThemeProvider';
 import {RootNavigator} from './navigation/RootNavigator';
 import {useSkillsStore} from '../features/extensions/skillsStore';
-
 export function AppRoot() {
   const [ready, setReady] = useState(false);
   const themeMode = useSettingsStore(state => state.settings.themeMode);
@@ -36,10 +36,14 @@ export function AppRoot() {
     ])
       .then(() => {
         // 进入应用默认落到一段新对话上（复用已有的空白对话，避免堆积）。
+        const warning = useChatStore.getState().storageError;
+        if (mounted && warning) showAlert('对话存储', warning);
         return ensureLaunchConversation();
       })
       .catch(error => {
         console.warn('[app] hydration failed', error);
+        if (mounted)
+          showAlert('启动失败', '无法载入本地数据，请重新启动应用。');
       })
       .finally(() => {
         if (mounted) {
@@ -54,7 +58,7 @@ export function AppRoot() {
   useEffect(() => {
     const subscription = AppState.addEventListener('change', nextState => {
       if (nextState !== 'active') {
-        flushConversations().catch(() => undefined);
+        void flushChatStream().catch(() => undefined);
         flushSettings().catch(() => undefined);
       }
     });

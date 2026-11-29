@@ -9,7 +9,6 @@ export const APP_VERSION = version;
 
 export const STORAGE_KEYS = {
   settings: '@morechat/settings/v1',
-  conversations: '@morechat/conversations/v1',
 } as const;
 
 export const MAX_INPUT_LENGTH = 8000;
@@ -96,7 +95,6 @@ export const SKILL_LIMITS = {
 
 export const PERSISTENCE_INTERVALS = {
   defaultThrottleMs: 1_500,
-  conversationsThrottleMs: 1_200,
   settingsDebounceMs: 300,
 } as const;
 

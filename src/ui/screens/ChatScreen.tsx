@@ -24,6 +24,7 @@ import {
   sortConversationsByRecency,
   useChatStore,
 } from '../../features/chat/chatStore';
+import {RunCommitError} from '../../features/chat/chatRun';
 import {useSettingsStore} from '../../features/settings/settingsStore';
 import {MissingApiKeyError, describeError} from '../../adapters/api/errors';
 import {showAlert} from '../primitives/dialogStore';
@@ -119,7 +120,7 @@ export function ChatScreen({navigation}: Props) {
     [resetFollowing],
   );
 
-  const startNewConversation = useCallback(() => {
+  const startNewConversation = useCallback(async () => {
     Keyboard.dismiss();
     setDrawerVisible(false);
     setInput('');
@@ -128,20 +129,26 @@ export function ChatScreen({navigation}: Props) {
     if (conversation && conversation.messages.length === 0) {
       return;
     }
-    setActiveId(createConversation().id);
+    try {
+      setActiveId((await createConversation()).id);
+    } catch (error) {
+      showAlert('新建对话失败', describeError(error));
+    }
   }, [conversation, createConversation, resetFollowing]);
 
   const removeConversation = useCallback(
-    (conversationId: string) => {
-      deleteConversation(conversationId);
-      if (conversationId !== activeId) {
-        return;
+    async (conversationId: string) => {
+      try {
+        await deleteConversation(conversationId);
+        if (conversationId !== activeId) return;
+        const remaining = useChatStore.getState().conversations;
+        const next = sortConversationsByRecency(remaining)[0];
+        setInput('');
+        resetFollowing();
+        setActiveId((next ?? (await createConversation())).id);
+      } catch (error) {
+        showAlert('删除对话失败', describeError(error));
       }
-      const remaining = useChatStore.getState().conversations;
-      const next = sortConversationsByRecency(remaining)[0];
-      setInput('');
-      resetFollowing();
-      setActiveId(next ? next.id : createConversation().id);
     },
     [activeId, createConversation, resetFollowing],
   );
@@ -181,7 +188,9 @@ export function ChatScreen({navigation}: Props) {
       try {
         await sendMessage(conversationId, text);
       } catch (error) {
-        setInput(text);
+        if (!(error instanceof RunCommitError && error.inputCommitted)) {
+          setInput(draft => draft || text);
+        }
         if (error instanceof MissingApiKeyError) {
           promptForApiKey();
         } else {
@@ -266,8 +275,16 @@ export function ChatScreen({navigation}: Props) {
       onSelect={selectConversation}
       onNewConversation={startNewConversation}
       onDelete={removeConversation}
-      onRename={renameConversation}
-      onClearMessages={clearMessages}
+      onRename={(id, title) => {
+        void renameConversation(id, title).catch(error =>
+          showAlert('重命名失败', describeError(error)),
+        );
+      }}
+      onClearMessages={id => {
+        void clearMessages(id).catch(error =>
+          showAlert('清空消息失败', describeError(error)),
+        );
+      }}
       onOpenFiles={() => {
         setDrawerVisible(false);
         navigation.navigate('Files');

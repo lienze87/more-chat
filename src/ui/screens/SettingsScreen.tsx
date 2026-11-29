@@ -15,6 +15,7 @@ import {
   flushSettings,
   useSettingsStore,
 } from '../../features/settings/settingsStore';
+import {describeError} from '../../adapters/api/errors';
 import {APP_VERSION} from '../../config/appConfig';
 import {openExternalUrl} from '../../adapters/platform/linking';
 import {showAlert} from '../primitives/dialogStore';
@@ -83,7 +84,11 @@ export function SettingsScreen({navigation}: Props) {
         {
           text: '清空',
           style: 'destructive',
-          onPress: deleteAllConversations,
+          onPress: () => {
+            void deleteAllConversations().catch(error =>
+              showAlert('清空对话失败', describeError(error)),
+            );
+          },
         },
       ],
     );
@@ -339,7 +344,7 @@ export function SettingsScreen({navigation}: Props) {
             <Divider />
             <SettingRow
               label="数据存储"
-              description="对话与设置保存在本机 AsyncStorage"
+              description="对话事件与设置均保存在本机"
             />
           </Section>
 

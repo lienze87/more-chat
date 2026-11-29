@@ -5,8 +5,7 @@ import {
   buildLatestReminder,
 } from '../../domain/chat/userMetadata';
 import {enabledServerToolCapabilities} from '../../domain/chat/capabilities';
-import {createAssistantMessage} from './streamReducer';
-import type {ChatMessage, Conversation} from '../../domain/chat/types';
+import type {UserMessage, Conversation} from '../../domain/chat/types';
 import {
   buildChatRequest,
   isFirstTurnOf,
@@ -18,32 +17,41 @@ import {
   MAX_INPUT_LENGTH,
   NETWORK_TIMEOUT_MS,
 } from '../../config/appConfig';
-import {useChatStore} from './chatStore';
+import {
+  commitConversationEvent,
+  removeAllConversationData,
+  removeConversationHistory,
+  useChatStore,
+} from './chatStore';
 import {useSettingsStore} from '../settings/settingsStore';
 import {createClientTools} from '../extensions/clientTools';
 import {useSkillsStore} from '../extensions/skillsStore';
 import {modelSupportsImages, resolveModel} from '../../domain/settings/models';
-import {createChatRunController} from './chatRun';
-
+import {fallbackTitle} from '../../utils/text';
+import {createChatRunController, type ChatRunRequest} from './chatRun';
 const chatRun = createChatRunController({
   stream: streamChatCompletion,
+  commit: commitConversationEvent,
+  createRunId: () => createId('run'),
   getConversations: () => useChatStore.getState().conversations,
   setStreaming: streaming => useChatStore.getState().setStreaming(streaming),
-  appendAssistantChunks: (conversationId, messageId, chunks) =>
-    useChatStore
-      .getState()
-      .appendAssistantChunks(conversationId, messageId, chunks),
-  updateAssistantMessage: (conversationId, messageId, updater) =>
-    useChatStore
-      .getState()
-      .updateAssistantMessage(conversationId, messageId, updater),
-  applyAutoTitle: (conversationId, title) =>
-    useChatStore.getState().applyAutoTitle(conversationId, title),
-  timer: {
-    set: (callback, ms) => setTimeout(callback, ms),
-    clear: handle => clearTimeout(handle as ReturnType<typeof setTimeout>),
-  },
 });
+
+let historyChanges = 0;
+
+async function changeHistory(work: () => Promise<void>): Promise<void> {
+  historyChanges += 1;
+  try {
+    await work();
+  } finally {
+    historyChanges -= 1;
+  }
+}
+
+function canStartRun(): boolean {
+  if (historyChanges) throw new Error('正在清理对话，请稍后再试。');
+  return !chatRun.isRunning();
+}
 
 function findConversation(conversationId: string): Conversation | undefined {
   return useChatStore
@@ -69,15 +77,13 @@ async function runCompletion(params: {
   conversationId: string;
   assistantId: string;
   isFirstTurn: boolean;
-  requestConversation?: Conversation;
+  operation: ChatRunRequest['operation'];
+  requestConversation: Conversation;
+  initialTitle?: string;
 }): Promise<void> {
   const {conversationId, assistantId, isFirstTurn} = params;
   const {settings, apiKey} = useSettingsStore.getState();
-  const conversation =
-    params.requestConversation ?? findConversation(conversationId);
-  if (!conversation) {
-    return;
-  }
+  const conversation = params.requestConversation;
 
   const model = resolveModel(settings.model);
   const skills = useSkillsStore.getState().skills;
@@ -88,6 +94,10 @@ async function runCompletion(params: {
   await chatRun.start({
     conversationId,
     assistantId,
+    operation: params.operation,
+    initialTitle: params.initialTitle,
+    appVersion: APP_VERSION,
+    platform: currentPlatform(),
     request: buildChatRequest({
       conversation,
       settings,
@@ -107,7 +117,7 @@ export async function retryFailedReply(
   conversationId: string,
   messageId: string,
 ): Promise<void> {
-  if (chatRun.isRunning()) {
+  if (!canStartRun()) {
     return;
   }
   if (!useSettingsStore.getState().apiKey.trim()) {
@@ -132,41 +142,20 @@ export async function retryFailedReply(
     return;
   }
 
-  const {updateAssistantMessage} = useChatStore.getState();
-  updateAssistantMessage(conversationId, messageId, () =>
-    createAssistantMessage(messageId, previous.createdAt),
-  );
-  try {
-    await runCompletion({
-      conversationId,
-      assistantId: messageId,
-      isFirstTurn: isFirstTurnOf(requestConversation),
-      requestConversation,
-    });
-  } finally {
-    updateAssistantMessage(conversationId, messageId, current => {
-      if (
-        current.status === 'streaming' ||
-        current.status === 'awaiting_tool'
-      ) {
-        return previous;
-      }
-      if (
-        (current.status === 'error' || current.status === 'aborted') &&
-        previous.content
-      ) {
-        return {...previous, status: current.status, error: current.error};
-      }
-      return current;
-    });
-  }
+  await runCompletion({
+    conversationId,
+    assistantId: messageId,
+    operation: {kind: 'retry', targetId: messageId},
+    isFirstTurn: isFirstTurnOf(requestConversation),
+    requestConversation,
+  });
 }
 
 export async function sendMessage(
   conversationId: string,
   rawText: string,
 ): Promise<void> {
-  if (chatRun.isRunning()) {
+  if (!canStartRun()) {
     return;
   }
   const text = rawText.trim().slice(0, MAX_INPUT_LENGTH);
@@ -185,7 +174,7 @@ export async function sendMessage(
 
   const now = Date.now();
   const platform = currentPlatform();
-  const userMessage: ChatMessage = {
+  const userMessage: UserMessage = {
     id: createId('msg'),
     role: 'user',
     content: text,
@@ -203,14 +192,20 @@ export async function sendMessage(
       capabilities: describeCapabilities(settings),
     }),
   };
-  const assistant = createAssistantMessage(createId('msg'), now);
-  const isFirstTurn = isFirstTurnOf(conversation);
-
-  useChatStore.getState().startExchange(conversationId, userMessage, assistant);
+  const initialTitle =
+    conversation.messages.length === 0 && conversation.titleSource !== 'user'
+      ? fallbackTitle(text)
+      : undefined;
   await runCompletion({
     conversationId,
-    assistantId: assistant.id,
-    isFirstTurn,
+    assistantId: createId('msg'),
+    operation: {kind: 'send', user: userMessage},
+    isFirstTurn: isFirstTurnOf(conversation),
+    initialTitle,
+    requestConversation: {
+      ...conversation,
+      messages: [...conversation.messages, userMessage],
+    },
   });
 }
 
@@ -224,7 +219,7 @@ export async function regenerateFrom(
   conversationId: string,
   messageId: string,
 ): Promise<void> {
-  if (chatRun.isRunning()) {
+  if (!canStartRun()) {
     return;
   }
   const {apiKey} = useSettingsStore.getState();
@@ -238,7 +233,11 @@ export async function regenerateFrom(
   const index = conversation.messages.findIndex(
     message => message.id === messageId,
   );
-  if (index < 0) {
+  if (
+    !conversation ||
+    index < 0 ||
+    conversation.messages[index].role !== 'assistant'
+  ) {
     return;
   }
   // 没有可回放的用户消息时（例如首条就是助手消息）无法重写。
@@ -249,35 +248,53 @@ export async function regenerateFrom(
     return;
   }
 
-  useChatStore.getState().truncateFrom(conversationId, messageId);
-  const refreshed = findConversation(conversationId);
-  if (!refreshed) {
-    return;
-  }
-  const assistant = createAssistantMessage(createId('msg'));
-  useChatStore.getState().addAssistantMessage(conversationId, assistant);
+  const requestConversation = {
+    ...conversation,
+    messages: conversation.messages.slice(0, index),
+  };
   await runCompletion({
     conversationId,
-    assistantId: assistant.id,
-    isFirstTurn: isFirstTurnOf(refreshed),
+    assistantId: createId('msg'),
+    operation: {kind: 'regenerate', targetId: messageId},
+    isFirstTurn: isFirstTurnOf(requestConversation),
+    requestConversation,
   });
+}
+
+export function flushChatStream(): Promise<void> {
+  return chatRun.flushPending();
 }
 
 export function stopStreaming(): void {
   chatRun.cancel();
 }
 
-export function deleteConversation(conversationId: string): void {
-  chatRun.cancelConversation(conversationId);
-  useChatStore.getState().deleteConversation(conversationId);
+/** 清理前先停运行；写入失败导致的 reject 不应阻止清空/删除。 */
+async function cancelForCleanup(conversationId: string | null): Promise<void> {
+  try {
+    await chatRun.cancelConversation(conversationId);
+  } catch {
+    // 运行已经结束；具体错误会由发送路径展示，清理继续。
+  }
 }
 
-export function deleteAllConversations(): void {
-  chatRun.cancel();
-  useChatStore.getState().deleteAllConversations();
+export function deleteConversation(conversationId: string): Promise<void> {
+  return changeHistory(async () => {
+    await cancelForCleanup(conversationId);
+    await removeConversationHistory(conversationId, true);
+  });
 }
 
-export function clearMessages(conversationId: string): void {
-  chatRun.cancelConversation(conversationId);
-  useChatStore.getState().clearMessages(conversationId);
+export function deleteAllConversations(): Promise<void> {
+  return changeHistory(async () => {
+    await cancelForCleanup(null);
+    await removeAllConversationData();
+  });
+}
+
+export function clearMessages(conversationId: string): Promise<void> {
+  return changeHistory(async () => {
+    await cancelForCleanup(conversationId);
+    await removeConversationHistory(conversationId, false);
+  });
 }

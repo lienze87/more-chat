@@ -147,7 +147,7 @@ export function AssistantMessageView({
 
       {isEmpty ? <TypingIndicator /> : null}
 
-      {message.status === 'streaming' && !isEmpty ? (
+      {message.status === 'streaming' && isStreaming && !isEmpty ? (
         <View style={[styles.inlineStatus, {gap: 6, marginTop: spacing.xs}]}>
           <ActivityIndicator size="small" color={colors.accent} />
           <AppText variant="footnote" tone="tertiary">

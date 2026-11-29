@@ -1,12 +1,9 @@
-import AsyncStorage from '@react-native-async-storage/async-storage';
-import {STORAGE_KEYS} from '../src/config/appConfig';
 import type {ChunkDelta, ChatCompletionChunk} from '../src/adapters/api/types';
 import {
   parseToolArguments,
   summarizeParsedArguments,
 } from '../src/domain/chat/toolCall';
 import type {AssistantMessage} from '../src/domain/chat/types';
-import {conversationRepository} from '../src/adapters/data/repositories/conversationRepository';
 import {
   applyStreamChunk,
   createAssistantMessage,
@@ -126,106 +123,5 @@ describe('client tool calls', () => {
       'city=上海 · unit=c',
     );
     expect(summarizeParsedArguments({})).toBe('');
-  });
-});
-
-describe('restoring client tool calls', () => {
-  beforeEach(async () => {
-    await AsyncStorage.clear();
-  });
-
-  it('restores calls, fails interrupted ones and aborts the turn', async () => {
-    await AsyncStorage.setItem(
-      STORAGE_KEYS.conversations,
-      JSON.stringify([
-        {
-          id: 'c1',
-          title: '工具',
-          titleSource: 'auto',
-          createdAt: 1,
-          updatedAt: 2,
-          messages: [
-            {
-              id: 'a1',
-              role: 'assistant',
-              content: '',
-              createdAt: 2,
-              status: 'awaiting_tool',
-              segments: [
-                {
-                  kind: 'client_tool',
-                  id: 'call_1',
-                  call: {
-                    id: 'call_1',
-                    name: 'get_weather',
-                    argumentsText: '{"city":"上海"}',
-                    status: 'running',
-                  },
-                },
-              ],
-              reasoning: '',
-              annotations: [],
-              serverToolCalls: [],
-              clientToolCalls: [
-                {
-                  id: 'call_1',
-                  name: 'get_weather',
-                  argumentsText: '{"city":"上海"}',
-                  status: 'running',
-                },
-              ],
-              activeStep: 0,
-            },
-          ],
-        },
-      ]),
-    );
-
-    const [conversation] = await conversationRepository.load();
-    const message = conversation.messages[0] as AssistantMessage;
-
-    expect(message.clientToolCalls).toHaveLength(1);
-    expect(message.clientToolCalls[0]).toMatchObject({
-      id: 'call_1',
-      name: 'get_weather',
-      status: 'failed',
-    });
-    expect(message.segments[0]).toMatchObject({
-      kind: 'client_tool',
-      id: 'call_1',
-    });
-    // 冷启动后等待工具的一轮已经无法继续，收尾成 aborted。
-    expect(message.status).toBe('aborted');
-  });
-
-  it('skips records outside the current conversation schema', async () => {
-    await AsyncStorage.setItem(
-      STORAGE_KEYS.conversations,
-      JSON.stringify([
-        {
-          id: 'c1',
-          title: '旧数据',
-          titleSource: 'auto',
-          createdAt: 1,
-          updatedAt: 2,
-          messages: [
-            {
-              id: 'a1',
-              role: 'assistant',
-              content: '旧回答',
-              createdAt: 2,
-              status: 'complete',
-              segments: [],
-              reasoning: '',
-              annotations: [],
-              serverToolCalls: [],
-              activeStep: 0,
-            },
-          ],
-        },
-      ]),
-    );
-
-    await expect(conversationRepository.load()).resolves.toEqual([]);
   });
 });
