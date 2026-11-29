@@ -1,7 +1,20 @@
 import type {ChatCompletionChunk, ChatCompletionRequest} from './types';
 import {DEFAULT_BASE_URL} from '../../domain/settings/types';
 import {ApiError} from './errors';
-import {openSseTransport, SseTransportHandle} from './sseTransport';
+import {
+  openSseTransport,
+  type SseTermination,
+  type SseTransportHandle,
+} from './sseTransport';
+
+export interface StreamDiagnostics {
+  outcome: SseTermination | 'done' | 'provider_error';
+  httpStatus?: number;
+  requestId?: string;
+  /** 服务端返回的错误码，例如 invalid_api_key。只保留短标识，不含错误原文。 */
+  errorCode?: string;
+  invalidEvents: number;
+}
 
 export interface StreamChatOptions {
   apiKey: string;
@@ -11,6 +24,7 @@ export interface StreamChatOptions {
   timeoutMs?: number;
   onChunk: (chunk: ChatCompletionChunk) => void;
   onDone: () => void;
+  onDiagnostics?: (diagnostics: StreamDiagnostics) => void;
   onError: (error: ApiError) => void;
 }
 
@@ -32,13 +46,31 @@ export function streamChatCompletion(
 ): StreamChatHandle {
   const {apiKey, baseUrl, request, signal, timeoutMs} = options;
   let settled = false;
+  let doneMarker = false;
+  let invalidEvents = 0;
+  let transportEnd: SseTermination = 'network_error';
+  let httpStatus: number | undefined;
+  let requestId: string | undefined;
+  let errorCode: string | undefined;
+  const report = (outcome: StreamDiagnostics['outcome']) =>
+    options.onDiagnostics?.({
+      outcome,
+      httpStatus,
+      requestId,
+      errorCode,
+      invalidEvents,
+    });
   let transport: SseTransportHandle | null = null;
 
-  const finishWithError = (error: ApiError) => {
+  const finishWithError = (
+    error: ApiError,
+    outcome: StreamDiagnostics['outcome'] = transportEnd,
+  ) => {
     if (settled) {
       return;
     }
     settled = true;
+    report(outcome);
     options.onError(error);
   };
 
@@ -47,6 +79,7 @@ export function streamChatCompletion(
       return;
     }
     settled = true;
+    report(doneMarker ? 'done' : transportEnd);
     options.onDone();
   };
 
@@ -63,6 +96,7 @@ export function streamChatCompletion(
     onEvent: event => {
       const data = event.data?.trim();
       if (data === '[DONE]') {
+        doneMarker = true;
         transport?.abort();
         return;
       }
@@ -75,18 +109,32 @@ export function streamChatCompletion(
       try {
         parsed = JSON.parse(data);
       } catch {
+        invalidEvents += 1;
+        return;
+      }
+      if (!parsed || typeof parsed !== 'object' || Array.isArray(parsed)) {
+        invalidEvents += 1;
         return;
       }
       if (parsed.error) {
+        errorCode = parsed.error.code;
         finishWithError(
           new ApiError(parsed.error.message ?? '服务返回错误', {
             code: parsed.error.code,
           }),
+          'provider_error',
         );
         transport?.abort();
         return;
       }
       options.onChunk(parsed);
+    },
+    onResponse: (status, id) => {
+      httpStatus = status;
+      requestId = id;
+    },
+    onTermination: outcome => {
+      transportEnd = outcome;
     },
     onDone: finishNormally,
     onError: finishWithError,

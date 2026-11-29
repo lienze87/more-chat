@@ -2,6 +2,14 @@ import {fetch} from 'expo/fetch';
 import {ApiError} from './errors';
 import {SseEvent, SseParser} from './sseParser';
 
+export type SseTermination =
+  | 'eof'
+  | 'cancelled'
+  | 'timeout'
+  | 'network_error'
+  | 'http_error'
+  | 'missing_body';
+
 export interface SseTransportOptions {
   url: string;
   headers: Record<string, string>;
@@ -10,6 +18,8 @@ export interface SseTransportOptions {
   signal?: AbortSignal;
   onEvent: (event: SseEvent) => void;
   onDone: () => void;
+  onResponse?: (httpStatus: number, requestId?: string) => void;
+  onTermination?: (reason: SseTermination) => void;
   onError: (error: ApiError) => void;
 }
 
@@ -43,13 +53,14 @@ export function openSseTransport(
   let completed = false;
   let timeout: ReturnType<typeof setTimeout> | undefined;
 
-  const finish = (error?: ApiError) => {
+  const finish = (reason: SseTermination, error?: ApiError) => {
     if (completed) {
       return;
     }
     completed = true;
     clearTimeout(timeout);
     options.signal?.removeEventListener('abort', abort);
+    options.onTermination?.(reason);
     if (error) {
       options.onError(error);
     } else {
@@ -60,7 +71,7 @@ export function openSseTransport(
   const abort = () => {
     if (!completed) {
       controller.abort();
-      finish();
+      finish('cancelled');
     }
   };
 
@@ -76,9 +87,16 @@ export function openSseTransport(
       if (completed) {
         return;
       }
+      // 只透出状态与请求 ID；错误正文仍交给上层决定是否展示。
+      const requestId =
+        response.headers?.get('x-request-id') ??
+        response.headers?.get('request-id') ??
+        undefined;
+      options.onResponse?.(response.status, requestId);
       if (!response.ok) {
         const message = parseErrorMessage(await response.text());
         finish(
+          'http_error',
           new ApiError(message || `请求失败（HTTP ${response.status}）`, {
             status: response.status,
           }),
@@ -86,7 +104,7 @@ export function openSseTransport(
         return;
       }
       if (!response.body) {
-        finish(new ApiError('服务未返回响应流。'));
+        finish('missing_body', new ApiError('服务未返回响应流。'));
         return;
       }
 
@@ -110,7 +128,7 @@ export function openSseTransport(
           if (done) {
             emit(parser.push(decoder.decode()));
             emit(parser.flush());
-            finish();
+            finish('eof');
             break;
           }
           emit(parser.push(decoder.decode(value, {stream: true})));
@@ -119,7 +137,7 @@ export function openSseTransport(
         reader.releaseLock();
       }
     } catch {
-      finish(new ApiError('网络连接失败，请检查网络后重试。'));
+      finish('network_error', new ApiError('网络连接失败，请检查网络后重试。'));
     }
   }
 
@@ -131,7 +149,7 @@ export function openSseTransport(
   if (options.timeoutMs && options.timeoutMs > 0) {
     timeout = setTimeout(() => {
       controller.abort();
-      finish(new ApiError('请求超时，请稍后重试。'));
+      finish('timeout', new ApiError('请求超时，请稍后重试。'));
     }, options.timeoutMs);
   }
   void receive();
