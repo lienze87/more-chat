@@ -1,10 +1,10 @@
 import {z} from 'zod';
 
 /**
- * 对话模型与持久化契约的唯一权威定义。
+ * 对话投影及其复用字段的运行时定义。
  *
- * 运行时校验（冷启动读取）和 TypeScript 类型都从这些 schema 派生；新增字段时
- * 先改这里，仓储与 UI 会同时得到约束。
+ * 运行时校验（事件校验）和 TypeScript 类型都从这些 schema 派生；新增字段时
+ * 先改这里，事件与 UI 会同时得到约束。
  */
 
 // 多轮请求会原样回传服务端工具载荷，包括各层的扩展字段。
@@ -42,7 +42,7 @@ const serverToolCallSchema = z.looseObject({
 });
 export type ServerToolCall = z.infer<typeof serverToolCallSchema>;
 
-const serverToolStepSchema = z.looseObject({
+export const serverToolStepSchema = z.looseObject({
   index: z.number(),
   reasoning_content: z.string().optional(),
   // 流式阶段可能先到只含推理的步骤；与 streamReducer 的 `step.calls ?? []`
@@ -51,7 +51,7 @@ const serverToolStepSchema = z.looseObject({
 });
 export type ServerToolStep = z.infer<typeof serverToolStepSchema>;
 
-const serverToolEventSchema = z.discriminatedUnion('type', [
+export const serverToolEventSchema = z.discriminatedUnion('type', [
   z.object({type: z.literal('step_reasoning_done'), step: z.number()}),
   z.object({
     type: z.literal('call_started'),
@@ -134,7 +134,7 @@ const messageStatusSchema = z.enum([
   'refused',
 ]);
 
-const usageSchema = z.object({
+export const usageSchema = z.object({
   prompt_tokens: z.number().optional(),
   completion_tokens: z.number().optional(),
   total_tokens: z.number().optional(),
@@ -167,7 +167,7 @@ const baseMessageSchema = z.object({
   error: z.string().optional(),
 });
 
-const userMessageSchema = baseMessageSchema.extend({
+export const userMessageSchema = baseMessageSchema.extend({
   role: z.literal('user'),
   reminder: z.string(),
   envInfo: z.string(),

@@ -37,9 +37,9 @@ const segmentId = (messageId: string, segments: AssistantSegment[]): string =>
 
 function closeThinking(
   segments: AssistantSegment[],
+  endedAt: number,
   step?: number,
 ): AssistantSegment[] {
-  const endedAt = Date.now();
   return segments.map(segment => {
     if (segment.kind !== 'thinking' || segment.done) {
       return segment;
@@ -54,6 +54,7 @@ function closeThinking(
 function appendReasoning(
   message: AssistantMessage,
   text: string,
+  at: number,
 ): AssistantMessage {
   if (!text) {
     return message;
@@ -68,7 +69,7 @@ function appendReasoning(
       id: segmentId(message.id, segments),
       step: message.activeStep,
       text,
-      startedAt: Date.now(),
+      startedAt: at,
     });
   }
   return {...message, segments};
@@ -77,6 +78,7 @@ function appendReasoning(
 function appendContent(
   message: AssistantMessage,
   text: string,
+  at: number,
 ): AssistantMessage {
   if (!text) {
     return message;
@@ -85,7 +87,7 @@ function appendContent(
   // 正文一旦开始，思考阶段就结束了；这里补一次收尾，避免标签一直停留在“思考中”。
   const segments =
     last && last.kind === 'thinking' && !last.done
-      ? closeThinking(message.segments)
+      ? closeThinking(message.segments, at)
       : message.segments.slice();
   const previous = segments[segments.length - 1];
   if (previous && previous.kind === 'text') {
@@ -138,10 +140,11 @@ function upsertToolCall(
 function applyToolEvent(
   message: AssistantMessage,
   event: ServerToolEvent,
+  at: number,
 ): AssistantMessage {
   switch (event.type) {
     case 'step_reasoning_done': {
-      const segments = closeThinking(message.segments, event.step);
+      const segments = closeThinking(message.segments, at, event.step);
       return {
         ...message,
         segments,
@@ -150,7 +153,7 @@ function applyToolEvent(
     }
     case 'call_started': {
       const next = upsertToolCall(
-        {...message, segments: closeThinking(message.segments)},
+        {...message, segments: closeThinking(message.segments, at)},
         event.call,
         event.step,
       );
@@ -167,11 +170,12 @@ function applyToolEvent(
 function applyServerToolCalls(
   message: AssistantMessage,
   steps: ServerToolStep[],
+  at: number,
 ): AssistantMessage {
   if (!steps || steps.length === 0) {
     return message;
   }
-  const segments = closeThinking(message.segments);
+  const segments = closeThinking(message.segments, at);
   for (const step of steps) {
     for (const call of step.calls ?? []) {
       const index = segments.findIndex(
@@ -239,10 +243,11 @@ export function upsertClientToolCall(
 function applyToolCallDeltas(
   message: AssistantMessage,
   deltas: ApiToolCallDelta[],
+  at: number,
 ): AssistantMessage {
   let next: AssistantMessage = {
     ...message,
-    segments: closeThinking(message.segments),
+    segments: closeThinking(message.segments, at),
   };
   for (const delta of deltas) {
     const base = delta.id
@@ -285,6 +290,7 @@ export function deriveReasoning(message: AssistantMessage): string {
 export function applyFinishReason(
   message: AssistantMessage,
   finishReason: string | null | undefined,
+  at: number = Date.now(),
 ): AssistantMessage {
   if (!finishReason) {
     return message;
@@ -307,7 +313,7 @@ export function applyFinishReason(
     return {
       ...message,
       status: 'awaiting_tool',
-      segments: closeThinking(message.segments),
+      segments: closeThinking(message.segments, at),
       reasoning: deriveReasoning(message),
     };
   }
@@ -315,7 +321,7 @@ export function applyFinishReason(
   return {
     ...message,
     status: 'complete',
-    segments: closeThinking(message.segments),
+    segments: closeThinking(message.segments, at),
     truncated: finishReason === 'length',
     reasoning: deriveReasoning(message),
   };
@@ -324,6 +330,7 @@ export function applyFinishReason(
 export function applyStreamChunk(
   message: AssistantMessage,
   chunk: ChatCompletionChunk,
+  at: number = Date.now(),
 ): AssistantMessage {
   let next = message;
 
@@ -339,21 +346,21 @@ export function applyStreamChunk(
     return next;
   }
   if (choice.server_tool_event) {
-    next = applyToolEvent(next, choice.server_tool_event);
+    next = applyToolEvent(next, choice.server_tool_event, at);
   }
 
   const delta = choice.delta ?? {};
   if (typeof delta.reasoning_content === 'string' && delta.reasoning_content) {
-    next = appendReasoning(next, delta.reasoning_content);
+    next = appendReasoning(next, delta.reasoning_content, at);
   }
   if (typeof delta.content === 'string' && delta.content) {
-    next = appendContent(next, delta.content);
+    next = appendContent(next, delta.content, at);
   }
   if (delta.server_tool_calls) {
-    next = applyServerToolCalls(next, delta.server_tool_calls);
+    next = applyServerToolCalls(next, delta.server_tool_calls, at);
   }
   if (delta.tool_calls && delta.tool_calls.length > 0) {
-    next = applyToolCallDeltas(next, delta.tool_calls);
+    next = applyToolCallDeltas(next, delta.tool_calls, at);
   }
   if (Array.isArray(delta.annotations)) {
     const annotations = delta.annotations.flatMap(annotation => {
@@ -369,17 +376,21 @@ export function applyStreamChunk(
     next = {...next, refusal: delta.refusal};
   }
   if (choice.finish_reason) {
-    next = applyFinishReason(next, choice.finish_reason);
+    next = applyFinishReason(next, choice.finish_reason, at);
   }
 
   return next;
 }
 
-export function markAborted(message: AssistantMessage): AssistantMessage {
+export function markAborted(
+  message: AssistantMessage,
+  at: number = Date.now(),
+  toolError = '工具调用已停止。',
+): AssistantMessage {
   if (message.status === 'complete' || message.status === 'refused') {
     return message;
   }
-  const next = markFailed(message, '工具调用已停止。');
+  const next = markFailed(message, toolError, at);
   return {...next, error: undefined, status: 'aborted'};
 }
 
@@ -412,6 +423,7 @@ export function continueAfterTools(
 export function markFailed(
   message: AssistantMessage,
   error: string,
+  at: number = Date.now(),
 ): AssistantMessage {
   let next = message;
   for (const call of message.clientToolCalls) {
@@ -423,7 +435,7 @@ export function markFailed(
     ...next,
     status: 'error',
     error,
-    segments: closeThinking(next.segments),
+    segments: closeThinking(next.segments, at),
     reasoning: deriveReasoning(message),
   };
 }
