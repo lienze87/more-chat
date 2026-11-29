@@ -113,6 +113,7 @@ export function createChatRunController(deps: ChatRunDeps) {
     let writing: Promise<void> | undefined;
     let handle: StreamChatHandle | undefined;
     let finished = false;
+    let overflowed = false;
     let firstChunkMs: number | undefined;
     let finishReason: string | null | undefined;
     let usage: ChatCompletionChunk['usage'];
@@ -174,6 +175,7 @@ export function createChatRunController(deps: ChatRunDeps) {
           onChunk: chunk => {
             if (finished) return;
             if (pending.length >= CONVERSATION_LOG.maxPendingChunks) {
+              overflowed = true;
               close(new Error('流式输出超过日志写入速度，请重试。'));
               handle?.abort();
               return;
@@ -200,12 +202,14 @@ export function createChatRunController(deps: ChatRunDeps) {
       await drain();
       const outcome = signal.aborted
         ? 'cancelled'
-        : error !== undefined &&
-            (!diagnostics ||
-              diagnostics.outcome === 'done' ||
-              diagnostics.outcome === 'eof')
+        : overflowed
           ? 'client_error'
-          : (diagnostics?.outcome ?? 'eof');
+          : error !== undefined &&
+              (!diagnostics ||
+                diagnostics.outcome === 'done' ||
+                diagnostics.outcome === 'eof')
+            ? 'client_error'
+            : (diagnostics?.outcome ?? 'eof');
       await commit({
         type: 'model.ended',
         runId,
@@ -330,12 +334,16 @@ export function createChatRunController(deps: ChatRunDeps) {
           let output: string | undefined;
           let toolError: string | undefined;
           let failureKind: 'file_tool' | 'tool_error' | undefined;
+          // 一旦 execute 已返回，结果就是确定的：即使这期间用户点了停止，
+          // 也要把真实结果写进日志，避免把已发生的副作用记录成“未知”。
+          let completed = false;
           if (!signal.aborted) {
             try {
               const response = await run.clientTools.execute(call, signal);
               if (response.imageUrl)
                 imageResults.set(call.id, response.imageUrl);
               output = response.text;
+              completed = true;
             } catch (error) {
               const fileError = error instanceof FileToolError;
               failureKind = fileError ? 'file_tool' : 'tool_error';
@@ -344,11 +352,13 @@ export function createChatRunController(deps: ChatRunDeps) {
               if (fileError) output = JSON.stringify(error.toResponse());
             }
           }
-          const toolOutcome = signal.aborted
-            ? 'unknown'
-            : failureKind
-              ? 'failed'
-              : 'completed';
+          const toolOutcome = completed
+            ? 'completed'
+            : signal.aborted
+              ? 'unknown'
+              : failureKind
+                ? 'failed'
+                : 'completed';
           await commit({
             type: 'tool.ended',
             runId,

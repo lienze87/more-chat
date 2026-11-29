@@ -14,9 +14,9 @@ jest.mock('../src/adapters/data/conversationLog/storage', () =>
     .createLogStorageMock(),
 );
 
-const {files} = jest.requireMock<ReturnType<typeof createLogStorageMock>>(
-  '../src/adapters/data/conversationLog/storage',
-);
+const {files, logStorage} = jest.requireMock<
+  ReturnType<typeof createLogStorageMock>
+>('../src/adapters/data/conversationLog/storage');
 
 const id = 'conv_log';
 const segment = (start: number) => `${id}.${start}.jsonl`;
@@ -178,6 +178,19 @@ it('reports unsupported schema versions and can remove the whole conversation', 
 
   await conversationLog.remove(id);
   expect(files.size).toBe(0);
+});
+
+it('keeps the trusted prefix when a segment cannot be read', async () => {
+  await appendAll([created()]);
+  files.set(segment(2), `${JSON.stringify(title(2, '续写'))}\n`);
+  logStorage.read.mockRejectedValueOnce(new Error('io error'));
+
+  const log = await conversationLog.read(id);
+
+  expect(log.events.map(item => item.position)).toEqual([1]);
+  expect(log.issues).toEqual([
+    {reason: 'missing', position: 2, segment: segment(2), line: 0},
+  ]);
 });
 
 it('removes every conversation segment for clear-all', async () => {

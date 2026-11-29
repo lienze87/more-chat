@@ -31,6 +31,20 @@ function requireFact(value: unknown): asserts value {
   if (!value) throw new Error('对话日志的事件顺序不一致。');
 }
 
+/** retry 失败或中断时恢复原回答；持久化恢复和内存收尾共用。 */
+function restorePrevious(
+  run: Run,
+  message: AssistantMessage,
+): AssistantMessage {
+  if (
+    run.previous?.content &&
+    (message.status === 'error' || message.status === 'aborted')
+  ) {
+    return {...run.previous, status: message.status, error: message.error};
+  }
+  return message;
+}
+
 export function applyConversationEvent(
   state: ConversationProjection,
   event: ConversationEvent,
@@ -218,16 +232,7 @@ export function applyConversationEvent(
           message = markAborted(assistant, at, '工具调用已中断。');
           break;
       }
-      if (
-        run.previous?.content &&
-        (message.status === 'error' || message.status === 'aborted')
-      ) {
-        message = {
-          ...run.previous,
-          status: message.status,
-          error: message.error,
-        };
-      }
+      message = restorePrevious(run, message);
       return update(message, undefined);
     }
   }
@@ -262,6 +267,7 @@ export function finalizeInterruptedRun(
     }
   }
   message = markAborted(message, at, '工具调用已中断。');
+  message = restorePrevious(run, message);
   const messages = conversation.messages.slice();
   messages[run.assistantIndex] = message;
   return {

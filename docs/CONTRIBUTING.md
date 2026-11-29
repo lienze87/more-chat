@@ -46,7 +46,7 @@ pnpm lint:staged    # 只检查已暂存的文件（pre-commit 内部调用）
   `ignorePatterns` 已包含构建产物、锁文件与图片。
 - 以下规则按运行时或场景显式关闭，改动前先确认约束仍成立：
   - `unicorn/no-array-sort`：列表可以原地排序刚创建的数组；
-  - `eslint/no-await-in-loop`：`createThrottledSaver` 需要串行写盘；
+  - `eslint/no-await-in-loop`：会话日志的分段写入、清理和恢复需要按顺序串行执行；
   - `react/no-array-index-key`：消息时间线按位置生成、无稳定 id；
   - `jsx-a11y/no-autofocus`：重命名弹窗需要自动聚焦输入框。
 

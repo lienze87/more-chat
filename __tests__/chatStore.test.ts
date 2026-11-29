@@ -117,6 +117,19 @@ it('reuses a blank launch conversation and restores its manually chosen title', 
   });
 });
 
+it('does not reuse a blocked blank conversation on launch', async () => {
+  const blocked = await store().createConversation();
+  const name = `${blocked.id}.1.jsonl`;
+  files.set(name, `${files.get(name) ?? ''}invalid\n`);
+  await store().hydrate();
+  expect(store().conversations).toHaveLength(1);
+
+  const launch = await ensureLaunchConversation();
+
+  expect(launch?.id).not.toBe(blocked.id);
+  expect(store().conversations).toHaveLength(2);
+});
+
 it('rebuilds the same messages, thinking time and signed model history from JSONL', async () => {
   const {id, commit} = await start();
   await commit({
@@ -304,6 +317,26 @@ it('keeps the deletion marker until all segments are removed, including after a 
   await store().hydrate();
   expect(store().conversations).toEqual([]);
   expect([...files.keys()]).toEqual([]);
+});
+
+it('exposes an unreadable log as a deletable empty conversation', async () => {
+  const id = 'conv_orphan_gap';
+  files.set(`${id}.5.jsonl`, 'invalid\n');
+
+  await store().hydrate();
+
+  expect(store().conversations).toEqual([
+    expect.objectContaining({
+      id,
+      title: '无法读取的对话',
+      messages: [],
+    }),
+  ]);
+  expect(store().storageError).toContain('无法读取');
+
+  await removeConversationHistory(id, true);
+  expect(files.size).toBe(0);
+  expect(store().conversations).toEqual([]);
 });
 
 it('removes every log segment on clear-all, including undeclared ids', async () => {

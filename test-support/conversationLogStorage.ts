@@ -11,7 +11,10 @@ export function createLogStorageMock() {
     remove: jest.fn(async (name: string) => {
       files.delete(name);
     }),
-    claimWriter: jest.fn(async () => true),
+    clear: jest.fn(async () => {
+      files.clear();
+    }),
+    claimWriter: jest.fn(async (): Promise<boolean> => true),
   } satisfies LogStorage;
   return {logStorage, files};
 }

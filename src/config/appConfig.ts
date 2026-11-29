@@ -23,6 +23,8 @@ export const CHAT_LIMITS = {
   maxCallsPerRound: 128,
   streamFlushIntervalMs: 40,
   maxTitleInputLength: 60,
+  // 诊断字段来自 provider，持久化和导出前统一截断，避免把任意正文带进日志。
+  maxDiagnosticIdLength: 256,
 } as const;
 
 export const CHAT_SCROLL_BOTTOM_TOLERANCE = 12;
