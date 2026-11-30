@@ -7,7 +7,6 @@ import {pickSkillFile} from '../../adapters/files/importFile';
 import {parseSkillPackage} from '../../features/extensions/skillPackage';
 import {useSkillsStore} from '../../features/extensions/skillsStore';
 import {SkillFormDialog} from '../components/SkillFormDialog';
-import {AppText} from '../primitives/AppText';
 import {Button} from '../primitives/Button';
 import {showAlert} from '../primitives/dialogStore';
 import {Divider} from '../primitives/Divider';
@@ -74,41 +73,38 @@ export function ExtensionsScreen({navigation}: Props) {
 
   return (
     <Screen>
-      <PageHeader title="扩展管理" onBack={() => navigation.goBack()} />
+      <PageHeader title="Skill 管理" onBack={() => navigation.goBack()} />
       <ContentColumn style={{flex: 1, paddingHorizontal: spacing.lg}}>
         <View
           style={{
-            gap: spacing.md,
+            flexDirection: 'row',
+            flexWrap: 'wrap',
+            gap: spacing.sm,
             paddingVertical: spacing.lg,
           }}
         >
-          <AppText variant="title">Skill</AppText>
-          <View
-            style={{flexDirection: 'row', flexWrap: 'wrap', gap: spacing.sm}}
-          >
-            <Button
-              label="导入 ZIP"
-              variant="secondary"
-              size="sm"
-              disabled={addDisabled}
-              onPress={importSkill}
-            />
-            <Button
-              label="从 GitHub 导入"
-              variant="secondary"
-              size="sm"
-              disabled={addDisabled}
-              onPress={() => setForm('github')}
-            />
-            <Button
-              label="新建 Skill"
-              icon="plus"
-              variant="soft"
-              size="sm"
-              disabled={addDisabled}
-              onPress={() => setForm('create')}
-            />
-          </View>
+          <Button
+            label="导入 ZIP"
+            variant="secondary"
+            size="sm"
+            disabled={addDisabled}
+            onPress={importSkill}
+          />
+          <Button
+            label="从 GitHub 导入"
+            variant="secondary"
+            size="sm"
+            disabled={addDisabled}
+            onPress={() => setForm('github')}
+          />
+          <Button
+            label="新建 Skill"
+            icon="plus"
+            variant="soft"
+            size="sm"
+            disabled={addDisabled}
+            onPress={() => setForm('create')}
+          />
         </View>
 
         {loading ? (

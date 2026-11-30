@@ -18,7 +18,6 @@ import {
 } from '../../features/chat/chatStore';
 import {exportConversationJournal} from '../../features/chat/exportConversationJournal';
 import {AppText} from '../primitives/AppText';
-import {Button} from '../primitives/Button';
 import {Divider} from '../primitives/Divider';
 import {openActionMenu, openPrompt, showAlert} from '../primitives/dialogStore';
 import {Icon} from '../primitives/Icon';
@@ -33,10 +32,10 @@ interface ConversationDrawerProps {
   activeId: string | null;
   onClose: () => void;
   onSelect: (conversationId: string) => void;
-  onNewConversation: () => void;
   onDelete: (conversationId: string) => void;
   onRename: (conversationId: string, title: string) => void;
   onClearMessages: (conversationId: string) => void;
+  onOpenSkills: () => void;
   onOpenFiles: () => void;
   onOpenSettings: () => void;
 }
@@ -54,7 +53,9 @@ async function exportConversationDiagnostics(
 }
 
 /**
- * 首页左侧抽屉：新建对话、对话列表，以及底部的文件与设置入口。
+ * 首页左侧抽屉：对话列表，以及底部的 Skill 管理、文件与设置入口。
+ *
+ * 新建对话在首页右上角；抽屉只负责切换与整理已有对话。
  *
  * 不使用 `Modal`：抽屉需要在应用内层级里，这样全局对话框与重命名弹窗
  * 天然盖在它上面，也避免原生多 Modal 叠加时的展示顺序问题。
@@ -64,10 +65,10 @@ export function ConversationDrawer({
   activeId,
   onClose,
   onSelect,
-  onNewConversation,
   onDelete,
   onRename,
   onClearMessages,
+  onOpenSkills,
   onOpenFiles,
   onOpenSettings,
 }: ConversationDrawerProps) {
@@ -243,14 +244,6 @@ export function ConversationDrawer({
           />
         </View>
 
-        <Button
-          label="新建对话"
-          icon="plus"
-          variant="soft"
-          fullWidth
-          onPress={onNewConversation}
-          style={{marginHorizontal: spacing.lg, marginBottom: spacing.md}}
-        />
         <Divider />
 
         <FlatList
@@ -284,14 +277,30 @@ export function ConversationDrawer({
 
         {(
           [
-            {label: '文件', icon: 'folder', onPress: onOpenFiles},
-            {label: '设置', icon: 'settings', onPress: onOpenSettings},
+            {
+              label: 'Skill 管理',
+              accessibilityLabel: '打开 Skill 管理',
+              icon: 'extensions',
+              onPress: onOpenSkills,
+            },
+            {
+              label: '文件',
+              accessibilityLabel: '打开文件',
+              icon: 'folder',
+              onPress: onOpenFiles,
+            },
+            {
+              label: '设置',
+              accessibilityLabel: '打开设置',
+              icon: 'settings',
+              onPress: onOpenSettings,
+            },
           ] as const
-        ).map(({label, icon, onPress}) => (
+        ).map(({label, accessibilityLabel, icon, onPress}) => (
           <Pressable
             key={label}
             accessibilityRole="button"
-            accessibilityLabel={`打开${label}`}
+            accessibilityLabel={accessibilityLabel}
             onPress={onPress}
             style={({pressed}) => [
               styles.footerRow,

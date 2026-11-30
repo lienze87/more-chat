@@ -274,12 +274,14 @@ export function ChatScreen({navigation}: Props) {
       }
       trailing={
         <IconButton
-          name="extensions"
+          name="plus"
           tone="primary"
           size="md"
           iconSize={20}
-          accessibilityLabel="打开扩展管理"
-          onPress={() => navigation.navigate('Extensions')}
+          accessibilityLabel="新建对话"
+          onPress={() => {
+            void startNewConversation();
+          }}
         />
       }
     />
@@ -290,7 +292,6 @@ export function ChatScreen({navigation}: Props) {
       activeId={conversation?.id ?? null}
       onClose={() => setDrawerVisible(false)}
       onSelect={selectConversation}
-      onNewConversation={startNewConversation}
       onDelete={removeConversation}
       onRename={(id, title) => {
         void renameConversation(id, title).catch(error =>
@@ -306,6 +307,10 @@ export function ChatScreen({navigation}: Props) {
         setDrawerVisible(false);
         navigation.navigate('Files');
       }}
+      onOpenSkills={() => {
+        setDrawerVisible(false);
+        navigation.navigate('Extensions');
+      }}
       onOpenSettings={openSettings}
     />
   );
@@ -318,7 +323,7 @@ export function ChatScreen({navigation}: Props) {
           <EmptyState
             artwork={<Logo size={44} />}
             title="还没有对话"
-            description="打开左侧菜单，选择「新建对话」。"
+            description="点击右上角的「+」开始聊天。"
           />
         </View>
         {drawer}
