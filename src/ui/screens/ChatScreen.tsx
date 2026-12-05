@@ -9,6 +9,7 @@ import {
   View,
 } from 'react-native';
 import {useSafeAreaInsets} from 'react-native-safe-area-context';
+import Animated, {FadeIn, FadeOut} from 'react-native-reanimated';
 import type {NativeStackScreenProps} from '@react-navigation/native-stack';
 import type {RootStackParamList} from '../navigation/types';
 import {
@@ -42,6 +43,7 @@ import {ContentColumn, PageHeader, Screen} from '../primitives/Screen';
 import {useChatAutoScroll} from '../hooks/useChatAutoScroll';
 import {useKeyboardInset} from '../hooks/useKeyboardInset';
 import {useTheme} from '../theme/ThemeProvider';
+import {motion} from '../theme/tokens';
 
 type Props = NativeStackScreenProps<RootStackParamList, 'Chat'>;
 
@@ -86,6 +88,8 @@ export function ChatScreen({navigation}: Props) {
 
   const isStreaming = streaming?.conversationId === conversation?.id;
   const messages = conversation?.messages ?? [];
+  const showWelcome = messages.length === 0;
+  const showJumpToLatest = !following && !showWelcome;
 
   useEffect(() => {
     if (!drawerVisible) {
@@ -325,8 +329,6 @@ export function ChatScreen({navigation}: Props) {
     );
   }
 
-  const showWelcome = messages.length === 0;
-
   return (
     <Screen edges={['top']} background="surface">
       {header}
@@ -390,10 +392,16 @@ export function ChatScreen({navigation}: Props) {
                 );
               }}
             />
-            {!following && !showWelcome ? (
+            {showJumpToLatest ? (
               // 背景与边框放在外层，按压时只让图标变淡，避免浮层变半透明透出消息文字。
               // 聊天页底色是 surface，浮层用 accentSoft 才能在浅色下与背景分离。
-              <View
+              <Animated.View
+                entering={FadeIn.duration(motion.duration.enter).easing(
+                  motion.easeOut,
+                )}
+                exiting={FadeOut.duration(motion.duration.exit).easing(
+                  motion.easeOut,
+                )}
                 style={[
                   styles.jumpToLatest,
                   {
@@ -412,7 +420,7 @@ export function ChatScreen({navigation}: Props) {
                   iconSize={theme.iconSize.lg}
                   onPress={resumeFollowing}
                 />
-              </View>
+              </Animated.View>
             ) : null}
           </View>
         </ContentColumn>

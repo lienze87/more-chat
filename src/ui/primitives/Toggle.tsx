@@ -1,6 +1,13 @@
-import React, {useEffect, useState} from 'react';
-import {Animated, Platform, StyleSheet} from 'react-native';
+import React, {useEffect} from 'react';
+import {StyleSheet} from 'react-native';
+import Animated, {
+  interpolateColor,
+  useAnimatedStyle,
+  useSharedValue,
+  withTiming,
+} from 'react-native-reanimated';
 import {useTheme} from '../theme/ThemeProvider';
+import {motion} from '../theme/tokens';
 
 export interface ToggleProps {
   value: boolean;
@@ -16,42 +23,36 @@ export interface ToggleProps {
 export function Toggle({value}: ToggleProps) {
   const theme = useTheme();
   const {colors} = theme;
-  const [progress] = useState(() => new Animated.Value(value ? 1 : 0));
+  const progress = useSharedValue(value ? 1 : 0);
 
   useEffect(() => {
-    Animated.timing(progress, {
-      toValue: value ? 1 : 0,
-      duration: 160,
-      useNativeDriver: Platform.OS !== 'web',
-    }).start();
+    progress.value = withTiming(value ? 1 : 0, {
+      duration: motion.duration.quick,
+      easing: motion.easeOut,
+    });
   }, [progress, value]);
 
-  const trackColor = progress.interpolate({
-    inputRange: [0, 1],
-    outputRange: [colors.borderStrong, colors.accent],
-  });
-  const translateX = progress.interpolate({
-    inputRange: [0, 1],
-    outputRange: [0, TRACK_WIDTH - THUMB_SIZE - TRACK_PADDING * 2],
-  });
+  const trackStyle = useAnimatedStyle(() => ({
+    backgroundColor: interpolateColor(
+      progress.value,
+      [0, 1],
+      [colors.borderStrong, colors.accent],
+    ),
+  }));
+
+  const thumbStyle = useAnimatedStyle(() => ({
+    transform: [
+      {
+        translateX:
+          progress.value * (TRACK_WIDTH - THUMB_SIZE - TRACK_PADDING * 2),
+      },
+    ],
+  }));
 
   return (
-    <Animated.View
-      style={[
-        styles.track,
-        {
-          backgroundColor: trackColor,
-        },
-      ]}
-    >
+    <Animated.View style={[styles.track, trackStyle]}>
       <Animated.View
-        style={[
-          styles.thumb,
-          {
-            backgroundColor: colors.surface,
-            transform: [{translateX}],
-          },
-        ]}
+        style={[styles.thumb, {backgroundColor: colors.surface}, thumbStyle]}
       />
     </Animated.View>
   );

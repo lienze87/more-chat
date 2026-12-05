@@ -1,6 +1,5 @@
 import React, {useEffect, useMemo, useState} from 'react';
 import {
-  Animated,
   FlatList,
   Modal,
   Platform,
@@ -10,6 +9,12 @@ import {
   useWindowDimensions,
 } from 'react-native';
 import {useSafeAreaInsets} from 'react-native-safe-area-context';
+import Animated, {
+  useAnimatedStyle,
+  useSharedValue,
+  withTiming,
+} from 'react-native-reanimated';
+import {scheduleOnRN} from 'react-native-worklets';
 import {CHAT_LIMITS} from '../../config/appConfig';
 import type {Conversation} from '../../domain/chat/types';
 import {
@@ -24,6 +29,7 @@ import {Icon} from '../primitives/Icon';
 import {IconButton} from '../primitives/IconButton';
 import {webPointer} from '../primitives/interaction';
 import {useTheme} from '../theme/ThemeProvider';
+import {motion} from '../theme/tokens';
 import {ConversationRow} from './ConversationRow';
 
 interface ConversationDrawerProps {
@@ -82,7 +88,7 @@ export function ConversationDrawer({
     [conversations],
   );
 
-  const [animation] = useState(() => new Animated.Value(0));
+  const progress = useSharedValue(visible ? 1 : 0);
   const [rendered, setRendered] = useState(visible);
 
   // 打开时立即挂载，关闭时等滑出动画结束再卸载（动画回调里 setState 是允许的）。
@@ -92,24 +98,27 @@ export function ConversationDrawer({
 
   useEffect(() => {
     if (!visible) {
-      Animated.timing(animation, {
-        toValue: 0,
-        duration: 160,
-        useNativeDriver: Platform.OS !== 'web',
-      }).start(({finished}) => {
-        if (finished) {
-          setRendered(false);
-        }
-      });
+      progress.value = withTiming(
+        0,
+        {duration: motion.duration.exit, easing: motion.easeOut},
+        finished => {
+          if (finished) {
+            scheduleOnRN(setRendered, false);
+          }
+        },
+      );
       return;
     }
-    animation.setValue(0);
-    Animated.timing(animation, {
-      toValue: 1,
-      duration: 220,
-      useNativeDriver: Platform.OS !== 'web',
-    }).start();
-  }, [animation, visible]);
+    progress.value = withTiming(1, {
+      duration: motion.duration.enter,
+      easing: motion.easeOut,
+    });
+  }, [progress, visible]);
+
+  const backdropStyle = useAnimatedStyle(() => ({opacity: progress.value}));
+  const panelStyle = useAnimatedStyle(() => ({
+    transform: [{translateX: -(1 - progress.value) * panelWidth}],
+  }));
 
   const openConversationMenu = (conversation: Conversation) => {
     openActionMenu(conversation.title, [
@@ -183,7 +192,8 @@ export function ConversationDrawer({
         pointerEvents="none"
         style={[
           StyleSheet.absoluteFill,
-          {backgroundColor: colors.overlay, opacity: animation},
+          {backgroundColor: colors.overlay},
+          backdropStyle,
         ]}
       />
       <Pressable
@@ -207,15 +217,8 @@ export function ConversationDrawer({
             borderBottomRightRadius: theme.radius.xl,
             paddingTop: insets.top,
             paddingBottom: insets.bottom,
-            transform: [
-              {
-                translateX: animation.interpolate({
-                  inputRange: [0, 1],
-                  outputRange: [-panelWidth, 0],
-                }),
-              },
-            ],
           },
+          panelStyle,
         ]}
       >
         <View

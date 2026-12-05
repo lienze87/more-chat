@@ -6,9 +6,13 @@ import {
   type StyleProp,
   type ViewStyle,
 } from 'react-native';
+import {createAnimatedComponent} from 'react-native-reanimated';
+import {usePressScale} from '../hooks/usePressScale';
 import {useTheme} from '../theme/ThemeProvider';
 import {Icon, type IconName, type IconTone} from './Icon';
 import {webPointer} from './interaction';
+
+const AnimatedPressable = createAnimatedComponent(Pressable);
 
 export type IconButtonSize = 'sm' | 'md';
 
@@ -44,16 +48,19 @@ export function IconButton({
   const {colors, radius, controlSize} = theme;
   const glyphSize =
     iconSize ?? (size === 'sm' ? theme.iconSize.sm : theme.iconSize.md);
+  const {animatedStyle, onPressIn, onPressOut} = usePressScale(0.94);
 
   return (
-    <Pressable
+    <AnimatedPressable
       accessibilityRole="button"
       accessibilityLabel={accessibilityLabel}
       accessibilityState={{disabled}}
       testID={testID}
       disabled={disabled}
       onPress={onPress}
-      style={({pressed}) => [
+      onPressIn={onPressIn}
+      onPressOut={onPressOut}
+      style={[
         styles.base,
         webPointer,
         {
@@ -61,8 +68,9 @@ export function IconButton({
           height: controlSize.touch,
           borderRadius: radius.md,
           backgroundColor: 'transparent',
-          opacity: disabled && variant === 'plain' ? 0.45 : pressed ? 0.6 : 1,
+          opacity: disabled && variant === 'plain' ? 0.45 : 1,
         },
+        animatedStyle,
         style,
       ]}
     >
@@ -89,7 +97,7 @@ export function IconButton({
       ) : (
         <Icon name={name} size={glyphSize} tone={tone} />
       )}
-    </Pressable>
+    </AnimatedPressable>
   );
 }
 

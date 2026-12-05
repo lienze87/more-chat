@@ -3,6 +3,7 @@ import {Pressable, StyleSheet, View} from 'react-native';
 import {useTheme} from '../theme/ThemeProvider';
 import {AppText} from '../primitives/AppText';
 import {Card} from '../primitives/Card';
+import {DisclosureChevron, Reveal} from '../primitives/Disclosure';
 import {Icon} from '../primitives/Icon';
 import {webPointer} from '../primitives/interaction';
 import {formatDuration} from '../../utils/text';
@@ -70,20 +71,18 @@ export function ThinkingBlock({
         <AppText variant="label" tone="secondary" style={styles.label}>
           {`${label}${duration}`}
         </AppText>
-        <Icon
-          name={expanded ? 'chevronUp' : 'chevronDown'}
-          size={theme.iconSize.sm}
-          tone="tertiary"
-        />
+        <DisclosureChevron expanded={expanded} />
       </Pressable>
       {expanded ? (
-        <View
-          style={{paddingHorizontal: spacing.md, paddingBottom: spacing.md}}
-        >
-          <AppText variant="footnote" tone="secondary">
-            {text}
-          </AppText>
-        </View>
+        <Reveal>
+          <View
+            style={{paddingHorizontal: spacing.md, paddingBottom: spacing.md}}
+          >
+            <AppText variant="footnote" tone="secondary">
+              {text}
+            </AppText>
+          </View>
+        </Reveal>
       ) : null}
     </>
   );

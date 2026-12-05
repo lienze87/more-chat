@@ -31,6 +31,7 @@ import {
 } from '../components/Settings';
 import {AppText} from '../primitives/AppText';
 import {Button} from '../primitives/Button';
+import {Reveal} from '../primitives/Disclosure';
 import {IconButton} from '../primitives/IconButton';
 import {ContentColumn, PageHeader, Screen} from '../primitives/Screen';
 import {TextField} from '../primitives/TextField';
@@ -236,7 +237,7 @@ export function SettingsScreen({navigation}: Props) {
               onValueChange={value => updateSettings({thinking: value})}
             />
             {settings.thinking ? (
-              <>
+              <Reveal>
                 <Divider />
                 <ControlBlock label="推理强度">
                   <SegmentedControl<ReasoningEffort>
@@ -249,7 +250,7 @@ export function SettingsScreen({navigation}: Props) {
                     onChange={value => updateSettings({reasoningEffort: value})}
                   />
                 </ControlBlock>
-              </>
+              </Reveal>
             ) : null}
             <Divider />
             <SwitchRow

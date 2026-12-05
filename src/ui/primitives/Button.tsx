@@ -5,11 +5,15 @@ import {
   type StyleProp,
   type ViewStyle,
 } from 'react-native';
+import {createAnimatedComponent} from 'react-native-reanimated';
+import {usePressScale} from '../hooks/usePressScale';
 import {useTheme} from '../theme/ThemeProvider';
 import type {ThemeColors} from '../theme/tokens';
 import {AppText} from './AppText';
 import {Icon, type IconName} from './Icon';
 import {webPointer} from './interaction';
+
+const AnimatedPressable = createAnimatedComponent(Pressable);
 
 export type ButtonVariant =
   | 'primary'
@@ -51,16 +55,19 @@ export function Button({
   const palette = buttonPalette(variant, colors);
   const labelVariant = size === 'sm' ? 'footnote' : 'body';
   const iconSize = size === 'sm' ? theme.iconSize.sm : theme.iconSize.md;
+  const {animatedStyle, onPressIn, onPressOut} = usePressScale(0.97);
 
   return (
-    <Pressable
+    <AnimatedPressable
       accessibilityRole="button"
       accessibilityLabel={accessibilityLabel ?? label}
       accessibilityState={{disabled}}
       testID={testID}
       disabled={disabled}
       onPress={onPress}
-      style={({pressed}) => [
+      onPressIn={onPressIn}
+      onPressOut={onPressOut}
+      style={[
         styles.base,
         webPointer,
         {
@@ -73,9 +80,10 @@ export function Button({
           backgroundColor: palette.background,
           borderWidth: palette.border ? StyleSheet.hairlineWidth : 0,
           borderColor: palette.border,
-          opacity: disabled ? 0.45 : pressed ? 0.78 : 1,
+          opacity: disabled ? 0.45 : 1,
           alignSelf: fullWidth ? 'stretch' : 'flex-start',
         },
+        animatedStyle,
         style,
       ]}
     >
@@ -88,7 +96,7 @@ export function Button({
       >
         {label}
       </AppText>
-    </Pressable>
+    </AnimatedPressable>
   );
 }
 

@@ -26,6 +26,7 @@ MoreChat 是使用 TypeScript、React Native 和 Expo 构建的单包应用，An
 ## 编辑指南
 
 - 项目中的配置项常量，应在[appConfig.ts](src/config/appConfig.ts)中集中维护。
+- 仅添加必要注释，不重复说明代码本身已包含的信息。
 
 ## 开发与验证
 

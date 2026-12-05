@@ -45,6 +45,7 @@ export const ICONS = {
 - **字号**通过 `AppText` 的 `variant` 选择。正文用 `body`，页面标题用 `title`，辅助说明用 `footnote`。
 - **图标与触控**分别使用 `theme.iconSize` 和 `theme.controlSize.touch`。发送图标的实色圆底使用 `theme.controlSize.compactCircle`；空状态插画用 `theme.iconSize.hero`（44），不参与按钮 / 列表的图标选型。
 - **输入框底色**用 `theme.colors.field` 与 `theme.colors.fieldFocused`，两者在深色主题下也必须「聚焦更亮」，不要直接复用 surface / surfaceMuted。
+- **动效**统一用 `react-native-reanimated`，时长与曲线从 [主题令牌](../src/ui/theme/tokens.ts) 的 `motion` 取：进入用 `duration.enter`、退出用 `duration.exit`，按压和箭头用 `duration.quick`，缓动统一 `easeOut`。组件里不要另写时长或曲线，也不再用 RN 自带的 `Animated`。
 
 ### 颜色
 

@@ -30,6 +30,7 @@ import {FileListRow} from '../components/FileListRow';
 import {useWorkspaceFileActions} from '../hooks/useWorkspaceFileActions';
 import {useWorkspaceQuery} from '../hooks/useWorkspaceQuery';
 import {AppText} from '../primitives/AppText';
+import {Reveal} from '../primitives/Disclosure';
 import {Divider} from '../primitives/Divider';
 import {EmptyState} from '../primitives/EmptyState';
 import {Icon} from '../primitives/Icon';
@@ -282,17 +283,23 @@ export function FilesScreen({navigation}: Props) {
           ) : null}
         </View>
         {notice ? (
-          <View
-            style={{
-              backgroundColor: colors.accentSoft,
-              paddingHorizontal: spacing.lg,
-              paddingVertical: spacing.xs,
-            }}
-          >
-            <AppText variant="footnote" tone="accent">
-              {notice}
-            </AppText>
-          </View>
+          <Reveal>
+            <View
+              style={{
+                backgroundColor: colors.accentSoft,
+                paddingHorizontal: spacing.lg,
+                paddingVertical: spacing.xs,
+              }}
+            >
+              <AppText
+                variant="footnote"
+                tone="accent"
+                accessibilityLiveRegion="polite"
+              >
+                {notice}
+              </AppText>
+            </View>
+          </Reveal>
         ) : null}
         {body}
       </ContentColumn>

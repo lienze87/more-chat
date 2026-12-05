@@ -1,8 +1,6 @@
 import React, {useEffect, useState} from 'react';
 import {
-  Animated,
   Modal,
-  Platform,
   Pressable,
   ScrollView,
   StyleSheet,
@@ -10,8 +8,14 @@ import {
   View,
 } from 'react-native';
 import {useSafeAreaInsets} from 'react-native-safe-area-context';
+import Animated, {
+  useAnimatedStyle,
+  useSharedValue,
+  withTiming,
+} from 'react-native-reanimated';
+import {scheduleOnRN} from 'react-native-worklets';
 import {useTheme} from '../theme/ThemeProvider';
-import {layout} from '../theme/tokens';
+import {layout, motion} from '../theme/tokens';
 import {AppText} from './AppText';
 import {Icon, type IconName} from './Icon';
 import {IconButton} from './IconButton';
@@ -53,7 +57,7 @@ export function ActionSheet({
   const {bottom} = useSafeAreaInsets();
   const {height: windowHeight} = useWindowDimensions();
   const [rendered, setRendered] = useState(visible);
-  const [animation] = useState(() => new Animated.Value(0));
+  const progress = useSharedValue(0);
 
   // 关闭动画期间需要保持挂载；同一组件的 render 阶段更新会立即重渲染。
   if (visible && !rendered) {
@@ -65,27 +69,27 @@ export function ActionSheet({
       return;
     }
     if (visible) {
-      Animated.timing(animation, {
-        toValue: 1,
-        duration: 220,
-        useNativeDriver: Platform.OS !== 'web',
-      }).start();
+      progress.value = withTiming(1, {
+        duration: motion.duration.enter,
+        easing: motion.easeOut,
+      });
       return;
     }
-    let active = true;
-    Animated.timing(animation, {
-      toValue: 0,
-      duration: 160,
-      useNativeDriver: Platform.OS !== 'web',
-    }).start(({finished}) => {
-      if (active && finished) {
-        setRendered(false);
-      }
-    });
-    return () => {
-      active = false;
-    };
-  }, [animation, rendered, visible]);
+    progress.value = withTiming(
+      0,
+      {duration: motion.duration.exit, easing: motion.easeOut},
+      finished => {
+        if (finished) {
+          scheduleOnRN(setRendered, false);
+        }
+      },
+    );
+  }, [progress, rendered, visible]);
+
+  const backdropStyle = useAnimatedStyle(() => ({opacity: progress.value}));
+  const sheetStyle = useAnimatedStyle(() => ({
+    transform: [{translateY: (1 - progress.value) * windowHeight}],
+  }));
 
   if (!rendered) {
     return null;
@@ -105,7 +109,8 @@ export function ActionSheet({
           pointerEvents="none"
           style={[
             StyleSheet.absoluteFill,
-            {backgroundColor: colors.overlay, opacity: animation},
+            {backgroundColor: colors.overlay},
+            backdropStyle,
           ]}
         />
         <Pressable
@@ -120,19 +125,7 @@ export function ActionSheet({
         />
         <Animated.View
           pointerEvents="box-none"
-          style={[
-            styles.sheetWrapper,
-            {
-              transform: [
-                {
-                  translateY: animation.interpolate({
-                    inputRange: [0, 1],
-                    outputRange: [windowHeight, 0],
-                  }),
-                },
-              ],
-            },
-          ]}
+          style={[styles.sheetWrapper, sheetStyle]}
         >
           <View
             accessibilityViewIsModal

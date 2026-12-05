@@ -1,3 +1,5 @@
+import {Easing} from 'react-native-reanimated';
+
 /**
  * 设计令牌（design tokens）
  *
@@ -113,6 +115,22 @@ export const controlSize = {
   touch: 48,
   compactCircle: 34,
 };
+
+/**
+ * 动效令牌：时长（毫秒）与缓动曲线，配合 `react-native-reanimated` 使用。
+ *
+ * 进入和退出都用 ease-out；退出比进入短，避免收尾时让人等。`quick` 用于按压
+ * 反馈和箭头这类即时状态切换。
+ */
+export const motion = {
+  duration: {
+    quick: 120,
+    enter: 200,
+    exit: 150,
+  },
+  /** cubic-bezier(0.23, 1, 0.32, 1)：起步比默认缓动更果断。 */
+  easeOut: Easing.bezier(0.23, 1, 0.32, 1),
+} as const;
 
 /** 页面内容最大宽度：Web 宽屏下保持可读的阅读宽度。 */
 export const layout = {

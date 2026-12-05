@@ -1,8 +1,9 @@
 import React, {useState, type ReactNode} from 'react';
-import {Pressable, StyleSheet, View} from 'react-native';
+import {Pressable, StyleSheet} from 'react-native';
 import type {ClientToolCall} from '../../domain/chat/types';
 import {AppText} from '../primitives/AppText';
 import {Card} from '../primitives/Card';
+import {DisclosureChevron, Reveal} from '../primitives/Disclosure';
 import {Icon} from '../primitives/Icon';
 import {webPointer} from '../primitives/interaction';
 import {useTheme} from '../theme/ThemeProvider';
@@ -52,13 +53,9 @@ export function ToolProcessDisclosure({
         <AppText variant="label" tone="secondary" style={styles.label}>
           {label}
         </AppText>
-        <Icon
-          name={expanded ? 'chevronUp' : 'chevronDown'}
-          size={iconSize.sm}
-          tone="tertiary"
-        />
+        <DisclosureChevron expanded={expanded} />
       </Pressable>
-      {expanded ? <View>{children}</View> : null}
+      {expanded ? <Reveal>{children}</Reveal> : null}
     </Card>
   );
 }

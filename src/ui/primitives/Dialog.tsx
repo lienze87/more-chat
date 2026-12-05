@@ -1,6 +1,5 @@
-import React, {useEffect, useState} from 'react';
+import React, {useCallback, useEffect, useRef, useState} from 'react';
 import {
-  Animated,
   BackHandler,
   Keyboard,
   Modal,
@@ -10,8 +9,14 @@ import {
   View,
 } from 'react-native';
 import {Content, Portal, Root} from '@rn-primitives/dialog';
+import Animated, {
+  useAnimatedStyle,
+  useSharedValue,
+  withTiming,
+} from 'react-native-reanimated';
+import {scheduleOnRN} from 'react-native-worklets';
 import {useTheme} from '../theme/ThemeProvider';
-import {layout} from '../theme/tokens';
+import {layout, motion} from '../theme/tokens';
 import {AppText} from './AppText';
 import {Button} from './Button';
 import {Divider} from './Divider';
@@ -37,8 +42,8 @@ export function DialogHost() {
   const current = useDialogStore(state => state.current);
   const [keyboardHeight, setKeyboardHeight] = useState(0);
 
-  // Animated.Value 只创建一次；用 useState 惰性初始化，避免在渲染期读 ref。
-  const [animation] = useState(() => new Animated.Value(0));
+  const progress = useSharedValue(0);
+  const closingToken = useRef(0);
   // 关闭时保留最后一个请求，等滑出动画结束再卸载。
   const [rendered, setRendered] = useState(current !== null);
   const [visibleRequest, setVisibleRequest] = useState<DialogRequest | null>(
@@ -69,34 +74,44 @@ export function DialogHost() {
     };
   }, []);
 
+  const finishClose = useCallback((token: number) => {
+    if (closingToken.current !== token) {
+      return;
+    }
+    setRendered(false);
+    setVisibleRequest(null);
+  }, []);
+
   useEffect(() => {
     if (current) {
-      Animated.timing(animation, {
-        toValue: 1,
-        duration: 160,
-        // react-native-web 没有原生动画模块，Web 端走 JS 驱动避免告警。
-        useNativeDriver: Platform.OS !== 'web',
-      }).start();
+      // 新弹窗会让正在收尾的旧弹窗动画失效，避免它把新弹窗一起卸载掉。
+      closingToken.current += 1;
+      progress.value = withTiming(1, {
+        duration: motion.duration.enter,
+        easing: motion.easeOut,
+      });
       return;
     }
     if (!rendered) {
       return;
     }
-    let active = true;
-    Animated.timing(animation, {
-      toValue: 0,
-      duration: 140,
-      useNativeDriver: Platform.OS !== 'web',
-    }).start(({finished}) => {
-      if (active && finished) {
-        setRendered(false);
-        setVisibleRequest(null);
-      }
-    });
-    return () => {
-      active = false;
-    };
-  }, [animation, current, rendered]);
+    const token = ++closingToken.current;
+    progress.value = withTiming(
+      0,
+      {duration: motion.duration.exit, easing: motion.easeOut},
+      finished => {
+        if (finished) {
+          scheduleOnRN(finishClose, token);
+        }
+      },
+    );
+  }, [current, finishClose, progress, rendered]);
+
+  const backdropStyle = useAnimatedStyle(() => ({opacity: progress.value}));
+  const cardStyle = useAnimatedStyle(() => ({
+    opacity: progress.value,
+    transform: [{scale: 0.96 + progress.value * 0.04}],
+  }));
 
   // Esc（Web）与返回键（Android）关闭当前弹窗。
   useEffect(() => {
@@ -134,7 +149,8 @@ export function DialogHost() {
         pointerEvents="none"
         style={[
           styles.backdrop,
-          {backgroundColor: theme.colors.overlay, opacity: animation},
+          {backgroundColor: theme.colors.overlay},
+          backdropStyle,
         ]}
       />
       {/*
@@ -174,22 +190,7 @@ export function DialogHost() {
             accessibilityElementsHidden
             importantForAccessibility="no-hide-descendants"
           >
-            <Animated.View
-              style={[
-                styles.animatedCard,
-                {
-                  opacity: animation,
-                  transform: [
-                    {
-                      scale: animation.interpolate({
-                        inputRange: [0, 1],
-                        outputRange: [0.96, 1],
-                      }),
-                    },
-                  ],
-                },
-              ]}
-            >
+            <Animated.View style={[styles.animatedCard, cardStyle]}>
               <View
                 style={[
                   styles.card,
