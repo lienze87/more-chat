@@ -7,7 +7,8 @@ import {pickSkillFile} from '../../adapters/files/importFile';
 import {parseSkillPackage} from '../../features/extensions/skillPackage';
 import {useSkillsStore} from '../../features/extensions/skillsStore';
 import {SkillFormDialog} from '../components/SkillFormDialog';
-import {openActionMenu, showAlert} from '../primitives/dialogStore';
+import {showAlert} from '../primitives/dialogStore';
+import {DropdownMenu} from '../primitives/DropdownMenu';
 import {Divider} from '../primitives/Divider';
 import {EmptyState} from '../primitives/EmptyState';
 import {Icon} from '../primitives/Icon';
@@ -76,18 +77,25 @@ export function ExtensionsScreen({navigation}: Props) {
         title="Skill 管理"
         onBack={() => navigation.goBack()}
         trailing={
-          <IconButton
-            name="plus"
-            tone="accent"
-            accessibilityLabel="添加 Skill"
+          <DropdownMenu
+            label="添加 Skill"
+            triggerIcon="plus"
             disabled={addDisabled}
-            onPress={() =>
-              openActionMenu('添加 Skill', [
-                {text: '新建 Skill', onPress: () => setForm('create')},
-                {text: '导入 ZIP', onPress: importSkill},
-                {text: '从 GitHub 导入', onPress: () => setForm('github')},
-              ])
-            }
+            actions={[
+              {
+                label: '新建 Skill',
+                icon: 'plus',
+                onSelect: () => setForm('create'),
+                opensDialog: true,
+              },
+              {label: '导入 ZIP', icon: 'download', onSelect: importSkill},
+              {
+                label: '从 GitHub 导入',
+                icon: 'globe',
+                onSelect: () => setForm('github'),
+                opensDialog: true,
+              },
+            ]}
           />
         }
       />

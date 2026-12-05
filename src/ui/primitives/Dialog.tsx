@@ -110,16 +110,6 @@ export function DialogHost() {
 
   const content = (
     <View style={[styles.backdrop, {backgroundColor: theme.colors.overlay}]}>
-      {/*
-        背景遮罩与卡片是兄弟节点而不是父子：点击卡片里的按钮时不会冒泡到
-        遮罩上重复关闭对话框（react-native-web 的 Pressable 走 DOM 冒泡）。
-      */}
-      <Pressable
-        style={styles.backdropPress}
-        onPress={handleBackdrop}
-        accessibilityRole="button"
-        accessibilityLabel="关闭对话框"
-      />
       <Animated.View
         pointerEvents="box-none"
         style={[
@@ -162,6 +152,16 @@ export function DialogHost() {
           />
         </View>
       </Animated.View>
+      {/* 焦点按内容顺序进入卡片。遮罩在卡片下方，只响应点按。 */}
+      <Pressable
+        style={styles.backdropPress}
+        onPress={handleBackdrop}
+        accessible={false}
+        accessibilityElementsHidden
+        importantForAccessibility="no-hide-descendants"
+        aria-hidden
+        tabIndex={-1}
+      />
     </View>
   );
 
@@ -475,6 +475,7 @@ const styles = StyleSheet.create({
   cardWrapper: {
     width: '100%',
     maxWidth: layout.dialogMaxWidth,
+    zIndex: 1,
   },
   card: {
     width: '100%',
