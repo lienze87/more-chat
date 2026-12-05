@@ -1,13 +1,15 @@
 import React, {useEffect, useState} from 'react';
 import {
   Animated,
-  KeyboardAvoidingView,
+  BackHandler,
+  Keyboard,
   Modal,
   Platform,
   Pressable,
   StyleSheet,
   View,
 } from 'react-native';
+import {Content, Portal, Root} from '@rn-primitives/dialog';
 import {useTheme} from '../theme/ThemeProvider';
 import {layout} from '../theme/tokens';
 import {AppText} from './AppText';
@@ -25,11 +27,15 @@ import {
 /**
  * 对话框宿主：在 AppRoot 内挂载一次，负责渲染 `showAlert` / `openActionMenu`
  * 排队的请求。按钮数量 > 2 时自动切换为纵向操作菜单。
+ *
+ * 弹层容器交给 `@rn-primitives/dialog`：原生端提供 back 键、读屏模态语义
+ * 与焦点恢复，Web 端由 Radix 负责焦点陷阱与 Esc。视觉、动画和队列语义仍由
+ * 这里控制，避免把设计令牌交给第三方主题。
  */
 export function DialogHost() {
   const theme = useTheme();
   const current = useDialogStore(state => state.current);
-  const dismiss = useDialogStore(state => state.dismiss);
+  const [keyboardHeight, setKeyboardHeight] = useState(0);
 
   // Animated.Value 只创建一次；用 useState 惰性初始化，避免在渲染期读 ref。
   const [animation] = useState(() => new Animated.Value(0));
@@ -45,6 +51,23 @@ export function DialogHost() {
       setRendered(true);
     }
   }
+
+  // 输入框弹窗需要知道键盘高度：Android 的 edge-to-edge 窗口不再随键盘缩小。
+  useEffect(() => {
+    if (Platform.OS === 'web') {
+      return;
+    }
+    const show = Keyboard.addListener('keyboardDidShow', event =>
+      setKeyboardHeight(event.endCoordinates.height),
+    );
+    const hide = Keyboard.addListener('keyboardDidHide', () =>
+      setKeyboardHeight(0),
+    );
+    return () => {
+      show.remove();
+      hide.remove();
+    };
+  }, []);
 
   useEffect(() => {
     if (current) {
@@ -75,107 +98,184 @@ export function DialogHost() {
     };
   }, [animation, current, rendered]);
 
-  const request = current ?? visibleRequest;
+  // Esc（Web）与返回键（Android）关闭当前弹窗；原生端原本由 Modal 处理。
+  useEffect(() => {
+    if (!rendered) {
+      return;
+    }
+    if (Platform.OS === 'web') {
+      const onKeyDown = (event: KeyboardEvent) => {
+        if (event.key === 'Escape') {
+          closeAsCancel();
+        }
+      };
+      window.addEventListener('keydown', onKeyDown);
+      return () => window.removeEventListener('keydown', onKeyDown);
+    }
+    const subscription = BackHandler.addEventListener(
+      'hardwareBackPress',
+      () => {
+        closeAsCancel();
+        return true;
+      },
+    );
+    return () => subscription.remove();
+  }, [rendered]);
 
-  if (!rendered || !request) {
+  if (!rendered || !visibleRequest) {
     return null;
   }
 
-  const cancelButton = request.buttons.find(
-    button => button.style === 'cancel',
-  );
+  const request = current ?? visibleRequest;
 
-  const closeWithCancel = () => {
-    if (current) {
-      dismiss(current.id, cancelButton);
-    }
-  };
-
-  const handleBackdrop = () => {
-    if (!current) {
-      return;
-    }
-    if (cancelButton) {
-      dismiss(current.id, cancelButton);
-      return;
-    }
-    if (current.prompt) {
-      dismiss(current.id);
-      return;
-    }
-    if (current.buttons.length === 1) {
-      dismiss(current.id, current.buttons[0]);
-    }
-  };
-
-  const content = (
-    <View style={[styles.backdrop, {backgroundColor: theme.colors.overlay}]}>
-      <Animated.View
-        pointerEvents="box-none"
-        style={[
-          styles.cardWrapper,
-          {
-            opacity: animation,
-            transform: [
-              {
-                scale: animation.interpolate({
-                  inputRange: [0, 1],
-                  outputRange: [0.96, 1],
-                }),
-              },
-            ],
-          },
-        ]}
-      >
-        <View
-          style={[
-            styles.card,
-            {
-              backgroundColor: theme.colors.surface,
-              borderRadius: theme.radius.xl,
-              maxWidth: layout.dialogMaxWidth,
-            },
-          ]}
-        >
-          <DialogBody
-            request={request}
-            onSelect={button => {
-              if (current) {
-                dismiss(current.id, button);
-              }
-            }}
-            onClose={() => {
-              if (current) {
-                dismiss(current.id);
-              }
-            }}
-          />
-        </View>
-      </Animated.View>
-      {/* 焦点按内容顺序进入卡片。遮罩在卡片下方，只响应点按。 */}
+  const layers = (
+    <>
+      <View
+        pointerEvents="none"
+        style={[styles.backdrop, {backgroundColor: theme.colors.overlay}]}
+      />
+      {/*
+        遮罩用「外层可点 + 卡片吞掉点击」的写法：空白区自己就是点击目标，
+        卡片再套一层 Pressable 吞掉误触，点卡片内不会关弹窗。
+      */}
       <Pressable
-        style={styles.backdropPress}
-        onPress={handleBackdrop}
+        style={styles.backdrop}
+        onPress={closeAsCancel}
         accessible={false}
         accessibilityElementsHidden
         importantForAccessibility="no-hide-descendants"
         aria-hidden
+        focusable={false}
         tabIndex={-1}
-      />
-    </View>
+      >
+        {/*
+          键盘避让：Android 新版 edge-to-edge 下窗口不会随键盘缩小，这里用
+          键盘事件高度给居中容器补底部内边距，把卡片整体抬到键盘上方。
+        */}
+        <Pressable
+          style={[
+            styles.flex,
+            styles.center,
+            styles.cardArea,
+            {paddingBottom: request.prompt ? keyboardHeight : 0},
+          ]}
+          onPress={closeAsCancel}
+          accessible={false}
+          accessibilityElementsHidden
+          importantForAccessibility="no-hide-descendants"
+        >
+          <Pressable
+            style={styles.cardWrapper}
+            onPress={() => undefined}
+            accessible={false}
+            accessibilityElementsHidden
+            importantForAccessibility="no-hide-descendants"
+          >
+            <Animated.View
+              style={[
+                styles.animatedCard,
+                {
+                  opacity: animation,
+                  transform: [
+                    {
+                      scale: animation.interpolate({
+                        inputRange: [0, 1],
+                        outputRange: [0.96, 1],
+                      }),
+                    },
+                  ],
+                },
+              ]}
+            >
+              <View
+                style={[
+                  styles.card,
+                  {
+                    backgroundColor: theme.colors.surface,
+                    borderRadius: theme.radius.xl,
+                  },
+                ]}
+              >
+                <DialogBody
+                  request={request}
+                  onSelect={button => {
+                    if (current) {
+                      useDialogStore.getState().dismiss(current.id, button);
+                    }
+                  }}
+                  onClose={() => {
+                    if (current) {
+                      useDialogStore.getState().dismiss(current.id);
+                    }
+                  }}
+                />
+              </View>
+            </Animated.View>
+          </Pressable>
+        </Pressable>
+      </Pressable>
+    </>
   );
 
+  // Web 走 Modal：抽屉等页面也用 Modal 渲染到 body，Portal 会被抽屉盖住。
+  if (Platform.OS === 'web') {
+    return (
+      <Modal
+        visible
+        transparent
+        animationType="none"
+        onRequestClose={closeAsCancel}
+        statusBarTranslucent
+      >
+        {/* React Native 没有 <dialog> 标签，只能用角色表达模态语义。 */}
+        <View
+          accessibilityRole="dialog"
+          aria-modal
+          aria-label={request.title}
+          style={styles.surface}
+        >
+          {layers}
+        </View>
+      </Modal>
+    );
+  }
+
   return (
-    <Modal
-      visible={rendered}
-      transparent
-      animationType="none"
-      onRequestClose={closeWithCancel}
-      statusBarTranslucent
+    <Root
+      open={rendered}
+      onOpenChange={value => {
+        if (!value) {
+          closeAsCancel();
+        }
+      }}
     >
-      {content}
-    </Modal>
+      <Portal>
+        <Content accessibilityLabel={request.title} style={styles.surface}>
+          {layers}
+        </Content>
+      </Portal>
+    </Root>
   );
+}
+
+/** 取消语义：有取消按钮时走取消，输入框直接关，单按钮提示视为确认。 */
+function closeAsCancel(): void {
+  const {current, dismiss} = useDialogStore.getState();
+  if (!current) {
+    return;
+  }
+  const cancel = current.buttons.find(button => button.style === 'cancel');
+  if (cancel) {
+    dismiss(current.id, cancel);
+    return;
+  }
+  if (current.prompt) {
+    dismiss(current.id);
+    return;
+  }
+  if (current.buttons.length === 1) {
+    dismiss(current.id, current.buttons[0]);
+  }
 }
 
 function DialogBody({
@@ -204,18 +304,32 @@ function DialogBody({
 
   return (
     <View>
-      <View style={[styles.body, {padding: spacing.xl, gap: spacing.sm}]}>
+      <View
+        style={[
+          styles.body,
+          {padding: spacing.xl, gap: spacing.sm},
+          // 操作菜单的标题与各行动作一起居中，避免同一弹层里两套对齐。
+          isMenu ? styles.menuBody : null,
+        ]}
+      >
         <View style={styles.titleRow}>
           {/* 只有确认类对话框需要警示图标，操作菜单保持轻量。 */}
           {tone === 'danger' && !isMenu ? (
             <Icon name="alert" size={theme.iconSize.xl} tone="danger" />
           ) : null}
-          <AppText variant="title" style={styles.title}>
+          <AppText
+            variant="title"
+            style={[styles.title, isMenu ? styles.menuTitle : null]}
+          >
             {request.title}
           </AppText>
         </View>
         {request.message ? (
-          <AppText variant="body" tone="secondary">
+          <AppText
+            variant="body"
+            tone="secondary"
+            align={isMenu ? 'center' : undefined}
+          >
             {request.message}
           </AppText>
         ) : null}
@@ -403,10 +517,7 @@ function DialogPrompt({
   };
 
   return (
-    <KeyboardAvoidingView
-      behavior={Platform.OS === 'ios' ? 'padding' : undefined}
-      style={styles.promptKav}
-    >
+    <View style={styles.promptKav}>
       <View style={{padding: spacing.xl, gap: spacing.md}}>
         <AppText variant="title">{request.title}</AppText>
         {request.message ? (
@@ -454,28 +565,44 @@ function DialogPrompt({
           </View>
         </View>
       </View>
-    </KeyboardAvoidingView>
+    </View>
   );
 }
 
 const styles = StyleSheet.create({
-  backdrop: {
+  flex: {
     flex: 1,
-    alignItems: 'center',
-    justifyContent: 'center',
-    padding: 24,
   },
-  backdropPress: {
+  backdrop: {
     position: 'absolute',
     top: 0,
     left: 0,
     right: 0,
     bottom: 0,
   },
+  surface: {
+    position: 'absolute',
+    top: 0,
+    left: 0,
+    right: 0,
+    bottom: 0,
+    // Modal / Portal 的挂载层可能是 pointer-events: none，这里重新打开。
+    pointerEvents: 'auto',
+  },
+  animatedCard: {
+    width: '100%',
+  },
+  cardArea: {
+    paddingHorizontal: 24,
+    paddingVertical: 24,
+  },
+  center: {
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
   cardWrapper: {
     width: '100%',
     maxWidth: layout.dialogMaxWidth,
-    zIndex: 1,
   },
   card: {
     width: '100%',
@@ -484,6 +611,9 @@ const styles = StyleSheet.create({
   body: {
     alignItems: 'stretch',
   },
+  menuBody: {
+    alignItems: 'center',
+  },
   titleRow: {
     flexDirection: 'row',
     alignItems: 'center',
@@ -491,6 +621,9 @@ const styles = StyleSheet.create({
   },
   title: {
     flex: 1,
+  },
+  menuTitle: {
+    textAlign: 'center',
   },
   buttonRow: {
     flexDirection: 'row',
