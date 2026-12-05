@@ -11,6 +11,7 @@ import {
 import {MAX_INPUT_LENGTH} from '../../config/appConfig';
 import {useTheme} from '../theme/ThemeProvider';
 import {IconButton} from '../primitives/IconButton';
+import {webInputOutline} from '../primitives/interaction';
 
 interface ChatComposerProps {
   value: string;
@@ -89,11 +90,11 @@ export function ChatComposer({
         style={[
           styles.inputShell,
           {
-            backgroundColor: focused ? colors.surface : colors.surfaceMuted,
+            backgroundColor: focused ? colors.fieldFocused : colors.field,
             borderColor: focused ? colors.accent : colors.border,
             borderRadius: radius.xl,
             paddingLeft: spacing.lg,
-            paddingRight: spacing.xxs,
+            paddingRight: spacing.sm,
           },
         ]}
       >
@@ -135,6 +136,7 @@ export function ChatComposer({
                 maxHeight: maxInputHeight,
                 paddingVertical: inputPadding,
               },
+              webInputOutline,
             ]}
           />
           {!nativeInputSizing && inputWidth > 0 ? (

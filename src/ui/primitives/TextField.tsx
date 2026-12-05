@@ -9,6 +9,7 @@ import {
 } from 'react-native';
 import {useTheme} from '../theme/ThemeProvider';
 import {AppText} from './AppText';
+import {webInputOutline} from './interaction';
 
 export interface TextFieldProps {
   label?: string;
@@ -109,13 +110,14 @@ export function TextField({
           styles.input,
           {
             color: colors.text,
-            backgroundColor: focused ? colors.surface : colors.surfaceMuted,
+            backgroundColor: focused ? colors.fieldFocused : colors.field,
             borderColor: focused ? colors.accent : colors.border,
             borderRadius: radius.md,
             paddingHorizontal: spacing.md,
             paddingVertical: spacing.md,
             minHeight: multiline ? 104 : 46,
           },
+          webInputOutline,
         ]}
       />
 
