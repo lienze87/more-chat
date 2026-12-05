@@ -212,3 +212,34 @@ JSON。
 `conversation.title.updated` 事件回显，不再从正文或助手消息推导。会话快照和独立
 诊断写入路径已移除。此切换不做跨版本兼容，从空会话开始。事件契约、平台存储与恢复
 顺序见 [对话事件日志](../DIAGNOSTICS.md)。
+
+## ADR-0017：工作区浏览器与 HTML 预览的隔离边界
+
+**背景**：文件页原本只有扁平路径列表，而模型工具层已经有目录、搜索、删除和移动
+能力。产品需要“找到、打开、分享、偶尔清理”的常用操作，不需要通用文件管理器；
+存储仍是扁平 KV，且明确不支持 PDF、二进制导入和大文件。HTML 需要执行脚本，Android
+WebView 的跨设备版本差异只能靠能力下限处理。
+
+**决定**：
+
+- 文件页定位为工作区浏览器：目录/面包屑、名称搜索、元数据、打开、分享、重命名文件、
+  删除文件/目录、复制路径；不做多选、上传、新建文件夹、移动目录、文件夹重命名、
+  排序切换和回收站。列表固定为文件夹优先、名称升序；刷新通过下拉完成。目录超过
+  `FILE_BROWSER_LIMITS.maxEntries` 项时按名称顺序截断。
+- UI 与模型工具共用 `createWorkspacePort` 和 `fileOperations`，UI 不直接调用
+  `fileStorage` 的 mutation，保持路径校验、Skill 权限和串行 mutation 只有一份。
+- 预览按格式分发：文本、Markdown、JSON、YAML、图片走原生渲染；HTML 在 Android/iOS
+  使用独立 `react-native-webview`，预览 WebView 不设置 `onMessage`，关闭文件访问
+  和顶层导航，外部链接交给系统浏览器；版本探测使用一次性的隐藏 WebView 读取 UA。
+  Web 端使用不带 `allow-same-origin` 的 sandbox iframe。Android WebView 低于
+  Chromium 110 时只允许查看源码。
+- HTML 预览使用固定的 `https://morechat.preview/` base URL，获得稳定 origin；
+  不同 HTML 文件因此共享该 origin 的 WebView 存储。`incognito` 会清理 cookie、缓存
+  和表单数据，但保留 `localStorage` / IndexedDB，预览中的敏感数据不应写入其中。
+  不解析同目录相对资源，HTML 需自包含或使用绝对 CDN 地址。
+
+**后果**：工作区浏览器不提供完整文件管理器语义；目录是路径前缀，空目录和目录移动
+仍不支持。HTML 脚本拥有自己的 WebView 环境，但没有应用桥；网络访问保持开放并在
+界面上提示。目录超过展示上限时只展示文件夹优先、名称升序的前 N 项。新增
+`react-native-webview` 原生依赖，需要 prebuild/重建 debug 包。后续若引入二进制、
+导入或目录移动，应先改存储模型，而不是继续扩展当前浏览器。

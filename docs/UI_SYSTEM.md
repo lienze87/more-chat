@@ -69,6 +69,7 @@ export const ICONS = {
 | `ListRow`                                 | 设置行：标题 + 说明 + 右侧控件，整行可点                                |
 | `EmptyState`                              | 空状态：标题、说明与可选操作                                            |
 | `Dialog` / `DialogHost`                   | 应用内确认框、输入框与操作菜单，见下                                    |
+| `ActionSheet`                             | 底部操作面板（参考 Vant）：标题、描述、横向可滑动操作项与取消按钮       |
 | `Screen` / `ContentColumn` / `PageHeader` | 页面骨架：安全区、内容列、统一头部                                      |
 
 ## 对话框
@@ -94,11 +95,42 @@ showAlert('删除对话', '该对话将被永久删除。', [
 
 `DialogHost` 在 `AppRoot` 中挂载一次即可。
 
+## 文件页布局
+
+文件页在页面标题栏下方显示面包屑与条目计数；文件路径由面包屑展示，点击任意层级可
+直接跳转。列表固定为文件夹优先、名称升序，不提供排序切换；需要缩小范围时用搜索。
+刷新通过下拉列表完成，刷新期间保留当前列表直到新结果返回。目录超过
+`FILE_BROWSER_LIMITS.maxEntries` 项时按名称顺序截断。
+
+## 底部操作面板
+
+文件预览中的分享、复制路径等低频操作入口放在页面头部右侧，点击后用
+`ActionSheet` 从底部展开。布局与交互参考 Vant 的 ActionSheet：顶部圆角、居中标题、
+可选描述、横向排列且可横向滚动的操作项、与「取消」之间的背景色间隙，以及底部
+安全区留白。点击遮罩、关闭按钮、取消或任一操作项都会收起面板。
+
+```tsx
+<ActionSheet
+  visible={visible}
+  title="文件操作"
+  description={path}
+  actions={[
+    {key: 'share', label: '分享文件', icon: 'share', onPress: share},
+    {key: 'copy-path', label: '复制路径', icon: 'copy', onPress: copyPath},
+  ]}
+  onClose={() => setVisible(false)}
+/>
+```
+
 ## Web 适配
 
 - `ContentColumn` 用 `layout.contentMaxWidth` 限制内容宽度，桌面浏览器中居中显示，避免长文本铺满
   屏幕。
 - `PageHeader` 与 `DialogHost` 全宽渲染，内容列在其内部居中。
+- HTML 预览在 Web 端使用不带 `allow-same-origin` 的 sandbox iframe；原生端使用
+  `react-native-webview`，两端都允许预览内容访问网络。
+- `react-native-web` 的 `RefreshControl` 是空实现，Web 端文件页在标题栏保留刷新图标，
+  作为移动端下拉刷新的等价入口。
 - 可点击元素在 Web 上补 `cursor: pointer`（`primitives/interaction.ts`），并禁用
   文本选中。
 
