@@ -111,7 +111,16 @@ export function PageHeader({
         </AppText>
       </View>
 
-      <View style={{width: theme.controlSize.touch}}>{trailing}</View>
+      <View
+        style={{
+          minWidth: theme.controlSize.touch,
+          flexDirection: 'row',
+          alignItems: 'center',
+          justifyContent: 'flex-end',
+        }}
+      >
+        {trailing}
+      </View>
     </View>
   );
 }

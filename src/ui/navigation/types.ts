@@ -4,5 +4,6 @@ export type RootStackParamList = {
   Settings: undefined;
   Extensions: undefined;
   Files: undefined;
+  FileSearch: undefined;
   FilePreview: {path: string};
 };

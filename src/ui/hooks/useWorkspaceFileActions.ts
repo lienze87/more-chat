@@ -1,0 +1,188 @@
+import {useCallback, useRef, useState} from 'react';
+import {Platform} from 'react-native';
+import {describeError} from '../../adapters/api/errors';
+import {exportFile} from '../../adapters/files/exportFile';
+import {copyText} from '../../adapters/platform/clipboard';
+import type {FileToolWorkspace} from '../../features/extensions/fileOperations';
+import {mimeTypeForKind, previewKind} from '../../features/files/fileKinds';
+import {
+  countEntries,
+  deleteEntry,
+  renameFile,
+  type BrowserEntry,
+} from '../../features/files/workspaceBrowser';
+import {
+  openActionMenu,
+  openPrompt,
+  showAlert,
+  type DialogButton,
+} from '../primitives/dialogStore';
+
+export interface WorkspaceFileActionsOptions {
+  workspace: FileToolWorkspace;
+  reload: () => void;
+  openEntry: (entry: BrowserEntry) => void;
+  notify: (message: string) => void;
+}
+
+// Web 端没有系统分享，exportFile 实际触发浏览器下载。
+const shareLabel = Platform.OS === 'web' ? '下载文件' : '分享文件';
+const shareFailedLabel = Platform.OS === 'web' ? '下载失败' : '分享失败';
+
+/**
+ * 文件条目共用的操作菜单：打开、分享、复制路径、重命名和删除。
+ *
+ * 文件页与搜索结果页共用这一份实现，保证串行 mutation、错误提示和删除确认
+ * 只维护一处；页面只决定“打开”是进入目录还是打开预览。
+ */
+export function useWorkspaceFileActions({
+  workspace,
+  reload,
+  openEntry,
+  notify,
+}: WorkspaceFileActionsOptions) {
+  const [busy, setBusy] = useState(false);
+  const busyRef = useRef(false);
+
+  const perform = useCallback(
+    async (title: string, action: () => Promise<void>, refresh = true) => {
+      if (busyRef.current) {
+        return;
+      }
+      busyRef.current = true;
+      setBusy(true);
+      try {
+        await action();
+      } catch (error) {
+        showAlert(title, describeError(error));
+      } finally {
+        busyRef.current = false;
+        setBusy(false);
+        if (refresh) {
+          reload();
+        }
+      }
+    },
+    [reload],
+  );
+
+  const copyEntryPath = useCallback(
+    (entry: BrowserEntry) => {
+      void copyText(entry.path)
+        .then(() => notify('已复制路径'))
+        .catch(error => showAlert('复制失败', describeError(error)));
+    },
+    [notify],
+  );
+
+  const shareEntry = useCallback(
+    (entry: BrowserEntry) => {
+      void perform(
+        shareFailedLabel,
+        async () => {
+          const content = await workspace.read(entry.path);
+          if (content === undefined) {
+            throw new Error('文件已不存在。');
+          }
+          const kind = entry.kind ?? previewKind(entry.path);
+          await exportFile({
+            name: entry.name,
+            content,
+            mime: mimeTypeForKind(kind, entry.path),
+            encoding: kind === 'image' ? 'base64' : 'utf8',
+          });
+        },
+        false,
+      );
+    },
+    [perform, workspace],
+  );
+
+  const renameEntry = useCallback(
+    (entry: BrowserEntry) => {
+      openPrompt({
+        title: '重命名',
+        message: entry.name,
+        prompt: {
+          label: '新文件名',
+          initialValue: entry.name,
+          placeholder: '文件名',
+          maxLength: 120,
+          submitText: '保存',
+          onSubmit: value => {
+            void perform('重命名失败', async () => {
+              await renameFile(workspace, entry.path, value);
+            });
+          },
+        },
+      });
+    },
+    [perform, workspace],
+  );
+
+  const removeEntry = useCallback(
+    (entry: BrowserEntry) => {
+      void (async () => {
+        try {
+          const count =
+            entry.type === 'directory'
+              ? await countEntries(workspace, entry.path)
+              : 1;
+          if (entry.type === 'directory' && count === 0) {
+            throw new Error('文件夹已不存在。');
+          }
+          const buttons: DialogButton[] = [
+            {text: '取消', style: 'cancel'},
+            {
+              text: '删除',
+              style: 'destructive',
+              onPress: () => {
+                void perform('删除失败', async () => {
+                  await deleteEntry(
+                    workspace,
+                    entry.path,
+                    entry.type === 'directory',
+                  );
+                });
+              },
+            },
+          ];
+          showAlert(
+            entry.type === 'directory' ? '删除文件夹' : '删除文件',
+            entry.type === 'directory'
+              ? `将删除 ${count} 个文件（含子文件夹），且不可恢复。`
+              : '删除后不可恢复。',
+            buttons,
+          );
+        } catch (error) {
+          showAlert('无法删除', describeError(error));
+        }
+      })();
+    },
+    [perform, workspace],
+  );
+
+  const openMore = useCallback(
+    (entry: BrowserEntry) => {
+      const actions: DialogButton[] = [
+        {text: '打开', onPress: () => openEntry(entry)},
+        ...(entry.type === 'file'
+          ? [{text: shareLabel, onPress: () => shareEntry(entry)}]
+          : []),
+        {text: '复制路径', onPress: () => copyEntryPath(entry)},
+        ...(entry.type === 'file'
+          ? [{text: '重命名', onPress: () => renameEntry(entry)}]
+          : []),
+        {
+          text: '删除',
+          style: 'destructive',
+          onPress: () => removeEntry(entry),
+        },
+      ];
+      openActionMenu(entry.name, actions);
+    },
+    [copyEntryPath, openEntry, removeEntry, renameEntry, shareEntry],
+  );
+
+  return {busy, openMore};
+}

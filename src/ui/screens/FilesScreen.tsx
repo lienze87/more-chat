@@ -1,92 +1,291 @@
-import React from 'react';
-import {ActivityIndicator, FlatList} from 'react-native';
+import React, {useCallback, useEffect, useMemo, useRef, useState} from 'react';
+import {
+  ActivityIndicator,
+  BackHandler,
+  FlatList,
+  Platform,
+  RefreshControl,
+  StyleSheet,
+  View,
+} from 'react-native';
+import {useFocusEffect} from '@react-navigation/native';
 import type {NativeStackScreenProps} from '@react-navigation/native-stack';
 import {useSafeAreaInsets} from 'react-native-safe-area-context';
-import {listWorkspacePaths} from '../../adapters/files/workspaceFiles';
-import {WORKSPACE_ROOT} from '../../config/appConfig';
+import {describeError} from '../../adapters/api/errors';
+import {FILE_BROWSER_LIMITS, WORKSPACE_ROOT} from '../../config/appConfig';
+import {createWorkspacePort} from '../../features/extensions/workspacePort';
+import {
+  browseDirectory,
+  type BrowserEntry,
+} from '../../features/files/workspaceBrowser';
 import type {RootStackParamList} from '../navigation/types';
+import {FileBreadcrumbs} from '../components/FileBreadcrumbs';
+import {FileListRow} from '../components/FileListRow';
+import {useWorkspaceFileActions} from '../hooks/useWorkspaceFileActions';
 import {useWorkspaceQuery} from '../hooks/useWorkspaceQuery';
+import {AppText} from '../primitives/AppText';
 import {Divider} from '../primitives/Divider';
 import {EmptyState} from '../primitives/EmptyState';
 import {Icon} from '../primitives/Icon';
 import {IconButton} from '../primitives/IconButton';
-import {ListRow} from '../primitives/ListRow';
 import {ContentColumn, PageHeader, Screen} from '../primitives/Screen';
 import {useTheme} from '../theme/ThemeProvider';
 
 type Props = NativeStackScreenProps<RootStackParamList, 'Files'>;
 
-const listFiles = async () =>
-  (await listWorkspacePaths()).sort((a, b) => a.localeCompare(b));
-
 export function FilesScreen({navigation}: Props) {
   const {colors, iconSize, spacing} = useTheme();
   const {bottom} = useSafeAreaInsets();
-  const {result, reload} = useWorkspaceQuery(listFiles);
+  const [path, setPath] = useState(WORKSPACE_ROOT);
+  const [notice, setNotice] = useState<string>();
+  const noticeTimer = useRef<ReturnType<typeof setTimeout> | undefined>(
+    undefined,
+  );
+  const workspace = useMemo(() => createWorkspacePort(), []);
 
-  return (
-    <Screen>
-      <PageHeader
-        title="文件"
-        onBack={() => navigation.goBack()}
-        trailing={
-          <IconButton
-            name="refresh"
-            accessibilityLabel="刷新文件列表"
-            disabled={result.status === 'loading'}
-            onPress={reload}
-          />
-        }
+  useEffect(
+    () => () => {
+      if (noticeTimer.current) {
+        clearTimeout(noticeTimer.current);
+      }
+    },
+    [],
+  );
+
+  const notify = useCallback((message: string) => {
+    if (noticeTimer.current) {
+      clearTimeout(noticeTimer.current);
+    }
+    setNotice(message);
+    noticeTimer.current = setTimeout(
+      () => setNotice(undefined),
+      FILE_BROWSER_LIMITS.noticeMs,
+    );
+  }, []);
+
+  const load = useCallback(
+    () => browseDirectory(workspace, path),
+    [path, workspace],
+  );
+  const {result, refreshing, reload} = useWorkspaceQuery(load);
+
+  const goTo = useCallback((next: string) => {
+    setPath(next);
+  }, []);
+
+  const goUp = useCallback(() => {
+    if (path !== WORKSPACE_ROOT) {
+      setPath(path.slice(0, path.lastIndexOf('/')) || WORKSPACE_ROOT);
+      return;
+    }
+    navigation.goBack();
+  }, [navigation, path]);
+
+  useFocusEffect(
+    useCallback(() => {
+      // BackHandler 只在 Android 生效；Web 端的 RNW 实现会打印不支持警告。
+      if (Platform.OS !== 'android') {
+        return;
+      }
+      const subscription = BackHandler.addEventListener(
+        'hardwareBackPress',
+        () => {
+          if (path !== WORKSPACE_ROOT) {
+            setPath(path.slice(0, path.lastIndexOf('/')) || WORKSPACE_ROOT);
+            return true;
+          }
+          return false;
+        },
+      );
+      return () => subscription.remove();
+    }, [path]),
+  );
+
+  const openEntry = useCallback(
+    (entry: BrowserEntry) => {
+      if (entry.type === 'directory') {
+        goTo(entry.path);
+        return;
+      }
+      navigation.navigate('FilePreview', {path: entry.path});
+    },
+    [goTo, navigation],
+  );
+
+  const {busy, openMore} = useWorkspaceFileActions({
+    workspace,
+    reload,
+    openEntry,
+    notify,
+  });
+
+  const openSearch = useCallback(() => {
+    navigation.navigate('FileSearch');
+  }, [navigation]);
+
+  const currentName =
+    path === WORKSPACE_ROOT ? '文件' : path.slice(path.lastIndexOf('/') + 1);
+
+  const empty =
+    path === WORKSPACE_ROOT ? (
+      <EmptyState
+        artwork={<Icon name="folder" size={iconSize.xl} tone="accent" />}
+        title="还没有文件"
+        description="在聊天中请助手保存 Markdown、JSON、YAML 或 HTML，文件就会出现在这里。"
       />
-      <ContentColumn
-        style={{flex: 1, paddingHorizontal: spacing.lg, paddingTop: spacing.lg}}
-      >
-        {result.status === 'loading' ? (
+    ) : (
+      <EmptyState
+        artwork={<Icon name="folder" size={iconSize.xl} tone="accent" />}
+        title="此文件夹为空"
+        description="返回上一层，或让助手在这里创建文件。"
+      />
+    );
+
+  const body = (() => {
+    if (result.status === 'loading') {
+      return (
+        <View style={{alignItems: 'center', paddingVertical: spacing.huge}}>
           <ActivityIndicator
             color={colors.accent}
             accessibilityLabel="正在加载文件"
           />
-        ) : result.status === 'error' ? (
-          <EmptyState
-            title="无法加载文件"
-            action={{label: '重试', onPress: reload}}
+        </View>
+      );
+    }
+    if (result.status === 'error') {
+      const message = describeError(result.error);
+      // 目录是扁平路径前缀：删掉最后一个文件后，当前文件夹会直接消失。
+      const missingDirectory =
+        path !== WORKSPACE_ROOT &&
+        result.error instanceof Error &&
+        result.error.message.startsWith('目录不存在');
+      return (
+        <EmptyState
+          title={missingDirectory ? '文件夹已不存在' : '无法加载文件'}
+          description={missingDirectory ? '它可能已被删除。' : message}
+          action={
+            missingDirectory
+              ? {label: '返回上一层', onPress: goUp}
+              : {label: '重试', onPress: reload}
+          }
+        />
+      );
+    }
+    return (
+      <FlatList
+        data={result.value.entries}
+        keyExtractor={entry => entry.path}
+        contentContainerStyle={{
+          paddingBottom: bottom + spacing.lg,
+        }}
+        refreshControl={
+          <RefreshControl
+            refreshing={refreshing}
+            onRefresh={reload}
+            tintColor={colors.accent}
+            colors={[colors.accent]}
+            progressBackgroundColor={colors.surface}
           />
-        ) : (
-          <FlatList
-            data={result.value}
-            keyExtractor={path => path}
-            contentContainerStyle={{paddingBottom: bottom + spacing.lg}}
-            ItemSeparatorComponent={Divider}
-            ListEmptyComponent={
-              <EmptyState
-                artwork={
-                  <Icon name="folder" size={iconSize.xl} tone="accent" />
-                }
-                title="还没有文件"
-                description="在聊天中请助手将内容保存为 Markdown 或 JSON，文件就会出现在这里。"
-              />
-            }
-            renderItem={({item: path}) => {
-              const split = path.lastIndexOf('/');
-              const folder = path.slice(WORKSPACE_ROOT.length + 1, split);
-              return (
-                <ListRow
-                  label={path.slice(split + 1)}
-                  description={folder || undefined}
-                  right={
-                    <Icon
-                      name="chevronRight"
-                      size={iconSize.sm}
-                      tone="tertiary"
-                    />
-                  }
-                  onPress={() => navigation.navigate('FilePreview', {path})}
-                />
-              );
-            }}
+        }
+        ItemSeparatorComponent={FileSeparator}
+        ListEmptyComponent={empty}
+        ListFooterComponent={
+          result.value.truncated ? (
+            <AppText
+              variant="footnote"
+              tone="tertiary"
+              align="center"
+              style={{padding: spacing.lg}}
+            >
+              {`仅显示前 ${FILE_BROWSER_LIMITS.maxEntries} 项，请用搜索缩小范围。`}
+            </AppText>
+          ) : undefined
+        }
+        keyboardShouldPersistTaps="handled"
+        renderItem={({item}) => (
+          <FileListRow
+            entry={item}
+            disabled={busy}
+            onPress={() => openEntry(item)}
+            onMore={() => openMore(item)}
           />
         )}
+      />
+    );
+  })();
+
+  return (
+    <Screen>
+      <PageHeader
+        title={currentName}
+        onBack={goUp}
+        trailing={
+          <>
+            {/* RNW 的 RefreshControl 是空实现，Web 端保留一个刷新入口。 */}
+            {Platform.OS === 'web' ? (
+              <IconButton
+                name="refresh"
+                accessibilityLabel="刷新文件列表"
+                disabled={refreshing}
+                onPress={reload}
+              />
+            ) : null}
+            <IconButton
+              name="search"
+              accessibilityLabel="搜索文件"
+              onPress={openSearch}
+            />
+          </>
+        }
+      />
+      <ContentColumn style={styles.content}>
+        <View
+          style={[
+            styles.breadcrumbRow,
+            {paddingRight: spacing.lg, paddingTop: spacing.xs},
+          ]}
+        >
+          <FileBreadcrumbs path={path} onNavigate={goTo} />
+          {result.status === 'ready' ? (
+            <AppText
+              variant="footnote"
+              tone="tertiary"
+              style={{paddingHorizontal: spacing.xs}}
+            >
+              {result.value.total} 项
+            </AppText>
+          ) : null}
+        </View>
+        {notice ? (
+          <View
+            style={{
+              backgroundColor: colors.accentSoft,
+              paddingHorizontal: spacing.lg,
+              paddingVertical: spacing.xs,
+            }}
+          >
+            <AppText variant="footnote" tone="accent">
+              {notice}
+            </AppText>
+          </View>
+        ) : null}
+        {body}
       </ContentColumn>
     </Screen>
   );
 }
+
+function FileSeparator() {
+  const {spacing, iconSize} = useTheme();
+  return <Divider inset={spacing.lg + iconSize.xl + spacing.md} />;
+}
+
+const styles = StyleSheet.create({
+  content: {
+    flex: 1,
+  },
+  breadcrumbRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+  },
+});
