@@ -219,7 +219,15 @@ export function AssistantMessageView({
 
       {canCopy || (!isStreaming && message.status !== 'error') ? (
         <View
-          style={[styles.actions, {marginTop: spacing.xs, gap: spacing.xs}]}
+          style={[
+            styles.actions,
+            {
+              marginTop: spacing.xs,
+              // 图标按钮的触控区比字形大，向左抵消内边距，让图标与正文左缘对齐。
+              marginLeft: (theme.iconSize.sm - theme.controlSize.touch) / 2,
+              gap: spacing.xs,
+            },
+          ]}
         >
           {canCopy ? (
             <IconButton
