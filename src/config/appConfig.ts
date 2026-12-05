@@ -67,6 +67,14 @@ export const FILE_BROWSER_LIMITS = {
   noticeMs: 1_600,
 } as const;
 
+/** HTML 预览的能力闸门；Android System WebView 低于该版本只展示源码。 */
+export const PREVIEW_LIMITS = {
+  minChromiumMajor: 110,
+  webViewProbeTimeoutMs: 2_000,
+  // 给 HTML 一个稳定的 https origin，便于 localStorage / CSP / 相对导航。
+  htmlBaseUrl: 'https://morechat.preview/',
+} as const;
+
 // JSON 可将单个控制字符编码为 6 个字符，另留出路径和参数字段的空间。
 export const WRITE_TOOL_INPUT_LIMIT = FILE_LIMITS.maxWriteTextBytes * 6 + 4_096;
 
