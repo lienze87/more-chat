@@ -11,7 +11,7 @@
 - **流式对话** · 随时停止生成，展开查看思考过程，阅读 Markdown 回复。
 - **联网搜索和网页阅读** · 由 DeepSeek Search / Fetch API 提供，工具卡片中的来源可直接打开。
 - **本地会话和文件** · 切换历史对话，将助手生成的 Markdown 或 JSON 保存为文件并导出。
-- **Skill 扩展** · 在应用内创建 Skill，或从 ZIP 和 GitHub 导入。
+- **Skill 扩展** · Skill 是 `skills/<名称>/SKILL.md` 特殊文件，由助手按格式创建和维护。
 
 ## 快速开始
 

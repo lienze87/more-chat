@@ -23,7 +23,7 @@
 | `unit/appFiles.test.ts`                 | unit        | 单模块路径解析，存储用 mock                   |
 | `unit/jsonStorage.test.ts`              | unit        | 单个存储适配器，AsyncStorage 用 mock          |
 | `unit/conversationProjection.test.ts`   | unit        | 纯函数把事件归并为投影                        |
-| `integration/skillRepository.test.ts`   | integration | 仓储与文件存储的读写契约                      |
+| `integration/skillCatalog.test.ts`      | integration | 扫描 SKILL.md 生成目录，跳过格式无效的清单    |
 | `integration/webTools.test.ts`          | integration | 请求适配器与工具注册 / 执行链路协同           |
 | `integration/checkArchitecture.test.js` | integration | 真实执行架构门禁脚本，校验临时 fixture 的判定 |
 
