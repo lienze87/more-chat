@@ -12,6 +12,8 @@ import {webPointer} from './interaction';
 export interface ListRowProps {
   label: string;
   description?: string;
+  /** 右侧当前值，用于「模型 / deepseek-flash」这类只读展示。 */
+  value?: string;
   right?: React.ReactNode;
   onPress?: () => void;
   destructive?: boolean;
@@ -19,10 +21,11 @@ export interface ListRowProps {
   accessibilityState?: AccessibilityProps['accessibilityState'];
 }
 
-/** 设置页的通用行：左侧文字（含说明），右侧控件。 */
+/** 设置页的通用行：左侧文字（含说明），右侧值或控件。 */
 export function ListRow({
   label,
   description,
+  value,
   right,
   onPress,
   destructive = false,
@@ -47,6 +50,16 @@ export function ListRow({
           </AppText>
         ) : null}
       </View>
+      {value ? (
+        <AppText
+          variant="label"
+          tone="secondary"
+          numberOfLines={1}
+          style={styles.value}
+        >
+          {value}
+        </AppText>
+      ) : null}
       {right}
     </>
   );
@@ -91,5 +104,9 @@ const styles = StyleSheet.create({
   textColumn: {
     flex: 1,
     gap: 2,
+  },
+  value: {
+    flexShrink: 1,
+    textAlign: 'right',
   },
 });

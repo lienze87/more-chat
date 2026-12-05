@@ -212,7 +212,7 @@ export function SettingsScreen({navigation}: Props) {
             <Divider />
             <DropdownMenu
               label="模型"
-              description={settings.model}
+              value={settings.model}
               selection={{
                 value: settings.model,
                 options: MODEL_PRESETS,
@@ -353,14 +353,7 @@ export function SettingsScreen({navigation}: Props) {
           </Section>
 
           <Section title="关于">
-            <SettingRow
-              label="版本"
-              right={
-                <AppText variant="label" tone="secondary">
-                  {APP_VERSION}
-                </AppText>
-              }
-            />
+            <SettingRow label="版本" value={APP_VERSION} />
             <Divider />
             <ActionRow label="DeepSeek Chatbot 构建指南" onPress={openDocs} />
             <Divider />

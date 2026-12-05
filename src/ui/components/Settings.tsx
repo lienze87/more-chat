@@ -67,12 +67,14 @@ export function Divider() {
 export function SettingRow({
   label,
   description,
+  value,
   right,
   onPress,
   destructive,
 }: {
   label: string;
   description?: string;
+  value?: string;
   right?: React.ReactNode;
   onPress?: () => void;
   destructive?: boolean;
@@ -81,6 +83,7 @@ export function SettingRow({
     <ListRow
       label={label}
       description={description}
+      value={value}
       right={right}
       onPress={onPress}
       destructive={destructive}
