@@ -39,7 +39,8 @@ export function Section({
         <AppText
           variant="overline"
           tone="tertiary"
-          style={{marginLeft: spacing.xs}}
+          // 分组标题是中文：overline 的字距是为拉丁大写设计的，中文要归零。
+          style={{marginLeft: spacing.xs, letterSpacing: 0}}
         >
           {title.toUpperCase()}
         </AppText>
