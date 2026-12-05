@@ -1,4 +1,4 @@
-import {exportTextFile} from '../../adapters/files/exportTextFile';
+import {exportFile} from '../../adapters/files/exportFile';
 import {APP_VERSION, CONVERSATION_LOG} from '../../config/appConfig';
 import {
   CONVERSATION_EVENT_VERSION,
@@ -82,9 +82,11 @@ export async function exportConversationJournal(
   if (!content) return false;
   const suffix =
     conversationId.replace(/[^a-z0-9]/gi, '').slice(-8) || 'conversation';
-  await exportTextFile(
-    CONVERSATION_LOG.exportName.replace('.jsonl', `-${suffix}.jsonl`),
+  await exportFile({
+    name: CONVERSATION_LOG.exportName.replace('.jsonl', `-${suffix}.jsonl`),
     content,
-  );
+    mime: 'text/plain',
+    encoding: 'utf8',
+  });
   return true;
 }
