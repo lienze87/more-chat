@@ -46,7 +46,7 @@
       "oxlint --fix"
     ],
     "*.{js,cjs,mjs,json,md,yml,yaml}": [
-      "oxfmt --write"
+      "oxfmt --write --no-error-on-unmatched-pattern"
     ]
   },
   "dependencies": {
