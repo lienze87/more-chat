@@ -1,6 +1,7 @@
 import type {
   AssistantMessage,
   AssistantSegment,
+  ClientToolCall,
 } from '../src/domain/chat/types';
 import {createAssistantMessage} from '../src/features/chat/streamReducer';
 import {
@@ -13,14 +14,23 @@ const message = (segments: AssistantSegment[]): AssistantMessage => ({
   segments,
 });
 
-const toolCall = {
+const webSearchCall: ClientToolCall = {
   index: 0,
   id: 'search_1',
-  type: 'deepseek_web_search',
-  kind: 'search',
-  action: {type: 'search', queries: ['天气']},
+  name: 'web_search',
+  argumentsText: '{"query":"天气"}',
   status: 'completed',
+  result: JSON.stringify({
+    query: '天气',
+    results: [{title: '天气', url: 'https://example.com'}],
+  }),
 };
+
+const toolSegment = (call = webSearchCall): AssistantSegment => ({
+  kind: 'client_tool',
+  id: call.id,
+  call,
+});
 
 describe('toBlocks', () => {
   it('merges adjacent thinking segments and keeps their duration', () => {
@@ -58,11 +68,11 @@ describe('toBlocks', () => {
     ]);
   });
 
-  it('keeps thinking around a tool as separate blocks', () => {
+  it('keeps thinking around a web tool as separate blocks', () => {
     const blocks = toBlocks(
       message([
         {kind: 'thinking', id: 't1', step: 0, text: 'a', startedAt: 1},
-        {kind: 'tool', id: 'search_1', step: 0, call: toolCall},
+        toolSegment(),
         {kind: 'thinking', id: 't2', step: 1, text: 'b', startedAt: 2},
         {kind: 'text', id: 'x', text: '答案'},
       ]),
@@ -70,7 +80,7 @@ describe('toBlocks', () => {
 
     expect(blocks.map(block => block.kind)).toEqual([
       'thinking',
-      'tool',
+      'web_tool',
       'thinking',
       'text',
     ]);
@@ -86,7 +96,7 @@ describe('toBlocks', () => {
     expect(thinking).toMatchObject({kind: 'thinking', streaming: true});
   });
 
-  it('preserves client tool segments in timeline order', () => {
+  it('preserves non-web client tool segments in timeline order', () => {
     const blocks = toBlocks(
       message([
         {kind: 'text', id: 'x', text: '先说明'},
@@ -108,11 +118,11 @@ describe('toBlocks', () => {
 });
 
 describe('groupToolProcess', () => {
-  it('groups thinking and tools before the answer into one process', () => {
+  it('groups thinking and web tools before the answer into one process', () => {
     const blocks = toBlocks(
       message([
         {kind: 'thinking', id: 't1', step: 0, text: '搜索一下', startedAt: 1},
-        {kind: 'tool', id: 'search_1', step: 0, call: toolCall},
+        toolSegment(),
         {kind: 'text', id: 'x', text: '答案'},
       ]),
     );
@@ -122,7 +132,7 @@ describe('groupToolProcess', () => {
         kind: 'process',
         steps: [
           expect.objectContaining({kind: 'thinking'}),
-          expect.objectContaining({kind: 'tool'}),
+          expect.objectContaining({kind: 'web_tool'}),
         ],
       },
       {kind: 'text', text: '答案', segmentIndex: 2},
@@ -143,11 +153,11 @@ describe('groupToolProcess', () => {
     ]);
   });
 
-  it('keeps text and client tool blocks outside the process group', () => {
+  it('keeps text outside the process group', () => {
     const blocks = toBlocks(
       message([
         {kind: 'text', id: 'x', text: '先说明'},
-        {kind: 'tool', id: 'search_1', step: 0, call: toolCall},
+        toolSegment(),
         {kind: 'text', id: 'y', text: '后说明'},
       ]),
     );

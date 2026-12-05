@@ -1,47 +1,32 @@
 import {
-  enabledServerToolCapabilities,
-  SERVER_TOOL_CAPABILITIES,
+  enabledWebToolCapabilities,
+  WEB_TOOL_CAPABILITIES,
 } from '../src/domain/chat/capabilities';
 import {DEFAULT_SETTINGS} from '../src/domain/settings/types';
-import {buildChatRequest} from '../src/adapters/api/requestBuilder';
-import type {Conversation} from '../src/domain/chat/types';
 
-const conversation: Conversation = {
-  id: 'c1',
-  title: '测试',
-  titleSource: 'fallback',
-  createdAt: 1,
-  updatedAt: 1,
-  messages: [],
-};
-
-describe('server tool capabilities', () => {
-  it('enables both server tools with default settings', () => {
-    expect(enabledServerToolCapabilities(DEFAULT_SETTINGS)).toEqual([
-      {type: 'deepseek_web_search', setting: 'webSearch', label: '联网搜索'},
-      {type: 'deepseek_read_url', setting: 'readUrl', label: '阅读链接'},
+describe('web tool capabilities', () => {
+  it('enables both web tools with default settings', () => {
+    expect(enabledWebToolCapabilities(DEFAULT_SETTINGS)).toEqual([
+      {tool: 'web_search', setting: 'webSearch', label: '联网搜索'},
+      {tool: 'web_fetch', setting: 'readUrl', label: '阅读链接'},
     ]);
   });
 
   it('follows each setting independently and keeps catalog order', () => {
     expect(
-      enabledServerToolCapabilities({
+      enabledWebToolCapabilities({
         ...DEFAULT_SETTINGS,
         webSearch: false,
       }),
-    ).toEqual([
-      {type: 'deepseek_read_url', setting: 'readUrl', label: '阅读链接'},
-    ]);
+    ).toEqual([{tool: 'web_fetch', setting: 'readUrl', label: '阅读链接'}]);
     expect(
-      enabledServerToolCapabilities({
+      enabledWebToolCapabilities({
         ...DEFAULT_SETTINGS,
         readUrl: false,
       }),
-    ).toEqual([
-      {type: 'deepseek_web_search', setting: 'webSearch', label: '联网搜索'},
-    ]);
+    ).toEqual([{tool: 'web_search', setting: 'webSearch', label: '联网搜索'}]);
     expect(
-      enabledServerToolCapabilities({
+      enabledWebToolCapabilities({
         ...DEFAULT_SETTINGS,
         webSearch: false,
         readUrl: false,
@@ -49,15 +34,10 @@ describe('server tool capabilities', () => {
     ).toEqual([]);
   });
 
-  it('derives request tools from the same catalog', () => {
-    const request = buildChatRequest({
-      conversation,
-      settings: DEFAULT_SETTINGS,
-      isFirstTurn: false,
-    });
-
-    expect(request.tools).toEqual(
-      SERVER_TOOL_CAPABILITIES.map(({type}) => ({type})),
-    );
+  it('keeps the catalog in declaration order', () => {
+    expect(WEB_TOOL_CAPABILITIES.map(capability => capability.tool)).toEqual([
+      'web_search',
+      'web_fetch',
+    ]);
   });
 });

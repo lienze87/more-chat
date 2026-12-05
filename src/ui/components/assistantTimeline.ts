@@ -2,8 +2,8 @@ import type {
   AssistantMessage,
   AssistantSegment,
   ClientToolCall,
-  ServerToolCall,
 } from '../../domain/chat/types';
+import {isWebTool} from './webToolPresentation';
 
 export type ThinkingBlock = {
   kind: 'thinking';
@@ -15,11 +15,14 @@ export type ThinkingBlock = {
 
 export type AssistantBlock =
   | ThinkingBlock
-  | {kind: 'tool'; call: ServerToolCall}
+  | {kind: 'web_tool'; call: ClientToolCall}
   | {kind: 'client_tool'; call: ClientToolCall}
   | {kind: 'text'; text: string; segmentIndex: number};
 
-export type ProcessStep = Extract<AssistantBlock, {kind: 'thinking' | 'tool'}>;
+export type ProcessStep = Extract<
+  AssistantBlock,
+  {kind: 'thinking' | 'web_tool'}
+>;
 
 export type DisplayBlock =
   | AssistantBlock
@@ -28,17 +31,17 @@ export type DisplayBlock =
 type ThinkingSegment = Extract<AssistantSegment, {kind: 'thinking'}>;
 
 /**
- * 把正文前的思考与工具步骤折叠成一组。
+ * 把正文前的思考与网页工具步骤折叠成一组。
  *
- * 只有出现工具时才生成 `process` 分组；纯思考仍按普通块渲染，避免把“思考”
- * 误包装成“联网过程”。
+ * 只有出现网页工具时才生成 `process` 分组；纯思考仍按普通块渲染，避免把
+ * “思考”误包装成“联网过程”。文件工具等客户端工具不进入过程组，保持可见。
  */
 export function groupToolProcess(blocks: AssistantBlock[]): DisplayBlock[] {
   const grouped: DisplayBlock[] = [];
   let steps: ProcessStep[] = [];
 
   const flush = () => {
-    if (steps.some(step => step.kind === 'tool')) {
+    if (steps.some(step => step.kind === 'web_tool')) {
       grouped.push({kind: 'process', steps});
     } else {
       grouped.push(...steps);
@@ -47,7 +50,7 @@ export function groupToolProcess(blocks: AssistantBlock[]): DisplayBlock[] {
   };
 
   for (const block of blocks) {
-    if (block.kind === 'thinking' || block.kind === 'tool') {
+    if (block.kind === 'thinking' || block.kind === 'web_tool') {
       steps.push(block);
     } else {
       flush();
@@ -58,7 +61,7 @@ export function groupToolProcess(blocks: AssistantBlock[]): DisplayBlock[] {
   return grouped;
 }
 
-/** 合并相邻 thinking 片段，并保留工具、客户端工具与正文的时间线顺序。 */
+/** 合并相邻 thinking 片段，并保留网页工具、客户端工具与正文的时间线顺序。 */
 export function toBlocks(message: AssistantMessage): AssistantBlock[] {
   const blocks: AssistantBlock[] = [];
   let thinking: ThinkingSegment[] = [];
@@ -91,10 +94,12 @@ export function toBlocks(message: AssistantMessage): AssistantBlock[] {
       continue;
     }
     flushThinking();
-    if (segment.kind === 'tool') {
-      blocks.push({kind: 'tool', call: segment.call});
-    } else if (segment.kind === 'client_tool') {
-      blocks.push({kind: 'client_tool', call: segment.call});
+    if (segment.kind === 'client_tool') {
+      blocks.push(
+        isWebTool(segment.call.name)
+          ? {kind: 'web_tool', call: segment.call}
+          : {kind: 'client_tool', call: segment.call},
+      );
     } else if (segment.kind === 'text') {
       blocks.push({kind: 'text', text: segment.text, segmentIndex});
     }

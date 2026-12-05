@@ -2,7 +2,7 @@
 
 ## 目标
 
-把 DeepSeek Chat Completions 的扩展能力（思考、服务端工具、引用、标题、安全审核）映射成可渲染、可回放、可持久化的对话模型，并保持 Android 端的流畅与可维护性；同一套代码通过 `react-native-web` 在浏览器中调试。
+把 DeepSeek Chat Completions 的扩展能力（思考、客户端工具、引用、标题、安全审核）映射成可渲染、可回放、可持久化的对话模型，并保持 Android 端的流畅与可维护性；同一套代码通过 `react-native-web` 在浏览器中调试。
 
 架构地图、状态所有权、已知偏离与治理任务池见 [架构治理](architecture/GOVERNANCE.md)，影响边界的决定见 [架构决策记录](architecture/DECISIONS.md)。
 
@@ -45,9 +45,8 @@ TypeScript 解析器，读取静态导入、重导出、类型依赖、字面量
 ```ts
 AssistantMessage {
   content          // 纯文本回答，用于展示与回传
-  segments[]       // 时间线：thinking | tool | client_tool | text
+  segments[]       // 时间线：thinking | client_tool | text
   reasoning        // 回传用的 reasoning_content（有工具时为最后一步）
-  serverToolCalls[]// 原样回传的服务端工具步骤
   clientToolCalls[]// 当前子轮次的客户端工具调用
   toolRounds[]     // 已完成的工具子轮次，用于回放请求历史
   annotations[]    // 引用角标
@@ -55,7 +54,7 @@ AssistantMessage {
 }
 ```
 
-`segments` 保留模型输出的真实顺序：思考 → 搜索 → 思考 → 阅读网页 → 回答。UI 把相邻 thinking 合并为可折叠块，tool 渲染为卡片，text 渲染为 Markdown。
+`segments` 保留模型输出的真实顺序：思考 → 搜索 → 思考 → 阅读网页 → 回答。UI 把相邻 thinking 合并为可折叠块，网页工具（`web_search` / `web_fetch`）渲染为带来源的卡片并参与过程折叠，其他客户端工具渲染为通用卡片，text 渲染为 Markdown。
 
 消息模型和事件契约分别在 [`schema.ts`](../src/domain/chat/schema.ts) 和 [`conversationEvent.ts`](../src/domain/chat/conversationEvent.ts) 用 Zod 定义；投影在 [`conversationProjection.ts`](../src/features/chat/conversationProjection.ts) 把已提交事件归并为消息。写入和冷启动读取使用同一事件契约。
 
@@ -113,16 +112,17 @@ ChatScreen.submit
 
 ## 扩展点
 
-| 需求                           | 改动位置                                                                                                                    |
-| ------------------------------ | --------------------------------------------------------------------------------------------------------------------------- |
-| 文件上传 / 图片                | `api/types.ts` 的 content 联合类型 + `requestBuilder` + Composer                                                            |
-| 文件浏览 / 预览                | `features/files/workspaceBrowser` + `FilesScreen` / `FileSearchScreen` / `FilePreviewScreen`；HTML 隔离边界见 ADR-0017      |
-| 点击文件                       | `MarkdownText` 的 `onOpenPath` 和 `filePaths` 中的应用内路径校验                                                            |
-| 运行中向用户提问               | `features/extensions/askUser` 的提问队列 + `ask_user` 工具定义 + `AskUserCard`                                              |
-| 语音输入 / TTS                 | 新增 `api/audio` + Composer 麦克风按钮                                                                                      |
-| 客户端工具（function calling） | `features/extensions/clientTools` 生成每轮工具快照，`toolDefinitions` 定义 Zod schema；供模型声明、直接调用和脚本子调用共用 |
-| 会话分片存储                   | `adapters/data/conversationLog` 的仓储与平台适配                                                                            |
-| 凭据存储                       | `credentialsRepository.ts`（原生）和 `credentialsRepository.web.ts`                                                         |
+| 需求                           | 改动位置                                                                                                                                                         |
+| ------------------------------ | ---------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| 文件上传 / 图片                | `api/types.ts` 的 content 联合类型 + `requestBuilder` + Composer                                                                                                 |
+| 文件浏览 / 预览                | `features/files/workspaceBrowser` + `FilesScreen` / `FileSearchScreen` / `FilePreviewScreen`；HTML 隔离边界见 ADR-0017                                           |
+| 点击文件                       | `MarkdownText` 的 `onOpenPath` 和 `filePaths` 中的应用内路径校验                                                                                                 |
+| 运行中向用户提问               | `features/extensions/askUser` 的提问队列 + `ask_user` 工具定义 + `AskUserCard`                                                                                   |
+| 语音输入 / TTS                 | 新增 `api/audio` + Composer 麦克风按钮                                                                                                                           |
+| 客户端工具（function calling） | `features/extensions/clientTools` 生成每轮工具快照，`toolDefinitions` 定义 Zod schema；供模型声明、直接调用和脚本子调用共用                                      |
+| 联网搜索 / 网页读取            | `adapters/api/webTools` 直连 DeepSeek Search / Fetch API + `toolDefinitions` 的 `web_search` / `web_fetch` + `WebToolCard`；受设置页开关控制，不进入 `code_exec` |
+| 会话分片存储                   | `adapters/data/conversationLog` 的仓储与平台适配                                                                                                                 |
+| 凭据存储                       | `credentialsRepository.ts`（原生）和 `credentialsRepository.web.ts`                                                                                              |
 
 [`code_exec` 设计与维护说明](CODE_EXEC.md)记录脚本接口、宿主工具桥接、各平台的执行后端及验证方式。
 

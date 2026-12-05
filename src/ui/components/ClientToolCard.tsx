@@ -101,6 +101,7 @@ export function ClientToolCard({
   if (flush) {
     return (
       <View
+        testID={`client-tool-${call.name}`}
         style={{
           paddingHorizontal: spacing.md,
           paddingVertical: spacing.sm,
@@ -115,6 +116,7 @@ export function ClientToolCard({
   return (
     <Card
       variant="muted"
+      testID={`client-tool-${call.name}`}
       style={[
         styles.container,
         {

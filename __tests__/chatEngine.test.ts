@@ -81,7 +81,7 @@ describe('chatEngine', () => {
     await pending;
   });
 
-  it('describes only the enabled server tools in the env snapshot', async () => {
+  it('describes only the enabled web tools in the env snapshot', async () => {
     const {client, chat, engine, settings} = await setup();
     settings.useSettingsStore.setState({
       settings: {...DEFAULT_SETTINGS, webSearch: false, readUrl: false},
@@ -96,6 +96,22 @@ describe('chatEngine', () => {
     expect(envInfo).toContain('可用工具: 本地文件、JavaScript 执行');
 
     (await lastStreamOptions(client)).onDone();
+    await pending;
+  });
+
+  it('declares only the web tools enabled in settings', async () => {
+    const {client, engine, settings} = await setup();
+    settings.useSettingsStore.setState({
+      settings: {...DEFAULT_SETTINGS, webSearch: false},
+    });
+
+    const pending = engine.sendMessage('c1', '你好');
+    const options = await lastStreamOptions(client);
+    const names = (options.request.tools ?? []).map(tool => tool.function.name);
+    expect(names).not.toContain('web_search');
+    expect(names).toContain('web_fetch');
+
+    options.onDone();
     await pending;
   });
 
@@ -288,7 +304,10 @@ describe('chatEngine', () => {
           type: 'function',
           function: expect.objectContaining({name: 'read_file'}),
         }),
-        {type: 'deepseek_web_search'},
+        expect.objectContaining({
+          type: 'function',
+          function: expect.objectContaining({name: 'web_search'}),
+        }),
       ]),
     );
 

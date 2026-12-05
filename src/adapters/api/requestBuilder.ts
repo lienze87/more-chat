@@ -6,7 +6,6 @@ import type {
 import type {Settings} from '../../domain/settings/types';
 import {resolveModel} from '../../domain/settings/models';
 import {composeUserContent} from '../../domain/chat/userMetadata';
-import {enabledServerToolCapabilities} from '../../domain/chat/capabilities';
 import {buildSystemPrompt} from '../../config/defaultSystemPrompt';
 import type {
   ApiFunctionTool,
@@ -65,8 +64,7 @@ function appendAssistantRound(
   const clientCalls = round.clientToolCalls.filter(
     call => call.status !== 'running',
   );
-  const hasServerTools = round.serverToolCalls.length > 0;
-  if (!round.content.trim() && !hasServerTools && !clientCalls.length) {
+  if (!round.content.trim() && !clientCalls.length) {
     return;
   }
 
@@ -76,9 +74,6 @@ function appendAssistantRound(
   };
   if (round.reasoning) {
     assistant.reasoning_content = round.reasoning;
-  }
-  if (hasServerTools) {
-    assistant.server_tool_calls = round.serverToolCalls;
   }
   if (clientCalls.length) {
     assistant.tool_calls = clientCalls.map(toApiToolCall);
@@ -138,12 +133,8 @@ export function buildChatRequest({
     request.reasoning_effort = settings.reasoningEffort;
   }
 
-  const tools: ChatCompletionRequest['tools'] = [
-    ...clientTools,
-    ...enabledServerToolCapabilities(settings).map(({type}) => ({type})),
-  ];
-  if (tools.length > 0) {
-    request.tools = tools;
+  if (clientTools.length > 0) {
+    request.tools = clientTools;
   }
 
   if (settings.autoTitle && isFirstTurn) {
@@ -158,7 +149,6 @@ export const isFirstTurnOf = (conversation: Conversation): boolean =>
     message =>
       message.role === 'assistant' &&
       (message.content.trim().length > 0 ||
-        message.serverToolCalls.length > 0 ||
         message.clientToolCalls.length > 0 ||
         !!message.toolRounds?.length),
   );

@@ -1,10 +1,5 @@
 import {z} from 'zod';
-import {
-  serverToolEventSchema,
-  serverToolStepSchema,
-  usageSchema,
-  userMessageSchema,
-} from './schema';
+import {usageSchema, userMessageSchema} from './schema';
 
 const id = z.string().min(1);
 const position = z.number().int().positive();
@@ -33,7 +28,6 @@ const chunk = z.object({
               .transform(value => value ?? undefined),
             refusal: z.string().nullish(),
             annotations: z.unknown().optional(),
-            server_tool_calls: z.array(serverToolStepSchema).optional(),
             tool_calls: z
               .array(
                 z.object({
@@ -52,7 +46,6 @@ const chunk = z.object({
           .nullish()
           .transform(value => value ?? {}),
         finish_reason: z.string().nullish(),
-        server_tool_event: serverToolEventSchema.nullish(),
       }),
     )
     .default([]),

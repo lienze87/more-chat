@@ -159,6 +159,7 @@ export function SettingsScreen({navigation}: Props) {
             >
               <TextField
                 label="DeepSeek API Key"
+                testID="settings-api-key"
                 value={keyDraft}
                 onChangeText={setKeyDraft}
                 onSubmitEditing={commitKey}
@@ -224,7 +225,10 @@ export function SettingsScreen({navigation}: Props) {
             />
           </Section>
 
-          <Section title="对话能力">
+          <Section
+            title="对话能力"
+            footer="联网搜索与阅读链接由本机直接请求 DeepSeek Search / Fetch API，按成功请求单独计费；关闭后不会向模型声明对应工具。"
+          >
             <SwitchRow
               label="深度思考"
               description="先推理再回答，适合复杂问题"
@@ -250,13 +254,16 @@ export function SettingsScreen({navigation}: Props) {
             <Divider />
             <SwitchRow
               label="联网搜索"
-              description="由服务端搜索并附带引用；开启深度思考时为深度搜索"
+              description="直接调用 DeepSeek Search API 获取搜索结果与摘要"
+              testID="settings-web-search"
               value={settings.webSearch}
               onValueChange={value => updateSettings({webSearch: value})}
             />
             <Divider />
             <SwitchRow
               label="阅读链接"
+              description="直接调用 DeepSeek Fetch API 读取网页正文"
+              testID="settings-read-url"
               value={settings.readUrl}
               onValueChange={value => updateSettings({readUrl: value})}
             />

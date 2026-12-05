@@ -74,7 +74,7 @@ App.tsx
 | 消息 / 工具 / 会话模型       | `src/domain/chat/schema.ts`（`types.ts` 为类型重导出入口）   | features、adapters、ui                 |
 | 设置默认值与枚举             | `src/domain/settings/types.ts`、`options.ts`、`normalize.ts` | 设置页、请求构造                       |
 | 模型目录与能力               | `src/domain/settings/models.ts`                              | 设置页、`chatEngine`、`requestBuilder` |
-| 服务端工具能力               | `src/domain/chat/capabilities.ts`                            | 请求构造、`env_info`                   |
+| 网页工具能力                 | `src/domain/chat/capabilities.ts`                            | 工具注册、`env_info`                   |
 | 引用编号与 Markdown 标记     | `src/domain/chat/citations.ts`                               | `MarkdownText`、`CitationSources`      |
 | 应用内路径规则               | `src/features/extensions/filePaths.ts`                       | 文件工具、预览、Markdown 链接          |
 | 应用内文件读取               | `src/features/extensions/appFiles.ts`                        | 文件工具、文件预览                     |

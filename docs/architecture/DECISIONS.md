@@ -54,6 +54,8 @@ Windows 下 Jest 需显式设置 `NODE_OPTIONS=--experimental-vm-modules`（G-17
 
 ## ADR-0005：服务端工具能力表是声明与描述的唯一来源
 
+`Superseded by` ADR-0018。
+
 **背景**：`requestBuilder` 用 `settings.webSearch` / `settings.readUrl` 拼 API 工具，
 `chatEngine` 又用同一组开关拼 `<env_info>` 的中文能力清单。两边各自维护一份映射，
 新增工具或改文案会漂移。
@@ -104,6 +106,8 @@ inset，还包含 rAF 合并、`FlatList` ref、用户滚动判定和 Web `visua
 是 UI 内部实现，不引入跨层依赖，也不需要新的全局状态。
 
 ## ADR-0009：服务端工具展示派生集中在一个纯函数模块
+
+`Superseded by` ADR-0018。
 
 **背景**：`ToolCallCard` 自己 switch `action.type` 生成标题与说明，
 `ToolProcessDisclosure` 又独立判断 `search`、统计已完成的 `open_page` / `read_link`。
@@ -244,3 +248,34 @@ WebView 的跨设备版本差异只能靠能力下限处理。
 界面上提示。目录超过展示上限时只展示文件夹优先、名称升序的前 N 项。新增
 `react-native-webview` 原生依赖，需要 prebuild/重建 debug 包。后续若引入二进制、
 导入或目录移动，应先改存储模型，而不是继续扩展当前浏览器。
+
+## ADR-0018：网页工具改为客户端直连 Search / Fetch API
+
+**背景**：服务端工具（`deepseek_web_search` / `deepseek_read_url`）由服务端执行，
+客户端只能声明与展示，无法控制搜索参数、结果结构或单次读取的正文长度；同时
+服务端工具会随声明一起产生签名回传与 `server_tool_event` 流事件，事件契约和
+UI 都要为两类工具各维护一份路径。DeepSeek 已提供独立的 Search / Fetch JSON
+API，客户端可以按设置页开关决定是否声明工具，并把结果作为普通客户端工具
+回传。
+
+**决定**：
+
+- 删除请求里的 `deepseek_web_search` / `deepseek_read_url` 声明，以及消息模型、
+  事件 schema、流式归并和回传里的 `server_tool_calls`、`server_tool_event`、
+  `tool` 片段和 `server_tool_use` 用量字段。
+- 新增 `adapters/api/webTools.ts`：绑定 Base URL / API Key，调用
+  `POST /v1/tools/search` 与 `POST /v1/tools/fetch`，统一超时、错误翻译、
+  搜索结果裁剪与正文截断。
+- `domain/chat/capabilities.ts` 的能力表改为 `WEB_TOOL_CAPABILITIES`：一项设置
+  开关对应一个客户端工具与一个 `<env_info>` 展示名。
+- `toolDefinitions` 新增 `web_search` / `web_fetch`，并带 `feature` 标记；
+  `createClientTools` 只注册设置页启用的工具。两者不设置 `programmatic`，
+  因此 `code_exec` 的 `tools.call` 无法调用，工具说明也会明确提示。
+- UI 用 `WebToolCard` 与 `webToolPresentation` 展示搜索词、网页标题和来源；
+  过程折叠仍保留，但步骤类型从服务端 `tool` 改为 `web_tool`。
+- 旧事件日志里的服务端工具字段由 Zod 剥除，不升级事件版本，避免丢弃仍可投影
+  的历史对话；历史中的服务端工具卡片不再回放。
+
+**后果**：网页工具完全受设置页控制，按成功请求单独计费；搜索/读取结果进入
+普通客户端工具回传与回放路径，事件契约少一类载荷。新对话不再产生服务端
+`annotations` 引用（历史引用仍可渲染），网页来源改由工具卡片展示。

@@ -12,10 +12,6 @@ export type {
   CitationAnnotation,
   ClientToolCall,
   Conversation,
-  ServerToolCall,
-  ServerToolEvent,
-  ServerToolStep,
-  ToolSource,
   Usage,
   UserMessage,
 } from './schema';

@@ -7,65 +7,6 @@ import {z} from 'zod';
  * 先改这里，事件与 UI 会同时得到约束。
  */
 
-// 多轮请求会原样回传服务端工具载荷，包括各层的扩展字段。
-const toolActionSchema = z.looseObject({type: z.string()});
-
-const toolSourceSchema = z.looseObject({
-  type: z.string().optional(),
-  url: z.string(),
-  title: z.string().optional(),
-  snippet: z.string().optional(),
-  site_name: z.string().optional(),
-  site_icon: z.string().optional(),
-  published_at: z.string().optional(),
-  image_url: z.string().optional(),
-});
-export type ToolSource = z.infer<typeof toolSourceSchema>;
-
-const toolPageSchema = z.looseObject({
-  url: z.string(),
-  title: z.string().nullish(),
-  published_at: z.string().nullish(),
-});
-
-const serverToolCallSchema = z.looseObject({
-  index: z.number(),
-  id: z.string(),
-  type: z.string(),
-  kind: z.string(),
-  action: toolActionSchema,
-  status: z.string().optional(),
-  sources: z.array(toolSourceSchema).optional(),
-  page: toolPageSchema.optional(),
-  signature: z.string().optional(),
-  error: z.looseObject({code: z.string().optional()}).optional(),
-});
-export type ServerToolCall = z.infer<typeof serverToolCallSchema>;
-
-export const serverToolStepSchema = z.looseObject({
-  index: z.number(),
-  reasoning_content: z.string().optional(),
-  // 流式阶段可能先到只含推理的步骤；与 streamReducer 的 `step.calls ?? []`
-  // 对齐，避免缺 calls 的步骤让整段会话在冷启动时被丢弃。
-  calls: z.array(serverToolCallSchema).default([]),
-});
-export type ServerToolStep = z.infer<typeof serverToolStepSchema>;
-
-export const serverToolEventSchema = z.discriminatedUnion('type', [
-  z.object({type: z.literal('step_reasoning_done'), step: z.number()}),
-  z.object({
-    type: z.literal('call_started'),
-    step: z.number(),
-    call: serverToolCallSchema,
-  }),
-  z.object({
-    type: z.literal('call_completed'),
-    step: z.number(),
-    call: serverToolCallSchema,
-  }),
-]);
-export type ServerToolEvent = z.infer<typeof serverToolEventSchema>;
-
 const clientToolCallSchema = z.object({
   id: z.string(),
   index: z.number().optional(),
@@ -98,13 +39,6 @@ const thinkingSegmentSchema = z.object({
   endedAt: z.number().optional(),
 });
 
-const toolSegmentSchema = z.object({
-  kind: z.literal('tool'),
-  id: z.string(),
-  step: z.number(),
-  call: serverToolCallSchema,
-});
-
 const clientToolSegmentSchema = z.object({
   kind: z.literal('client_tool'),
   id: z.string(),
@@ -119,7 +53,6 @@ const textSegmentSchema = z.object({
 
 const assistantSegmentSchema = z.discriminatedUnion('kind', [
   thinkingSegmentSchema,
-  toolSegmentSchema,
   clientToolSegmentSchema,
   textSegmentSchema,
 ]);
@@ -147,15 +80,6 @@ export const usageSchema = z.object({
   prompt_tokens_details: z
     .object({cached_tokens: z.number().optional()})
     .optional(),
-  server_tool_use: z
-    .object({
-      web_search_requests: z.number().optional(),
-      web_fetch_requests: z.number().optional(),
-      tool_search: z.number().optional(),
-      tool_fetch: z.number().optional(),
-      tool_image_search: z.number().optional(),
-    })
-    .optional(),
 });
 export type Usage = z.infer<typeof usageSchema>;
 
@@ -177,7 +101,6 @@ export type UserMessage = z.infer<typeof userMessageSchema>;
 const assistantToolRoundSchema = z.object({
   content: z.string(),
   reasoning: z.string(),
-  serverToolCalls: z.array(serverToolStepSchema),
   clientToolCalls: z.array(clientToolCallSchema),
   segmentEnd: z.number(),
 });
@@ -188,7 +111,6 @@ const assistantMessageSchema = baseMessageSchema.extend({
   segments: z.array(assistantSegmentSchema),
   reasoning: z.string(),
   annotations: z.array(citationAnnotationSchema),
-  serverToolCalls: z.array(serverToolStepSchema),
   clientToolCalls: z.array(clientToolCallSchema),
   toolRounds: z.array(assistantToolRoundSchema).optional(),
   activeStep: z.number(),

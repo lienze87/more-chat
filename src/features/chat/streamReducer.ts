@@ -8,9 +8,6 @@ import type {
   AssistantMessage,
   AssistantSegment,
   ClientToolCall,
-  ServerToolCall,
-  ServerToolEvent,
-  ServerToolStep,
 } from '../../domain/chat/types';
 
 export function createAssistantMessage(
@@ -26,7 +23,6 @@ export function createAssistantMessage(
     segments: [],
     reasoning: '',
     annotations: [],
-    serverToolCalls: [],
     clientToolCalls: [],
     activeStep: 0,
   };
@@ -109,99 +105,6 @@ function appendContent(
   };
 }
 
-function upsertToolCall(
-  message: AssistantMessage,
-  call: ServerToolCall,
-  step: number,
-): AssistantMessage {
-  const segments = message.segments.slice();
-  const index = segments.findIndex(
-    segment => segment.kind === 'tool' && segment.id === call.id,
-  );
-  if (index >= 0) {
-    const existing = segments[index];
-    if (existing.kind === 'tool') {
-      segments[index] = {
-        ...existing,
-        call: {...existing.call, ...call},
-      };
-    }
-  } else {
-    segments.push({
-      kind: 'tool',
-      id: call.id,
-      step,
-      call,
-    });
-  }
-  return {...message, segments};
-}
-
-function applyToolEvent(
-  message: AssistantMessage,
-  event: ServerToolEvent,
-  at: number,
-): AssistantMessage {
-  switch (event.type) {
-    case 'step_reasoning_done': {
-      const segments = closeThinking(message.segments, at, event.step);
-      return {
-        ...message,
-        segments,
-        activeStep: Math.max(message.activeStep, event.step + 1),
-      };
-    }
-    case 'call_started': {
-      const next = upsertToolCall(
-        {...message, segments: closeThinking(message.segments, at)},
-        event.call,
-        event.step,
-      );
-      return {...next, activeStep: Math.max(next.activeStep, event.step)};
-    }
-    case 'call_completed': {
-      return upsertToolCall(message, event.call, event.step);
-    }
-    default:
-      return message;
-  }
-}
-
-function applyServerToolCalls(
-  message: AssistantMessage,
-  steps: ServerToolStep[],
-  at: number,
-): AssistantMessage {
-  if (!steps || steps.length === 0) {
-    return message;
-  }
-  const segments = closeThinking(message.segments, at);
-  for (const step of steps) {
-    for (const call of step.calls ?? []) {
-      const index = segments.findIndex(
-        segment => segment.kind === 'tool' && segment.id === call.id,
-      );
-      if (index >= 0) {
-        const existing = segments[index];
-        if (existing.kind === 'tool') {
-          segments[index] = {
-            ...existing,
-            call: {...existing.call, ...call},
-          };
-        }
-      } else {
-        segments.push({kind: 'tool', id: call.id, step: step.index, call});
-      }
-    }
-  }
-
-  const lastStep = steps[steps.length - 1];
-  const reasoning =
-    lastStep?.reasoning_content || deriveReasoning({...message, segments});
-
-  return {...message, segments, serverToolCalls: steps, reasoning};
-}
-
 /** 同步维护 clientToolCalls 与时间线上的 client_tool 片段。 */
 export function upsertClientToolCall(
   message: AssistantMessage,
@@ -273,10 +176,6 @@ function applyToolCallDeltas(
 }
 
 export function deriveReasoning(message: AssistantMessage): string {
-  const lastStep = message.serverToolCalls[message.serverToolCalls.length - 1];
-  if (lastStep?.reasoning_content) {
-    return lastStep.reasoning_content;
-  }
   return message.segments
     .slice(message.toolRounds?.at(-1)?.segmentEnd ?? 0)
     .filter(
@@ -304,7 +203,9 @@ export function applyFinishReason(
       reasoning: '',
       annotations: [],
       refusal: message.refusal || DEFAULT_REFUSAL_MESSAGE,
-      segments: message.segments.filter(segment => segment.kind === 'tool'),
+      segments: message.segments.filter(
+        segment => segment.kind === 'client_tool',
+      ),
     };
   }
 
@@ -345,19 +246,12 @@ export function applyStreamChunk(
   if (!choice) {
     return next;
   }
-  if (choice.server_tool_event) {
-    next = applyToolEvent(next, choice.server_tool_event, at);
-  }
-
   const delta = choice.delta ?? {};
   if (typeof delta.reasoning_content === 'string' && delta.reasoning_content) {
     next = appendReasoning(next, delta.reasoning_content, at);
   }
   if (typeof delta.content === 'string' && delta.content) {
     next = appendContent(next, delta.content, at);
-  }
-  if (delta.server_tool_calls) {
-    next = applyServerToolCalls(next, delta.server_tool_calls, at);
   }
   if (delta.tool_calls && delta.tool_calls.length > 0) {
     next = applyToolCallDeltas(next, delta.tool_calls, at);
@@ -405,14 +299,12 @@ export function continueAfterTools(
       {
         content: message.content,
         reasoning: message.reasoning,
-        serverToolCalls: message.serverToolCalls,
         clientToolCalls: message.clientToolCalls,
         segmentEnd: message.segments.length,
       },
     ],
     content: '',
     reasoning: '',
-    serverToolCalls: [],
     clientToolCalls: [],
     annotations: [],
     activeStep: 0,

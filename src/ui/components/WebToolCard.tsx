@@ -1,33 +1,29 @@
 import React from 'react';
 import {Pressable, StyleSheet, View} from 'react-native';
-import type {ServerToolCall, ToolSource} from '../../domain/chat/types';
+import type {ClientToolCall} from '../../domain/chat/types';
 import {openExternalUrl} from '../../adapters/platform/linking';
 import {hostOf} from '../../utils/url';
-import {presentServerToolCall} from './serverToolPresentation';
+import {presentWebToolCall} from './webToolPresentation';
 import {useTheme} from '../theme/ThemeProvider';
 import {AppText} from '../primitives/AppText';
 import {Card} from '../primitives/Card';
 import {Icon} from '../primitives/Icon';
 import {webPointer} from '../primitives/interaction';
 
-interface ToolCallCardProps {
-  call: ServerToolCall;
+interface WebToolCardProps {
+  call: ClientToolCall;
   /** 由外层容器提供底色与分割线时使用无卡片样式。 */
   flush?: boolean;
 }
 
-function siteLabel(source: ToolSource): string {
-  return source.site_name || hostOf(source.url);
-}
-
-/** 服务端工具步骤：搜索 / 打开网页 / 阅读链接，附带来源列表。 */
-export function ToolCallCard({call, flush = false}: ToolCallCardProps) {
+/** 网页工具步骤：联网搜索 / 阅读网页，附带可点击的来源列表。 */
+export function WebToolCard({call, flush = false}: WebToolCardProps) {
   const theme = useTheme();
   const {colors, spacing} = theme;
-  const {title, detail} = presentServerToolCall(call);
-  const sources = call.sources?.slice(0, 4) ?? [];
+  const {title, detail, sources} = presentWebToolCall(call);
+  const visibleSources = sources.slice(0, 4);
   const failed = call.status === 'failed';
-  const pending = !call.status || call.status === 'running';
+  const running = call.status === 'running';
 
   const body = (
     <>
@@ -37,7 +33,7 @@ export function ToolCallCard({call, flush = false}: ToolCallCardProps) {
           {title}
         </AppText>
         <AppText variant="caption" tone={failed ? 'danger' : 'tertiary'}>
-          {failed ? '失败' : pending ? '进行中' : '已完成'}
+          {failed ? '失败' : running ? '进行中' : '已完成'}
         </AppText>
       </View>
       {detail ? (
@@ -50,7 +46,12 @@ export function ToolCallCard({call, flush = false}: ToolCallCardProps) {
           {detail}
         </AppText>
       ) : null}
-      {sources.length > 0 ? (
+      {failed && call.error ? (
+        <AppText variant="caption" tone="danger" numberOfLines={3}>
+          {call.error}
+        </AppText>
+      ) : null}
+      {visibleSources.length > 0 ? (
         <View
           style={[
             styles.sources,
@@ -62,7 +63,7 @@ export function ToolCallCard({call, flush = false}: ToolCallCardProps) {
             },
           ]}
         >
-          {sources.map(source => (
+          {visibleSources.map(source => (
             <Pressable
               key={source.url}
               accessibilityRole="link"
@@ -94,7 +95,7 @@ export function ToolCallCard({call, flush = false}: ToolCallCardProps) {
                 numberOfLines={1}
                 style={styles.sourceSite}
               >
-                {siteLabel(source)}
+                {source.siteName || hostOf(source.url)}
               </AppText>
             </Pressable>
           ))}
@@ -107,9 +108,11 @@ export function ToolCallCard({call, flush = false}: ToolCallCardProps) {
   if (flush) {
     return (
       <View
+        testID={`web-tool-${call.name}`}
         style={{
           paddingHorizontal: spacing.md,
           paddingVertical: spacing.sm,
+          gap: spacing.xs,
         }}
       >
         {body}
@@ -120,9 +123,14 @@ export function ToolCallCard({call, flush = false}: ToolCallCardProps) {
   return (
     <Card
       variant="muted"
+      testID={`web-tool-${call.name}`}
       style={[
         styles.container,
-        {paddingHorizontal: spacing.md, paddingVertical: spacing.sm},
+        {
+          paddingHorizontal: spacing.md,
+          paddingVertical: spacing.sm,
+          gap: spacing.xs,
+        },
       ]}
     >
       {body}

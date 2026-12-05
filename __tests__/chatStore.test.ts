@@ -130,7 +130,7 @@ it('does not reuse a blocked blank conversation on launch', async () => {
   expect(store().conversations).toHaveLength(2);
 });
 
-it('rebuilds the same messages, thinking time and signed model history from JSONL', async () => {
+it('rebuilds the same messages and thinking time from JSONL', async () => {
   const {id, commit} = await start();
   await commit({
     type: 'model.delta_batch',
@@ -145,22 +145,6 @@ it('rebuilds the same messages, thinking time and signed model history from JSON
               delta: {
                 content: 'answer',
                 title: '标题',
-                server_tool_calls: [
-                  {
-                    index: 0,
-                    reasoning_content: 'signed reasoning',
-                    calls: [
-                      {
-                        id: 'server-call',
-                        index: 0,
-                        type: 'server',
-                        kind: 'search',
-                        action: {type: 'search', query: 'query'},
-                        signature: 'signed',
-                      },
-                    ],
-                  },
-                ],
               },
               finish_reason: 'stop',
             },
@@ -176,11 +160,10 @@ it('rebuilds the same messages, thinking time and signed model history from JSON
   expect(expected.messages[1]).toMatchObject({
     segments: [
       expect.objectContaining({startedAt: 101, endedAt: 102}),
-      expect.anything(),
-      expect.anything(),
+      expect.objectContaining({kind: 'text'}),
     ],
   });
-  expect(JSON.stringify(expectedHistory)).toContain('"signature":"signed"');
+  expect(JSON.stringify(expectedHistory)).toContain('"answer"');
   useChatStore.setState({conversations: []});
   await store().hydrate();
   expect(store().conversations).toEqual([expected]);
