@@ -382,6 +382,7 @@ function DialogPrompt({
   const {spacing} = theme;
   const prompt = request.prompt;
   const [value, setValue] = useState(prompt?.initialValue ?? '');
+  const [error, setError] = useState<string>();
 
   if (!prompt) {
     return null;
@@ -390,6 +391,11 @@ function DialogPrompt({
   const submit = () => {
     const next = value.trim();
     if (!next) {
+      return;
+    }
+    const validationError = prompt.validate?.(next);
+    if (validationError) {
+      setError(validationError);
       return;
     }
     prompt.onSubmit(next);
@@ -411,12 +417,24 @@ function DialogPrompt({
         <TextField
           label={prompt.label ?? '内容'}
           value={value}
-          onChangeText={setValue}
+          onChangeText={next => {
+            setValue(next);
+            setError(undefined);
+          }}
           placeholder={prompt.placeholder}
           maxLength={prompt.maxLength}
           autoFocus
           onSubmitEditing={submit}
         />
+        {error ? (
+          <AppText
+            variant="footnote"
+            tone="danger"
+            accessibilityLiveRegion="polite"
+          >
+            {error}
+          </AppText>
+        ) : null}
         <View style={[styles.buttonRow, {gap: spacing.sm}]}>
           <View style={styles.flexButton}>
             <Button

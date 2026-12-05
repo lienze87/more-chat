@@ -3,12 +3,16 @@ import {Platform} from 'react-native';
 import {describeError} from '../../adapters/api/errors';
 import {exportFile} from '../../adapters/files/exportFile';
 import {copyText} from '../../adapters/platform/clipboard';
-import type {FileToolWorkspace} from '../../features/extensions/fileOperations';
+import {
+  DeleteScopeChangedError,
+  deletePath,
+  planDeletion,
+  type FileToolWorkspace,
+} from '../../features/extensions/fileOperations';
 import {mimeTypeForKind, previewKind} from '../../features/files/fileKinds';
 import {
-  countEntries,
-  deleteEntry,
   renameFile,
+  renameTarget,
   type BrowserEntry,
 } from '../../features/files/workspaceBrowser';
 import {
@@ -107,7 +111,13 @@ export function useWorkspaceFileActions({
           label: '新文件名',
           initialValue: entry.name,
           placeholder: '文件名',
-          maxLength: 120,
+          validate: value => {
+            try {
+              renameTarget(entry.path, value);
+            } catch (error) {
+              return describeError(error);
+            }
+          },
           submitText: '保存',
           onSubmit: value => {
             void perform('重命名失败', async () => {
@@ -122,42 +132,48 @@ export function useWorkspaceFileActions({
 
   const removeEntry = useCallback(
     (entry: BrowserEntry) => {
-      void (async () => {
-        try {
-          const count =
-            entry.type === 'directory'
-              ? await countEntries(workspace, entry.path)
-              : 1;
-          if (entry.type === 'directory' && count === 0) {
-            throw new Error('文件夹已不存在。');
-          }
-          const buttons: DialogButton[] = [
-            {text: '取消', style: 'cancel'},
-            {
-              text: '删除',
-              style: 'destructive',
-              onPress: () => {
-                void perform('删除失败', async () => {
-                  await deleteEntry(
+      const recursive = entry.type === 'directory';
+      const target = {path: entry.path, recursive};
+
+      function confirm(paths: readonly string[], changed = false) {
+        const buttons: DialogButton[] = [
+          {text: '取消', style: 'cancel'},
+          {
+            text: '删除',
+            style: 'destructive',
+            onPress: () => {
+              void perform('删除失败', async () => {
+                try {
+                  await deletePath(
+                    target,
                     workspace,
-                    entry.path,
-                    entry.type === 'directory',
+                    new AbortController().signal,
+                    paths,
                   );
-                });
-              },
+                } catch (error) {
+                  if (error instanceof DeleteScopeChangedError) {
+                    confirm(error.paths, true);
+                    return;
+                  }
+                  throw error;
+                }
+              });
             },
-          ];
-          showAlert(
-            entry.type === 'directory' ? '删除文件夹' : '删除文件',
-            entry.type === 'directory'
-              ? `将删除 ${count} 个文件（含子文件夹），且不可恢复。`
-              : '删除后不可恢复。',
-            buttons,
-          );
-        } catch (error) {
-          showAlert('无法删除', describeError(error));
-        }
-      })();
+          },
+        ];
+        const message = recursive
+          ? `将删除「${entry.name}」内的 ${paths.length} 个文件（含子文件夹），且不可恢复。`
+          : `将删除「${entry.name}」，且不可恢复。`;
+        showAlert(
+          recursive ? '删除文件夹' : '删除文件',
+          changed ? `待删除的文件已变化。请重新确认。\n${message}` : message,
+          buttons,
+        );
+      }
+
+      void planDeletion(target, workspace)
+        .then(paths => confirm(paths))
+        .catch(error => showAlert('无法删除', describeError(error)));
     },
     [perform, workspace],
   );

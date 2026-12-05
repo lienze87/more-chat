@@ -226,8 +226,11 @@ export function HtmlPreview({
         }
         return false;
       }}
-      style={[styles.flex, {backgroundColor: colors.background}]}
-      containerStyle={styles.flex}
+      containerStyle={[
+        styles.flex,
+        {backgroundColor: colors.htmlPreviewCanvas},
+      ]}
+      style={[styles.flex, {backgroundColor: colors.htmlPreviewCanvas}]}
     />
   );
 }

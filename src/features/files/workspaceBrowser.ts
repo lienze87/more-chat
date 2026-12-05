@@ -5,9 +5,9 @@ import {
   WORKSPACE_ROOT,
 } from '../../config/appConfig';
 import {
-  deletePath,
-  listDirectory,
+  listDirectoryChildren,
   movePath,
+  readEntryMetadata,
   type FileToolWorkspace,
 } from '../extensions/fileOperations';
 import {FileToolError} from '../extensions/fileToolError';
@@ -28,67 +28,42 @@ export interface BrowseResult {
   truncated: boolean;
 }
 
-// UI 操作没有可取消的生命周期；复用工具层函数时传一个永不 abort 的信号。
-const NEVER_ABORT = new AbortController().signal;
-
 const workspacePrefix = `${WORKSPACE_ROOT}/`;
 
-/** 文件页固定为文件夹优先、名称升序。 */
-function compareEntries(a: BrowserEntry, b: BrowserEntry): number {
-  if (a.type !== b.type) {
-    return a.type === 'directory' ? -1 : 1;
-  }
-  return a.name.localeCompare(b.name);
-}
-
-/**
- * 读取目录的全部页；按文件夹优先、名称升序返回，超过展示上限时截断并标记。
- */
+/** 文件页先按文件夹优先、名称升序截断，再读取展示项的元数据。 */
 export async function browseDirectory(
   workspace: FileToolWorkspace,
   path: string,
 ): Promise<BrowseResult> {
-  const directory = path.replace(/\/+$/, '') || WORKSPACE_ROOT;
-  const entries: BrowserEntry[] = [];
-  let total = 0;
-  let offset = 0;
-
-  for (;;) {
-    const page = await listDirectory({path: directory, offset}, workspace);
-    total = page.total;
-    for (const entry of page.entries) {
-      const entryPath = `${directory}/${entry.name}`;
-      if (entry.type === 'directory') {
-        entries.push({
-          path: entryPath,
-          name: entry.name,
-          type: 'directory',
-        });
-        continue;
-      }
-      const mtime =
-        entry.mtime === undefined ? undefined : Date.parse(entry.mtime);
-      entries.push({
-        path: entryPath,
-        name: entry.name,
-        type: 'file',
-        kind: previewKind(entryPath),
-        ...(entry.size === undefined ? {} : {size: entry.size}),
-        ...(mtime === undefined || Number.isNaN(mtime) ? {} : {mtime}),
-      });
-    }
-    if (
-      page.next_offset === null ||
-      entries.length >= FILE_BROWSER_LIMITS.maxEntries
-    ) {
-      break;
-    }
-    offset = page.next_offset;
+  const {directory, children} = await listDirectoryChildren(
+    path.replace(/\/+$/, '') || WORKSPACE_ROOT,
+    workspace,
+  );
+  children.sort(([a, aType], [b, bType]) =>
+    aType === bType ? a.localeCompare(b) : aType === 'directory' ? -1 : 1,
+  );
+  const entries = children
+    .slice(0, FILE_BROWSER_LIMITS.maxEntries)
+    .map(([name, type]): BrowserEntry => {
+      const entryPath = directory === '.' ? name : `${directory}/${name}`;
+      return {path: entryPath, name, type};
+    });
+  const batchSize = FILE_LIMITS.directoryPageItems;
+  for (let offset = 0; offset < entries.length; offset += batchSize) {
+    await Promise.all(
+      entries.slice(offset, offset + batchSize).map(async entry => {
+        if (entry.type === 'file') {
+          entry.kind = previewKind(entry.path);
+          Object.assign(entry, await readEntryMetadata(workspace, entry.path));
+        }
+      }),
+    );
   }
-
-  entries.sort(compareEntries);
-  const limited = entries.slice(0, FILE_BROWSER_LIMITS.maxEntries);
-  return {entries: limited, total, truncated: total > limited.length};
+  return {
+    entries,
+    total: children.length,
+    truncated: children.length > entries.length,
+  };
 }
 
 /** 按相对路径做不区分大小写的文件名搜索；P0 不扫描内容。 */
@@ -119,17 +94,6 @@ export async function searchWorkspace(
     total: matches.length,
     truncated: matches.length > capped.length,
   };
-}
-
-/** 统计一个文件或目录下的文件数，用于删除确认。 */
-export async function countEntries(
-  workspace: FileToolWorkspace,
-  path: string,
-): Promise<number> {
-  const target = path.replace(/\/+$/, '');
-  const paths = await listWorkspacePaths(workspace);
-  return paths.filter(item => item === target || item.startsWith(`${target}/`))
-    .length;
 }
 
 /** 校验并生成同目录下的新路径；跨目录移动不在 P0 范围。 */
@@ -164,18 +128,9 @@ export async function renameFile(
   await movePath(
     {from: path, to: target, overwrite: false},
     workspace,
-    NEVER_ABORT,
+    new AbortController().signal,
   );
   return target;
-}
-
-export async function deleteEntry(
-  workspace: FileToolWorkspace,
-  path: string,
-  recursive: boolean,
-): Promise<{count: number}> {
-  const result = await deletePath({path, recursive}, workspace, NEVER_ABORT);
-  return {count: result.count};
 }
 
 async function listWorkspacePaths(

@@ -100,7 +100,8 @@ showAlert('删除对话', '该对话将被永久删除。', [
 文件页在页面标题栏下方显示面包屑与条目计数；文件路径由面包屑展示，点击任意层级可
 直接跳转。列表固定为文件夹优先、名称升序，不提供排序切换；需要缩小范围时用搜索。
 刷新通过下拉列表完成，刷新期间保留当前列表直到新结果返回。目录超过
-`FILE_BROWSER_LIMITS.maxEntries` 项时按名称顺序截断。
+`FILE_BROWSER_LIMITS.maxEntries` 项时，按上述顺序取前若干项。递归删除会在用户确认后复核
+文件清单，清单发生变化时请用户重新确认。
 
 ## 底部操作面板
 
@@ -128,7 +129,8 @@ showAlert('删除对话', '该对话将被永久删除。', [
   屏幕。
 - `PageHeader` 与 `DialogHost` 全宽渲染，内容列在其内部居中。
 - HTML 预览在 Web 端使用不带 `allow-same-origin` 的 sandbox iframe；原生端使用
-  `react-native-webview`，两端都允许预览内容访问网络。
+  `react-native-webview`，两端都允许预览内容访问网络。HTML 文档默认使用浅色画布，
+  预览页工具栏跟随应用主题。
 - `react-native-web` 的 `RefreshControl` 是空实现，Web 端文件页在标题栏保留刷新图标，
   作为移动端下拉刷新的等价入口。
 - 可点击元素在 Web 上补 `cursor: pointer`（`primitives/interaction.ts`），并禁用

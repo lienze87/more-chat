@@ -23,6 +23,7 @@ export interface ThemeColors {
   danger: string;
   dangerSoft: string;
   warning: string;
+  htmlPreviewCanvas: string;
   codeBackground: string;
   codeText: string;
   citation: string;
@@ -100,6 +101,8 @@ export const layout = {
   dialogMaxWidth: 400,
 };
 
+const htmlPreviewCanvas = '#FFFFFF';
+
 export const lightColors: ThemeColors = {
   background: '#F4F6FB',
   surface: '#FFFFFF',
@@ -118,6 +121,7 @@ export const lightColors: ThemeColors = {
   danger: '#D92D20',
   dangerSoft: '#FEECEB',
   warning: '#B54708',
+  htmlPreviewCanvas,
   codeBackground: '#F0F4F9',
   codeText: '#111A2C',
   citation: '#3D57DB',
@@ -142,6 +146,7 @@ export const darkColors: ThemeColors = {
   danger: '#F97066',
   dangerSoft: '#2A1517',
   warning: '#FDB022',
+  htmlPreviewCanvas,
   codeBackground: '#0C131C',
   codeText: '#D7E2F2',
   citation: '#93A7FF',

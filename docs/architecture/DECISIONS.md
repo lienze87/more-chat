@@ -225,9 +225,10 @@ WebView 的跨设备版本差异只能靠能力下限处理。
 - 文件页定位为工作区浏览器：目录/面包屑、名称搜索、元数据、打开、分享、重命名文件、
   删除文件/目录、复制路径；不做多选、上传、新建文件夹、移动目录、文件夹重命名、
   排序切换和回收站。列表固定为文件夹优先、名称升序；刷新通过下拉完成。目录超过
-  `FILE_BROWSER_LIMITS.maxEntries` 项时按名称顺序截断。
+  `FILE_BROWSER_LIMITS.maxEntries` 项时，先按上述顺序排序再截断。
 - UI 与模型工具共用 `createWorkspacePort` 和 `fileOperations`，UI 不直接调用
-  `fileStorage` 的 mutation，保持路径校验、Skill 权限和串行 mutation 只有一份。
+  `fileStorage` 的 mutation，保持路径校验、Skill 权限和串行 mutation 只有一份。目录删除
+  在串行 mutation 中复核用户已确认的文件清单。
 - 预览按格式分发：文本、Markdown、JSON、YAML、图片走原生渲染；HTML 在 Android/iOS
   使用独立 `react-native-webview`，预览 WebView 不设置 `onMessage`，关闭文件访问
   和顶层导航，外部链接交给系统浏览器；版本探测使用一次性的隐藏 WebView 读取 UA。

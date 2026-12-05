@@ -136,8 +136,8 @@ async function readExistingFile(
   throw new FileToolError(`文件不存在：${path}`);
 }
 
-export async function listDirectory(
-  {path, offset}: {path: string; offset: number},
+export async function listDirectoryChildren(
+  path: string,
   workspace: FileToolWorkspace,
 ) {
   const directory = resolveDirectoryPath(path);
@@ -158,7 +158,15 @@ export async function listDirectory(
   if (!children.size && !['.', WORKSPACE, SKILLS_ROOT].includes(directory)) {
     throw new FileToolError(`目录不存在：${directory}`);
   }
-  const entries = [...children].sort(([a], [b]) => a.localeCompare(b));
+  return {directory, children: [...children]};
+}
+
+export async function listDirectory(
+  {path, offset}: {path: string; offset: number},
+  workspace: FileToolWorkspace,
+) {
+  const {directory, children} = await listDirectoryChildren(path, workspace);
+  const entries = children.sort(([a], [b]) => a.localeCompare(b));
   if (offset > entries.length) {
     throw new FileToolError(
       `offset 超出目录项，请使用 next_offset：${directory}`,
@@ -170,18 +178,21 @@ export async function listDirectory(
       if (type === 'directory') {
         return {name, type};
       }
+      const target = directory === '.' ? name : `${directory}/${name}`;
+      const metadata = await readEntryMetadata(workspace, target);
       const entry: {
         name: string;
         type: 'file';
         size?: number;
         mtime?: string;
-      } = {name, type};
-      const target = directory === '.' ? name : `${directory}/${name}`;
-      const metadata = await entryMetadata(workspace, target);
+      } = {
+        name,
+        type,
+      };
       if (metadata) {
         entry.size = metadata.size;
         if (metadata.mtime !== undefined) {
-          entry.mtime = metadata.mtime;
+          entry.mtime = new Date(metadata.mtime).toISOString();
         }
       }
       return entry;
@@ -194,24 +205,19 @@ export async function listDirectory(
   };
 }
 
-async function entryMetadata(
+export async function readEntryMetadata(
   workspace: FileToolWorkspace,
   path: string,
-): Promise<{size: number; mtime?: string} | undefined> {
-  if (!workspace.stat) {
-    return undefined;
-  }
+): Promise<FileStat | undefined> {
   try {
-    const stat = await workspace.stat(path);
+    const stat = await workspace.stat?.(path);
     if (!stat) {
       return undefined;
     }
-    return {
-      size: stat.size,
-      ...(stat.mtime !== undefined && Number.isFinite(stat.mtime)
-        ? {mtime: new Date(stat.mtime).toISOString()}
-        : {}),
-    };
+    if (stat.mtime === undefined || !Number.isFinite(stat.mtime)) {
+      return {size: stat.size};
+    }
+    return Number.isNaN(new Date(stat.mtime).getTime()) ? undefined : stat;
   } catch {
     return undefined;
   }
@@ -264,25 +270,66 @@ export async function findFiles(
   };
 }
 
+type DeleteTarget = {path: string; recursive: boolean};
+
+export class DeleteScopeChangedError extends FileToolError {
+  constructor(readonly paths: readonly string[]) {
+    super('待删除的文件已变化，请重新确认。');
+  }
+}
+
+async function deletionPaths(
+  workspace: FileToolWorkspace,
+  target: string,
+): Promise<string[]> {
+  const paths = await listWorkspace(workspace);
+  return paths
+    .filter(file => file === target || file.startsWith(`${target}/`))
+    .sort();
+}
+
+function validateDeletion(
+  target: string,
+  recursive: boolean,
+  affected: readonly string[],
+): void {
+  if (!affected.length) {
+    throw new FileToolError(`文件或目录不存在：${target}`);
+  }
+  if (!recursive && affected.some(file => file !== target)) {
+    throw new FileToolError(
+      `目标是目录，删除目录需设置 recursive: true：${target}`,
+    );
+  }
+}
+
+export async function planDeletion(
+  {path, recursive}: DeleteTarget,
+  workspace: FileToolWorkspace,
+): Promise<readonly string[]> {
+  const target = workspaceTarget(path.replace(/\/$/, ''), '删除');
+  const affected = await deletionPaths(workspace, target);
+  validateDeletion(target, recursive, affected);
+  return affected;
+}
+
 export async function deletePath(
-  {path, recursive}: {path: string; recursive: boolean},
+  {path, recursive}: DeleteTarget,
   workspace: FileToolWorkspace,
   signal: AbortSignal,
+  confirmedPaths?: readonly string[],
 ) {
   const target = workspaceTarget(path.replace(/\/$/, ''), '删除');
   return runMutation(signal, async () => {
-    const paths = await listWorkspace(workspace);
+    const affected = await deletionPaths(workspace, target);
     checkCancellation(signal);
-    const affected = paths
-      .filter(file => file === target || file.startsWith(`${target}/`))
-      .sort();
-    if (!affected.length) {
-      throw new FileToolError(`文件或目录不存在：${target}`);
-    }
-    if (affected.some(file => file !== target) && !recursive) {
-      throw new FileToolError(
-        `目标是目录，删除目录需设置 recursive: true：${target}`,
-      );
+    validateDeletion(target, recursive, affected);
+    if (
+      confirmedPaths &&
+      (affected.length !== confirmedPaths.length ||
+        affected.some((file, index) => file !== confirmedPaths[index]))
+    ) {
+      throw new DeleteScopeChangedError(affected);
     }
     const deleted: string[] = [];
     for (const file of affected) {

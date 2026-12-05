@@ -13,6 +13,7 @@ export interface DialogPrompt {
   maxLength?: number;
   submitText?: string;
   cancelText?: string;
+  validate?: (value: string) => string | undefined;
   onSubmit: (value: string) => void;
 }
 

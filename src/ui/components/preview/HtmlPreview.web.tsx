@@ -8,7 +8,7 @@ export function HtmlPreview({content, reloadToken = 0}: HtmlPreviewProps) {
   const {colors} = useTheme();
 
   return (
-    <View style={{flex: 1, backgroundColor: colors.background}}>
+    <View style={{flex: 1, backgroundColor: colors.htmlPreviewCanvas}}>
       <iframe
         key={reloadToken}
         title="HTML 预览"
@@ -19,7 +19,7 @@ export function HtmlPreview({content, reloadToken = 0}: HtmlPreviewProps) {
           border: 'none',
           width: '100%',
           height: '100%',
-          backgroundColor: colors.background,
+          backgroundColor: colors.htmlPreviewCanvas,
         }}
       />
     </View>

@@ -1,9 +1,12 @@
-import {FILE_BROWSER_LIMITS} from '../src/config/appConfig';
+import {FILE_BROWSER_LIMITS, FILE_LIMITS} from '../src/config/appConfig';
+import {
+  DeleteScopeChangedError,
+  deletePath,
+  planDeletion,
+} from '../src/features/extensions/fileOperations';
 import {FileToolError} from '../src/features/extensions/fileToolError';
 import {
   browseDirectory,
-  countEntries,
-  deleteEntry,
   renameFile,
   renameTarget,
   searchWorkspace,
@@ -37,19 +40,29 @@ describe('browseDirectory', () => {
     });
   });
 
-  it('caps the listing at maxEntries and reports the full total', async () => {
-    const total = FILE_BROWSER_LIMITS.maxEntries + 20;
+  it('sorts all entries before truncating and stats only visible files', async () => {
+    const limit = FILE_BROWSER_LIMITS.maxEntries;
     const files = Object.fromEntries(
-      Array.from({length: total}, (_, index) => [
+      Array.from({length: limit}, (_, index) => [
         `workspace/f${String(index).padStart(3, '0')}.md`,
         'x',
       ]),
     );
+    files['workspace/z-folder/file.md'] = 'inside';
     const {workspace} = createTestWorkspace(files);
+    const list = jest.spyOn(workspace, 'listWorkspacePaths');
+    const stat = jest.spyOn(workspace, 'stat');
     const result = await browseDirectory(workspace, 'workspace');
-    expect(result.total).toBe(total);
-    expect(result.entries).toHaveLength(FILE_BROWSER_LIMITS.maxEntries);
+    expect(result.total).toBe(limit + 1);
+    expect(result.entries).toHaveLength(limit);
+    expect(result.entries[0]).toMatchObject({
+      path: 'workspace/z-folder',
+      type: 'directory',
+    });
     expect(result.truncated).toBe(true);
+    expect(list).toHaveBeenCalledTimes(1);
+    expect(stat).toHaveBeenCalledTimes(limit - 1);
+    expect(stat).not.toHaveBeenCalledWith(`workspace/f${limit - 1}.md`);
   });
 
   it('supports a trailing slash and rejects a missing directory', async () => {
@@ -101,19 +114,6 @@ describe('searchWorkspace', () => {
   });
 });
 
-describe('countEntries', () => {
-  it('counts a file, a directory and the root', async () => {
-    const {workspace} = createTestWorkspace({
-      'workspace/a.md': 'a',
-      'workspace/dir/b.md': 'b',
-      'workspace/dir/c.md': 'c',
-    });
-    expect(await countEntries(workspace, 'workspace/a.md')).toBe(1);
-    expect(await countEntries(workspace, 'workspace/dir')).toBe(2);
-    expect(await countEntries(workspace, 'workspace')).toBe(3);
-  });
-});
-
 describe('renameTarget', () => {
   it('accepts a normal name in the same directory', () => {
     expect(renameTarget('workspace/dir/a.md', ' b.md ')).toBe(
@@ -128,6 +128,19 @@ describe('renameTarget', () => {
     },
   );
 
+  it('accepts long names within the UTF-8 budget for the full path', () => {
+    const parent = 'workspace/dir/';
+    const budget = FILE_LIMITS.maxPathBytes - parent.length;
+    const ascii = 'a'.repeat(budget);
+    const unicode =
+      '中'.repeat(Math.floor(budget / 3)) + 'a'.repeat(budget % 3);
+    expect(renameTarget(`${parent}old.md`, ascii)).toBe(parent + ascii);
+    expect(renameTarget(`${parent}old.md`, unicode)).toBe(parent + unicode);
+    expect(() => renameTarget(`${parent}old.md`, unicode + 'a')).toThrow(
+      '文件名过长',
+    );
+  });
+
   it('rejects the unchanged name and an overlong path', () => {
     expect(() => renameTarget('workspace/a.md', 'a.md')).toThrow('没有变化');
     expect(() =>
@@ -136,7 +149,7 @@ describe('renameTarget', () => {
   });
 });
 
-describe('renameFile and deleteEntry', () => {
+describe('renameFile', () => {
   it('renames a file and rejects a collision', async () => {
     const {workspace, files} = createTestWorkspace({
       'workspace/a.md': 'a',
@@ -150,22 +163,56 @@ describe('renameFile and deleteEntry', () => {
       renameFile(workspace, 'workspace/c.md', 'b.md'),
     ).rejects.toThrow('已存在');
   });
+});
 
-  it('deletes a file or a directory recursively', async () => {
+describe('confirmed workspace deletion', () => {
+  const target = {path: 'workspace/dir', recursive: true};
+
+  it('deletes the confirmed files when the scope is unchanged', async () => {
     const {workspace, files} = createTestWorkspace({
       'workspace/a.md': 'a',
       'workspace/dir/b.md': 'b',
       'workspace/dir/c.md': 'c',
     });
+    const signal = new AbortController().signal;
+    const confirmed = await planDeletion(target, workspace);
+    expect(confirmed).toEqual(['workspace/dir/b.md', 'workspace/dir/c.md']);
     await expect(
-      deleteEntry(workspace, 'workspace/a.md', false),
-    ).resolves.toEqual({count: 1});
+      deletePath(target, workspace, signal, confirmed),
+    ).resolves.toMatchObject({count: 2});
+    const file = {path: 'workspace/a.md', recursive: false};
+    const confirmedFile = await planDeletion(file, workspace);
     await expect(
-      deleteEntry(workspace, 'workspace/dir', false),
-    ).rejects.toThrow('recursive');
-    await expect(
-      deleteEntry(workspace, 'workspace/dir', true),
-    ).resolves.toEqual({count: 2});
-    expect([...files.keys()]).toEqual([]);
+      deletePath(file, workspace, signal, confirmedFile),
+    ).resolves.toMatchObject({count: 1});
+    expect(files.size).toBe(0);
   });
+
+  it.each([false, true])(
+    'requires another confirmation when paths change (same count: %s)',
+    async sameCount => {
+      const {workspace, files} = createTestWorkspace({
+        'workspace/dir/b.md': 'b',
+        'workspace/dir/c.md': 'c',
+      });
+      const confirmed = await planDeletion(target, workspace);
+      await workspace.write('workspace/dir/new.md', 'new');
+      if (sameCount) {
+        await workspace.remove('workspace/dir/b.md');
+      }
+      const remaining = [...files.keys()];
+      const signal = new AbortController().signal;
+
+      await expect(
+        deletePath(target, workspace, signal, confirmed),
+      ).rejects.toBeInstanceOf(DeleteScopeChangedError);
+      expect([...files.keys()]).toEqual(remaining);
+
+      const refreshed = await planDeletion(target, workspace);
+      await expect(
+        deletePath(target, workspace, signal, refreshed),
+      ).resolves.toMatchObject({count: remaining.length});
+      expect(files.size).toBe(0);
+    },
+  );
 });
