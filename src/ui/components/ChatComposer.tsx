@@ -117,7 +117,7 @@ export function ChatComposer({
             onFocus={() => setFocused(true)}
             onBlur={() => setFocused(false)}
             placeholder="输入消息…"
-            placeholderTextColor={colors.textSecondary}
+            placeholderTextColor={colors.textTertiary}
             multiline
             scrollEnabled={
               !nativeInputSizing || inputHeight >= maxInputHeight - 0.5
@@ -166,7 +166,7 @@ export function ChatComposer({
         <IconButton
           name={streaming ? 'stop' : 'send'}
           variant="filled"
-          size={streaming ? 'sm' : 'md'}
+          size="md"
           accessibilityLabel={streaming ? '停止生成' : '发送消息'}
           testID={streaming ? 'composer-stop' : 'composer-send'}
           disabled={disabled}

@@ -2,6 +2,7 @@ import React, {useCallback, useEffect, useMemo, useRef, useState} from 'react';
 import {
   ActivityIndicator,
   Keyboard,
+  Platform,
   SectionList,
   StyleSheet,
   TextInput,
@@ -41,6 +42,11 @@ export function FileSearchScreen({navigation}: Props) {
   const theme = useTheme();
   const {colors, iconSize, radius, spacing} = theme;
   const {bottom} = useSafeAreaInsets();
+  // Web 端小于 16px 会让 iOS Safari 在聚焦时自动放大页面，与 ChatComposer 一致。
+  const inputFontSize =
+    Platform.OS === 'web'
+      ? Math.max(16, theme.typography.body.fontSize)
+      : theme.typography.body.fontSize;
   const searchInput = useRef<React.ComponentRef<typeof TextInput>>(null);
   const [query, setQuery] = useState('');
   const [debounced, setDebounced] = useState('');
@@ -183,7 +189,7 @@ export function FileSearchScreen({navigation}: Props) {
               styles.input,
               {
                 color: colors.text,
-                fontSize: theme.typography.body.fontSize,
+                fontSize: inputFontSize,
                 minHeight: theme.controlSize.touch,
               },
             ]}

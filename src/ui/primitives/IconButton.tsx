@@ -74,7 +74,9 @@ export function IconButton({
               width: controlSize.compactCircle,
               height: controlSize.compactCircle,
               borderRadius: radius.pill,
-              backgroundColor: disabled ? colors.surfaceMuted : colors.accent,
+              backgroundColor: disabled
+                ? colors.controlDisabled
+                : colors.accent,
             },
           ]}
         >

@@ -375,7 +375,7 @@ export function ChatScreen({navigation}: Props) {
                   return <UserMessageBubble content={item.content} />;
                 }
                 return (
-                  <View style={styles.assistantRow}>
+                  <View style={{marginBottom: theme.spacing.lg}}>
                     <AssistantMessageView
                       message={item}
                       isStreaming={
@@ -456,9 +456,6 @@ const styles = StyleSheet.create({
   listContentWelcome: {
     flexGrow: 1,
     justifyContent: 'center',
-  },
-  assistantRow: {
-    marginBottom: 20,
   },
   jumpToLatest: {
     position: 'absolute',

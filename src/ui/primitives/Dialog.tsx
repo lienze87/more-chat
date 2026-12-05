@@ -130,9 +130,12 @@ export function DialogHost() {
 
   const layers = (
     <>
-      <View
+      <Animated.View
         pointerEvents="none"
-        style={[styles.backdrop, {backgroundColor: theme.colors.overlay}]}
+        style={[
+          styles.backdrop,
+          {backgroundColor: theme.colors.overlay, opacity: animation},
+        ]}
       />
       {/*
         遮罩用「外层可点 + 卡片吞掉点击」的写法：空白区自己就是点击目标，

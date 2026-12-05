@@ -23,6 +23,13 @@ export interface ThemeColors {
   /** 输入框未聚焦 / 聚焦时的底色，深色主题下聚焦必须比未聚焦更亮。 */
   field: string;
   fieldFocused: string;
+  /**
+   * 禁用态实心控件（例如发送按钮）的底色。
+   *
+   * 用强调色的低透明度，保证在 field 与 fieldFocused 两种底色上都能看出轮廓；
+   * 不能用 surfaceMuted，它在浅色下与 field 同为 #ECECF1。
+   */
+  controlDisabled: string;
   /** 浮层阴影颜色，深色主题下不能用文字色（会变成白色光晕）。 */
   shadow: string;
   danger: string;
@@ -123,7 +130,7 @@ export const lightColors: ThemeColors = {
   border: '#E3E3E9',
   borderStrong: '#C9CAD3',
   text: '#0C1424',
-  textSecondary: '#586A82',
+  textSecondary: '#4A5B72',
   textTertiary: '#5D6D82',
   accent: '#3D57DB',
   accentSoft: '#E9EEFF',
@@ -133,6 +140,7 @@ export const lightColors: ThemeColors = {
   userBubbleText: '#12224A',
   field: '#ECECF1',
   fieldFocused: '#FFFFFF',
+  controlDisabled: 'rgba(61, 87, 219, 0.22)',
   shadow: 'rgba(12, 20, 36, 0.18)',
   danger: '#D92D20',
   dangerSoft: '#FEECEB',
@@ -161,6 +169,7 @@ export const darkColors: ThemeColors = {
   userBubbleText: '#DCE6FF',
   field: '#27272F',
   fieldFocused: '#2E2E38',
+  controlDisabled: 'rgba(112, 137, 255, 0.22)',
   shadow: 'rgba(0, 0, 0, 0.6)',
   danger: '#F97066',
   dangerSoft: '#2A1517',
