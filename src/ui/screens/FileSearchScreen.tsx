@@ -11,7 +11,6 @@ import type {NativeStackScreenProps} from '@react-navigation/native-stack';
 import {useSafeAreaInsets} from 'react-native-safe-area-context';
 import {describeError} from '../../adapters/api/errors';
 import {FILE_BROWSER_LIMITS} from '../../config/appConfig';
-import {useSkillsStore} from '../../features/extensions/skillsStore';
 import {createWorkspacePort} from '../../features/extensions/workspacePort';
 import {
   groupSearchResults,
@@ -49,15 +48,7 @@ export function FileSearchScreen({navigation}: Props) {
   const noticeTimer = useRef<ReturnType<typeof setTimeout> | undefined>(
     undefined,
   );
-  const workspace = useMemo(
-    () =>
-      createWorkspacePort(() => useSkillsStore.getState().skills, {
-        onSkillChanged: async () => {
-          await useSkillsStore.getState().refresh();
-        },
-      }),
-    [],
-  );
+  const workspace = useMemo(() => createWorkspacePort(), []);
 
   useEffect(() => {
     const timer = setTimeout(

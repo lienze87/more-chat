@@ -153,6 +153,12 @@ it('rejects invalid SKILL.md writes and sibling files without a manifest', async
       signal,
     ),
   ).rejects.toThrow('Skill 名称');
+  await expect(
+    execute(
+      call('write_file', {path: 'skills/notes.md', content: 'x'}),
+      signal,
+    ),
+  ).rejects.toThrow('技能目录下只能写入');
   expect(await fileStorage.keys()).toEqual([]);
 });
 

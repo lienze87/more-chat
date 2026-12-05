@@ -8,6 +8,8 @@ import {
 } from '../../config/appConfig';
 import {
   listDirectoryChildren,
+  listSkillFiles,
+  listWorkspaceFiles,
   movePath,
   readEntryMetadata,
   type FileToolWorkspace,
@@ -87,18 +89,15 @@ export async function searchAppFiles(
   if (!needle) {
     return {entries: [], total: 0, truncated: false};
   }
-  const paths = (await listWorkspacePaths(workspace)).concat(
-    await listSkillPaths(workspace),
+  const paths = (await listWorkspaceFiles(workspace)).concat(
+    await listSkillFiles(workspace),
   );
   const matches = paths
     // 只匹配根目录内的相对路径，避免 `workspace` 前缀让任意单字符都命中全部文件。
-    .map(path => ({path, relative: relativeFilePath(path)}))
-    .filter(
-      (entry): entry is {path: string; relative: string} =>
-        entry.relative !== undefined &&
-        entry.relative.toLowerCase().includes(needle),
-    )
-    .map(entry => entry.path)
+    .filter(path => {
+      const relative = relativeFilePath(path);
+      return relative !== undefined && relative.toLowerCase().includes(needle);
+    })
     .sort((a, b) => a.localeCompare(b));
   const capped = matches.slice(0, FILE_BROWSER_LIMITS.maxSearchResults);
   return {
@@ -154,22 +153,4 @@ export async function renameFile(
     new AbortController().signal,
   );
   return target;
-}
-
-async function listWorkspacePaths(
-  workspace: FileToolWorkspace,
-): Promise<string[]> {
-  try {
-    return await workspace.listWorkspacePaths();
-  } catch (cause) {
-    throw new FileToolError('无法检查工作区文件，请重试。', {cause});
-  }
-}
-
-async function listSkillPaths(workspace: FileToolWorkspace): Promise<string[]> {
-  try {
-    return await workspace.listSkillPaths();
-  } catch (cause) {
-    throw new FileToolError('无法检查 Skill 文件，请重试。', {cause});
-  }
 }

@@ -1,12 +1,16 @@
 import {fileStorage} from '../../adapters/files/fileStorage';
 import {listSkillPaths} from '../../adapters/files/skillFiles';
 import type {Skill} from '../../domain/skills/types';
+import {skillPathParts} from './filePaths';
 import {isSkillManifestPath, parseSkillManifest} from './skillFile';
 
 const byName = (a: Skill, b: Skill) => a.name.localeCompare(b.name);
 
 async function loadSkill(path: string): Promise<Skill | undefined> {
-  const name = path.split('/')[1];
+  const name = skillPathParts(path)?.name;
+  if (!name) {
+    return undefined;
+  }
   const raw = await fileStorage.read(path);
   if (raw === undefined) {
     return undefined;
