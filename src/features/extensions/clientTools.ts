@@ -1,16 +1,9 @@
-import {toByteArray} from 'base64-js';
-import {strToU8} from 'fflate';
 import {z} from 'zod';
 import type {ApiFunctionTool} from '../../adapters/api/types';
-import {fileStorage} from '../../adapters/files/fileStorage';
-import {listWorkspacePaths} from '../../adapters/files/workspaceFiles';
 import {runJavaScript} from '../../adapters/js/runJavaScript';
-import {FILE_LIMITS, SKILLS_ROOT, WORKSPACE_ROOT} from '../../config/appConfig';
+import {FILE_LIMITS, SKILLS_ROOT} from '../../config/appConfig';
 import {parseToolArguments} from '../../domain/chat/toolCall';
 import type {ClientToolCall} from '../../domain/chat/types';
-import type {FileToolWorkspace} from './fileOperations';
-import {imageMimeType} from './filePaths';
-import {readAppFile} from './appFiles';
 import {FileToolError} from './fileToolError';
 import type {SkillPackage} from '../../domain/skills/types';
 import {
@@ -18,6 +11,7 @@ import {
   type ClientToolContext,
   type ClientToolDefinition,
 } from './toolDefinitions';
+import {createWorkspacePort} from './workspacePort';
 
 type ToolCallInput = Pick<ClientToolCall, 'id' | 'name' | 'argumentsText'>;
 
@@ -59,35 +53,7 @@ export function createClientTools(
   supportsImages: boolean,
 ) {
   const enabledSkills = skills.filter(skill => skill.enabled);
-  async function readPath(path: string) {
-    return readAppFile(path, skills, {skillAccess: 'enabled'});
-  }
-  const workspace: FileToolWorkspace = {
-    listWorkspacePaths,
-    skillPaths: enabledSkills.flatMap(skill =>
-      Object.keys(skill.files).map(
-        path => `${SKILLS_ROOT}/${skill.name}/${path}`,
-      ),
-    ),
-    read: readPath,
-    write: (path, content) => fileStorage.write(path, content),
-    remove: path => fileStorage.remove(path),
-    rename: (from, to, overwrite) => fileStorage.rename(from, to, overwrite),
-    async stat(path) {
-      if (path.startsWith(`${WORKSPACE_ROOT}/`)) {
-        return fileStorage.stat(path);
-      }
-      const content = await readPath(path);
-      if (content === undefined) {
-        return undefined;
-      }
-      return {
-        size: imageMimeType(path)
-          ? toByteArray(content).length
-          : strToU8(content).length,
-      };
-    },
-  };
+  const workspace = createWorkspacePort(skills, 'enabled');
   const imageBudget = {remainingChars: FILE_LIMITS.maxImageOutputCharsPerRun};
   const available = new Map<string, ReturnType<typeof registerTool>>();
   for (const [name, tool] of Object.entries<ClientToolDefinition>(
