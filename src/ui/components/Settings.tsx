@@ -96,16 +96,19 @@ export function SwitchRow({
   description,
   value,
   onValueChange,
+  testID,
 }: {
   label: string;
   description?: string;
   value: boolean;
   onValueChange: (value: boolean) => void;
+  testID?: string;
 }) {
   return (
     <ListRow
       label={label}
       description={description}
+      testID={testID}
       accessibilityRole="switch"
       accessibilityState={{checked: value}}
       onPress={() => onValueChange(!value)}

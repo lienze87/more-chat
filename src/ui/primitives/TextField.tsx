@@ -33,6 +33,7 @@ export interface TextFieldProps {
   /** 右侧附加控件，例如“显示 / 隐藏”切换。 */
   accessory?: React.ReactNode;
   accessibilityLabel?: string;
+  testID?: string;
 }
 
 /** 统一输入框：聚焦态高亮、圆角、内边距全部来自令牌。 */
@@ -57,6 +58,7 @@ export function TextField({
   onSelectionChange,
   accessory,
   accessibilityLabel,
+  testID,
 }: TextFieldProps) {
   const theme = useTheme();
   const {colors, radius, spacing} = theme;
@@ -105,6 +107,7 @@ export function TextField({
         selection={selection}
         onSelectionChange={onSelectionChange}
         accessibilityLabel={accessibilityLabel ?? label ?? placeholder}
+        testID={testID}
         textAlignVertical={multiline ? 'top' : 'center'}
         style={[
           styles.input,

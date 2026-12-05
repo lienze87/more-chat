@@ -24,6 +24,7 @@ export interface IconButtonProps {
   variant?: 'plain' | 'filled';
   disabled?: boolean;
   style?: StyleProp<ViewStyle>;
+  testID?: string;
 }
 
 /** 图标按钮：图标尺寸独立于触控区域。 */
@@ -37,6 +38,7 @@ export function IconButton({
   variant = 'plain',
   disabled = false,
   style,
+  testID,
 }: IconButtonProps) {
   const theme = useTheme();
   const {colors, radius, controlSize} = theme;
@@ -48,6 +50,7 @@ export function IconButton({
       accessibilityRole="button"
       accessibilityLabel={accessibilityLabel}
       accessibilityState={{disabled}}
+      testID={testID}
       disabled={disabled}
       onPress={onPress}
       style={({pressed}) => [

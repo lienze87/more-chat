@@ -19,6 +19,7 @@ export interface CardProps {
   padding?: CardPadding;
   onPress?: () => void;
   accessibilityLabel?: string;
+  testID?: string;
   style?: StyleProp<ViewStyle>;
 }
 
@@ -29,6 +30,7 @@ export function Card({
   padding = 'md',
   onPress,
   accessibilityLabel,
+  testID,
   style,
 }: CardProps) {
   const theme = useTheme();
@@ -45,13 +47,18 @@ export function Card({
   };
 
   if (!onPress) {
-    return <View style={[base, style]}>{children}</View>;
+    return (
+      <View testID={testID} style={[base, style]}>
+        {children}
+      </View>
+    );
   }
 
   return (
     <Pressable
       accessibilityRole="button"
       accessibilityLabel={accessibilityLabel}
+      testID={testID}
       onPress={onPress}
       style={({pressed}) => [
         base,

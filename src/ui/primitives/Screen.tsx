@@ -105,6 +105,7 @@ export function PageHeader({
               <IconButton
                 name="back"
                 accessibilityLabel="返回"
+                testID="page-back"
                 tone="primary"
                 size="md"
                 onPress={onBack}
