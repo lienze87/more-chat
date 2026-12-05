@@ -30,6 +30,7 @@ export interface ButtonProps {
   fullWidth?: boolean;
   style?: StyleProp<ViewStyle>;
   accessibilityLabel?: string;
+  testID?: string;
 }
 
 /** 统一文本按钮的语义变体和触控尺寸。 */
@@ -43,6 +44,7 @@ export function Button({
   fullWidth = false,
   style,
   accessibilityLabel,
+  testID,
 }: ButtonProps) {
   const theme = useTheme();
   const {colors, radius: r, spacing: s, controlSize} = theme;
@@ -55,6 +57,7 @@ export function Button({
       accessibilityRole="button"
       accessibilityLabel={accessibilityLabel ?? label}
       accessibilityState={{disabled}}
+      testID={testID}
       disabled={disabled}
       onPress={onPress}
       style={({pressed}) => [

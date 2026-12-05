@@ -19,6 +19,7 @@ export interface ListRowProps {
   destructive?: boolean;
   accessibilityRole?: AccessibilityProps['accessibilityRole'];
   accessibilityState?: AccessibilityProps['accessibilityState'];
+  testID?: string;
 }
 
 /** 设置页的通用行：左侧文字（含说明），右侧值或控件。 */
@@ -31,6 +32,7 @@ export function ListRow({
   destructive = false,
   accessibilityRole = 'button',
   accessibilityState,
+  testID,
 }: ListRowProps) {
   const theme = useTheme();
   const {colors, spacing} = theme;
@@ -66,7 +68,9 @@ export function ListRow({
 
   if (!onPress) {
     return (
-      <View style={[styles.row, {paddingVertical: spacing.md}]}>{content}</View>
+      <View testID={testID} style={[styles.row, {paddingVertical: spacing.md}]}>
+        {content}
+      </View>
     );
   }
 
@@ -76,6 +80,7 @@ export function ListRow({
       accessibilityLabel={label}
       accessibilityHint={description}
       accessibilityState={accessibilityState}
+      testID={testID}
       aria-checked={accessibilityState?.checked}
       disabled={accessibilityState?.disabled}
       onPress={onPress}
