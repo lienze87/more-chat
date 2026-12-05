@@ -1,0 +1,28 @@
+appId: com.morechat.app
+---
+- launchApp:
+    stopApp: false
+    clearState: false
+- runFlow:
+    when:
+      visible:
+        text: '关闭对话列表'
+    commands:
+      - tapOn:
+          text: '关闭对话列表'
+- runFlow:
+    when:
+      notVisible:
+        id: 'new-conversation'
+    commands:
+      - back
+- runFlow:
+    when:
+      notVisible:
+        id: 'new-conversation'
+    commands:
+      - back
+- extendedWaitUntil:
+    visible:
+      id: 'new-conversation'
+    timeout: 60000

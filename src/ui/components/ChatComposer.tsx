@@ -124,6 +124,7 @@ export function ChatComposer({
             }
             maxLength={MAX_INPUT_LENGTH}
             accessibilityLabel="消息输入框"
+            testID="composer-input"
             textAlignVertical="top"
             style={[
               styles.input,
@@ -167,6 +168,7 @@ export function ChatComposer({
           variant="filled"
           size={streaming ? 'sm' : 'md'}
           accessibilityLabel={streaming ? '停止生成' : '发送消息'}
+          testID={streaming ? 'composer-stop' : 'composer-send'}
           disabled={disabled}
           onPress={() => {
             if (streaming) {

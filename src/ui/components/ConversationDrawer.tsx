@@ -275,27 +275,31 @@ export function ConversationDrawer({
             {
               label: 'Skill 管理',
               accessibilityLabel: '打开 Skill 管理',
+              testID: 'drawer-skills',
               icon: 'extensions',
               onPress: onOpenSkills,
             },
             {
               label: '文件',
               accessibilityLabel: '打开文件',
+              testID: 'drawer-files',
               icon: 'folder',
               onPress: onOpenFiles,
             },
             {
               label: '设置',
               accessibilityLabel: '打开设置',
+              testID: 'drawer-settings',
               icon: 'settings',
               onPress: onOpenSettings,
             },
           ] as const
-        ).map(({label, accessibilityLabel, icon, onPress}) => (
+        ).map(({label, accessibilityLabel, testID, icon, onPress}) => (
           <Pressable
             key={label}
             accessibilityRole="button"
             accessibilityLabel={accessibilityLabel}
+            testID={testID}
             onPress={onPress}
             style={({pressed}) => [
               styles.footerRow,

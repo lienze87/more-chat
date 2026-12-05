@@ -1,0 +1,26 @@
+appId: com.morechat.app
+name: 真实联网搜索
+tags:
+  - live
+---
+- runFlow: ../subflows/ready.yaml
+- tapOn:
+    id: 'new-conversation'
+- tapOn:
+    id: 'composer-input'
+- eraseText
+- inputText: 'Search the latest DeepSeek API news on the web and show source links'
+- tapOn:
+    id: 'composer-send'
+- scrollUntilVisible:
+    element:
+      id: 'web-process'
+    direction: UP
+    timeout: 120000
+- tapOn:
+    id: 'web-process'
+- assertVisible:
+    id: 'web-tool-web_search'
+- assertVisible:
+    text: '已完成'
+- takeScreenshot: live-web-search

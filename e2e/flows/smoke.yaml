@@ -1,0 +1,35 @@
+appId: com.morechat.app
+name: 应用冒烟
+tags:
+  - smoke
+---
+- runFlow: ../subflows/ready.yaml
+- assertVisible:
+    id: 'composer-input'
+- tapOn:
+    id: 'open-drawer'
+- extendedWaitUntil:
+    visible:
+      id: 'drawer-settings'
+    timeout: 5000
+- tapOn:
+    id: 'drawer-settings'
+- extendedWaitUntil:
+    visible:
+      text: '对话能力'
+    timeout: 5000
+- scrollUntilVisible:
+    element:
+      text: '联网搜索'
+    direction: DOWN
+    timeout: 10000
+- assertVisible:
+    id: 'settings-web-search'
+- assertVisible:
+    id: 'settings-read-url'
+- tapOn:
+    id: 'page-back'
+- extendedWaitUntil:
+    visible:
+      id: 'new-conversation'
+    timeout: 5000

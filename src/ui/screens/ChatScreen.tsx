@@ -263,6 +263,7 @@ export function ChatScreen({navigation}: Props) {
           tone="primary"
           size="md"
           accessibilityLabel="打开对话列表"
+          testID="open-drawer"
           onPress={() => {
             Keyboard.dismiss();
             setDrawerVisible(true);
@@ -275,6 +276,7 @@ export function ChatScreen({navigation}: Props) {
           tone="primary"
           size="md"
           accessibilityLabel="新建对话"
+          testID="new-conversation"
           onPress={() => {
             void startNewConversation();
           }}
