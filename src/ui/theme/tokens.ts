@@ -100,6 +100,7 @@ export const controlSize = {
 export const layout = {
   contentMaxWidth: 760,
   dialogMaxWidth: 400,
+  menuWidth: 224,
 };
 
 const htmlPreviewCanvas = '#FFFFFF';

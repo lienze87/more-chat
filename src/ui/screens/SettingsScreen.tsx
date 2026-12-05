@@ -18,7 +18,8 @@ import {
 import {describeError} from '../../adapters/api/errors';
 import {APP_VERSION} from '../../config/appConfig';
 import {openExternalUrl} from '../../adapters/platform/linking';
-import {openActionMenu, openPrompt, showAlert} from '../primitives/dialogStore';
+import {openPrompt, showAlert} from '../primitives/dialogStore';
+import {DropdownMenu} from '../primitives/DropdownMenu';
 import {
   ActionRow,
   Divider,
@@ -84,26 +85,16 @@ export function SettingsScreen({navigation}: Props) {
       ? '尚未保存'
       : savedKeyStatus;
 
-  const selectModel = () =>
-    openActionMenu('选择模型', [
-      ...MODEL_PRESETS.map(({label, value}) => ({
-        text: label,
-        onPress: () => updateSettings({model: value}),
-      })),
-      {
-        text: '自定义模型',
-        onPress: () =>
-          openPrompt({
-            title: '自定义模型',
-            prompt: {
-              label: '模型名称',
-              initialValue: settings.model,
-              submitText: '保存',
-              onSubmit: model => updateSettings({model}),
-            },
-          }),
+  const editModel = () =>
+    openPrompt({
+      title: '自定义模型',
+      prompt: {
+        label: '模型名称',
+        initialValue: settings.model,
+        submitText: '保存',
+        onSubmit: model => updateSettings({model}),
       },
-    ]);
+    });
 
   const confirmClearAll = () => {
     showAlert(
@@ -219,10 +210,17 @@ export function SettingsScreen({navigation}: Props) {
               onCommit={value => updateSettings({baseUrl: value})}
             />
             <Divider />
-            <ActionRow
+            <DropdownMenu
               label="模型"
               description={settings.model}
-              onPress={selectModel}
+              selection={{
+                value: settings.model,
+                options: MODEL_PRESETS,
+                onChange: model => updateSettings({model}),
+              }}
+              actions={[
+                {label: '自定义模型', icon: 'code', onSelect: editModel},
+              ]}
             />
           </Section>
 

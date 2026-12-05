@@ -94,6 +94,7 @@ export function Icon({
       color={color ?? iconTonColor(theme.colors, tone)}
       style={[styles.icon, style]}
       // 图标是装饰性元素，语义由外层按钮的 accessibilityLabel 提供。
+      aria-hidden
       accessibilityElementsHidden
       importantForAccessibility="no-hide-descendants"
     />

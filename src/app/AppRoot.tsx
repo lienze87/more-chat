@@ -1,6 +1,7 @@
 import React, {useEffect, useMemo, useState} from 'react';
 import {AppState, StyleSheet, View} from 'react-native';
 import {StatusBar} from 'expo-status-bar';
+import {PortalHost} from '@rn-primitives/portal';
 import {SafeAreaProvider} from 'react-native-safe-area-context';
 import {
   DarkTheme,
@@ -70,6 +71,7 @@ export function AppRoot() {
       <ThemeProvider mode={themeMode}>
         {ready ? <ThemedApplication /> : <SplashScreen />}
         {/* 全局对话框：showAlert / openActionMenu 的渲染出口 */}
+        <PortalHost />
         <DialogHost />
       </ThemeProvider>
     </SafeAreaProvider>
