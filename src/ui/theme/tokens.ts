@@ -20,6 +20,11 @@ export interface ThemeColors {
   onAccent: string;
   userBubble: string;
   userBubbleText: string;
+  /** 输入框未聚焦 / 聚焦时的底色，深色主题下聚焦必须比未聚焦更亮。 */
+  field: string;
+  fieldFocused: string;
+  /** 浮层阴影颜色，深色主题下不能用文字色（会变成白色光晕）。 */
+  shadow: string;
   danger: string;
   dangerSoft: string;
   warning: string;
@@ -82,12 +87,18 @@ export const typography = {
   headline: {fontSize: 20, lineHeight: 28, fontWeight: '700'},
 } as const;
 
-/** 图标尺寸：与字号阶梯一一对应。 */
+/**
+ * 图标尺寸：与字号阶梯一一对应。
+ *
+ * `hero` 用于空状态插画等非控件场景，不参与按钮 / 列表的图标选型（那些保持
+ * sm–xl）。
+ */
 export const iconSize = {
   sm: 16,
   md: 18,
   lg: 20,
   xl: 24,
+  hero: 44,
 };
 
 /** 触控区域与可见轮廓独立。 */
@@ -120,6 +131,9 @@ export const lightColors: ThemeColors = {
   onAccent: '#FFFFFF',
   userBubble: '#E3EAFF',
   userBubbleText: '#12224A',
+  field: '#ECECF1',
+  fieldFocused: '#FFFFFF',
+  shadow: 'rgba(12, 20, 36, 0.18)',
   danger: '#D92D20',
   dangerSoft: '#FEECEB',
   warning: '#B54708',
@@ -145,6 +159,9 @@ export const darkColors: ThemeColors = {
   onAccent: '#090D14',
   userBubble: '#1D2B4B',
   userBubbleText: '#DCE6FF',
+  field: '#27272F',
+  fieldFocused: '#2E2E38',
+  shadow: 'rgba(0, 0, 0, 0.6)',
   danger: '#F97066',
   dangerSoft: '#2A1517',
   warning: '#FDB022',
