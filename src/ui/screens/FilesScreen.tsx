@@ -129,13 +129,15 @@ export function FilesScreen({navigation}: Props) {
   const empty =
     path === WORKSPACE_ROOT ? (
       <EmptyState
-        artwork={<Icon name="folder" size={iconSize.lg} tone="secondary" />}
+        fill
+        artwork={<Icon name="folder" size={iconSize.hero} tone="secondary" />}
         title="还没有文件"
         description="请助手在聊天中保存文件。"
       />
     ) : (
       <EmptyState
-        artwork={<Icon name="folder" size={iconSize.lg} tone="secondary" />}
+        fill
+        artwork={<Icon name="folder" size={iconSize.hero} tone="secondary" />}
         title="此文件夹为空"
         description="返回上一层，或让助手在这里创建文件。"
       />
@@ -177,6 +179,8 @@ export function FilesScreen({navigation}: Props) {
         keyExtractor={entry => entry.path}
         contentContainerStyle={{
           paddingBottom: bottom + spacing.lg,
+          // 空列表时撑满剩余高度，让空状态垂直居中而不是贴顶。
+          flexGrow: result.value.entries.length === 0 ? 1 : 0,
         }}
         refreshControl={
           <RefreshControl

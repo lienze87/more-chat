@@ -127,7 +127,7 @@ export function FileSearchScreen({navigation}: Props) {
     </View>
   ) : (
     <EmptyState
-      artwork={<Icon name="search" size={iconSize.lg} tone="secondary" />}
+      artwork={<Icon name="search" size={iconSize.hero} tone="secondary" />}
       title="没有找到文件"
       description={`试试其他关键词，或检查“${debounced}”的拼写。`}
     />

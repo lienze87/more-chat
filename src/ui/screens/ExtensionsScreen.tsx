@@ -121,12 +121,21 @@ export function ExtensionsScreen({navigation}: Props) {
             data={skills}
             keyExtractor={skill => skill.name}
             extraData={busy}
-            contentContainerStyle={{paddingBottom: bottom + spacing.lg}}
+            contentContainerStyle={{
+              paddingBottom: bottom + spacing.lg,
+              // 空列表时撑满剩余高度，让空状态垂直居中而不是贴顶。
+              flexGrow: skills.length === 0 ? 1 : 0,
+            }}
             ItemSeparatorComponent={Divider}
             ListEmptyComponent={
               <EmptyState
+                fill
                 artwork={
-                  <Icon name="extensions" size={iconSize.lg} tone="secondary" />
+                  <Icon
+                    name="extensions"
+                    size={iconSize.hero}
+                    tone="secondary"
+                  />
                 }
                 title="还没有 Skill"
                 description="可以新建 Skill，或导入已有的 Skill。"
