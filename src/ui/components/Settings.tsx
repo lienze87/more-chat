@@ -112,10 +112,12 @@ export function SwitchRow({
 
 export function ActionRow({
   label,
+  description,
   onPress,
   destructive,
 }: {
   label: string;
+  description?: string;
   onPress: () => void;
   destructive?: boolean;
 }) {
@@ -123,10 +125,11 @@ export function ActionRow({
   return (
     <SettingRow
       label={label}
+      description={description}
       onPress={onPress}
       destructive={destructive}
       right={
-        <Icon name="chevronRight" size={theme.iconSize.md} tone="tertiary" />
+        <Icon name="chevronRight" size={theme.iconSize.sm} tone="tertiary" />
       }
     />
   );

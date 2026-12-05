@@ -35,10 +35,8 @@ import {ConversationDrawer} from '../components/ConversationDrawer';
 import {ChatWelcome} from '../components/ChatWelcome';
 import {Logo} from '../components/Logo';
 import {UserMessageBubble} from '../components/UserMessageBubble';
-import {AppText} from '../primitives/AppText';
-import {Card} from '../primitives/Card';
+import {Button} from '../primitives/Button';
 import {EmptyState} from '../primitives/EmptyState';
-import {Icon} from '../primitives/Icon';
 import {IconButton} from '../primitives/IconButton';
 import {ContentColumn, PageHeader, Screen} from '../primitives/Screen';
 import {useChatAutoScroll} from '../hooks/useChatAutoScroll';
@@ -264,7 +262,6 @@ export function ChatScreen({navigation}: Props) {
           name="menu"
           tone="primary"
           size="md"
-          iconSize={20}
           accessibilityLabel="打开对话列表"
           onPress={() => {
             Keyboard.dismiss();
@@ -277,7 +274,6 @@ export function ChatScreen({navigation}: Props) {
           name="plus"
           tone="primary"
           size="md"
-          iconSize={20}
           accessibilityLabel="新建对话"
           onPress={() => {
             void startNewConversation();
@@ -424,35 +420,14 @@ export function ChatScreen({navigation}: Props) {
 
         {!apiKey.trim() ? (
           <ContentColumn>
-            <Card
-              variant="accent"
+            <Button
+              label="配置 API Key"
+              icon="key"
+              variant="plain"
+              size="sm"
               onPress={() => navigation.navigate('Settings')}
-              accessibilityLabel="前往设置填写 API Key"
-              style={[
-                styles.banner,
-                {
-                  marginHorizontal: theme.spacing.lg,
-                  marginBottom: theme.spacing.sm,
-                  paddingHorizontal: theme.spacing.md,
-                  paddingVertical: theme.spacing.sm,
-                  gap: theme.spacing.sm,
-                },
-              ]}
-            >
-              <Icon name="key" size={theme.iconSize.sm} tone="accent" />
-              <AppText
-                variant="footnote"
-                tone="accent"
-                style={styles.bannerText}
-              >
-                尚未配置 API Key，点击前往设置
-              </AppText>
-              <Icon
-                name="chevronRight"
-                size={theme.iconSize.sm}
-                tone="accent"
-              />
-            </Card>
+              style={{marginHorizontal: theme.spacing.xs}}
+            />
           </ContentColumn>
         ) : null}
 
@@ -489,13 +464,6 @@ const styles = StyleSheet.create({
   jumpToLatest: {
     position: 'absolute',
     borderWidth: StyleSheet.hairlineWidth,
-  },
-  banner: {
-    flexDirection: 'row',
-    alignItems: 'center',
-  },
-  bannerText: {
-    flex: 1,
   },
   emptyWrap: {
     flex: 1,

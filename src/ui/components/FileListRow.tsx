@@ -95,7 +95,7 @@ export function FileListRow({
       >
         <Icon
           name={icon}
-          size={theme.iconSize.xl}
+          size={theme.iconSize.lg}
           tone={entry.type === 'directory' ? 'accent' : 'secondary'}
         />
         <View style={[styles.textColumn, {gap: spacing.xxs}]}>

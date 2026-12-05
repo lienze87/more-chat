@@ -7,8 +7,7 @@ import {pickSkillFile} from '../../adapters/files/importFile';
 import {parseSkillPackage} from '../../features/extensions/skillPackage';
 import {useSkillsStore} from '../../features/extensions/skillsStore';
 import {SkillFormDialog} from '../components/SkillFormDialog';
-import {Button} from '../primitives/Button';
-import {showAlert} from '../primitives/dialogStore';
+import {openActionMenu, showAlert} from '../primitives/dialogStore';
 import {Divider} from '../primitives/Divider';
 import {EmptyState} from '../primitives/EmptyState';
 import {Icon} from '../primitives/Icon';
@@ -73,40 +72,28 @@ export function ExtensionsScreen({navigation}: Props) {
 
   return (
     <Screen>
-      <PageHeader title="Skill 管理" onBack={() => navigation.goBack()} />
-      <ContentColumn style={{flex: 1, paddingHorizontal: spacing.lg}}>
-        <View
-          style={{
-            flexDirection: 'row',
-            flexWrap: 'wrap',
-            gap: spacing.sm,
-            paddingVertical: spacing.lg,
-          }}
-        >
-          <Button
-            label="导入 ZIP"
-            variant="secondary"
-            size="sm"
+      <PageHeader
+        title="Skill 管理"
+        onBack={() => navigation.goBack()}
+        trailing={
+          <IconButton
+            name="plus"
+            tone="accent"
+            accessibilityLabel="添加 Skill"
             disabled={addDisabled}
-            onPress={importSkill}
+            onPress={() =>
+              openActionMenu('添加 Skill', [
+                {text: '新建 Skill', onPress: () => setForm('create')},
+                {text: '导入 ZIP', onPress: importSkill},
+                {text: '从 GitHub 导入', onPress: () => setForm('github')},
+              ])
+            }
           />
-          <Button
-            label="从 GitHub 导入"
-            variant="secondary"
-            size="sm"
-            disabled={addDisabled}
-            onPress={() => setForm('github')}
-          />
-          <Button
-            label="新建 Skill"
-            icon="plus"
-            variant="soft"
-            size="sm"
-            disabled={addDisabled}
-            onPress={() => setForm('create')}
-          />
-        </View>
-
+        }
+      />
+      <ContentColumn
+        style={{flex: 1, paddingHorizontal: spacing.lg, paddingTop: spacing.md}}
+      >
         {loading ? (
           <ActivityIndicator
             color={colors.accent}
@@ -131,10 +118,10 @@ export function ExtensionsScreen({navigation}: Props) {
             ListEmptyComponent={
               <EmptyState
                 artwork={
-                  <Icon name="extensions" size={iconSize.xl} tone="accent" />
+                  <Icon name="extensions" size={iconSize.lg} tone="secondary" />
                 }
                 title="还没有 Skill"
-                description="启用后，助手会按任务需要读取 Skill。"
+                description="可以新建 Skill，或导入已有的 Skill。"
               />
             }
             renderItem={({item}) => (

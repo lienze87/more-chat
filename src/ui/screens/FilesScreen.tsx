@@ -129,13 +129,13 @@ export function FilesScreen({navigation}: Props) {
   const empty =
     path === WORKSPACE_ROOT ? (
       <EmptyState
-        artwork={<Icon name="folder" size={iconSize.xl} tone="accent" />}
+        artwork={<Icon name="folder" size={iconSize.lg} tone="secondary" />}
         title="还没有文件"
-        description="在聊天中请助手保存 Markdown、JSON、YAML 或 HTML，文件就会出现在这里。"
+        description="请助手在聊天中保存文件。"
       />
     ) : (
       <EmptyState
-        artwork={<Icon name="folder" size={iconSize.xl} tone="accent" />}
+        artwork={<Icon name="folder" size={iconSize.lg} tone="secondary" />}
         title="此文件夹为空"
         description="返回上一层，或让助手在这里创建文件。"
       />
@@ -220,33 +220,25 @@ export function FilesScreen({navigation}: Props) {
         title={currentName}
         onBack={goUp}
         trailing={
-          <>
-            {/* RNW 的 RefreshControl 是空实现，Web 端保留一个刷新入口。 */}
-            {Platform.OS === 'web' ? (
-              <IconButton
-                name="refresh"
-                accessibilityLabel="刷新文件列表"
-                disabled={refreshing}
-                onPress={reload}
-              />
-            ) : null}
-            <IconButton
-              name="search"
-              accessibilityLabel="搜索文件"
-              onPress={openSearch}
-            />
-          </>
+          <IconButton
+            name="search"
+            accessibilityLabel="搜索文件"
+            onPress={openSearch}
+          />
         }
       />
       <ContentColumn style={styles.content}>
         <View
           style={[
             styles.breadcrumbRow,
-            {paddingRight: spacing.lg, paddingTop: spacing.xs},
+            {
+              paddingRight: Platform.OS === 'web' ? spacing.xs : spacing.lg,
+              paddingTop: spacing.xs,
+            },
           ]}
         >
           <FileBreadcrumbs path={path} onNavigate={goTo} />
-          {result.status === 'ready' ? (
+          {result.status === 'ready' && result.value.total > 0 ? (
             <AppText
               variant="footnote"
               tone="tertiary"
@@ -254,6 +246,15 @@ export function FilesScreen({navigation}: Props) {
             >
               {result.value.total} 项
             </AppText>
+          ) : null}
+          {/* Web 的下拉刷新不可用，在目录导航旁提供等价入口。 */}
+          {Platform.OS === 'web' ? (
+            <IconButton
+              name="refresh"
+              accessibilityLabel="刷新文件列表"
+              disabled={refreshing}
+              onPress={reload}
+            />
           ) : null}
         </View>
         {notice ? (
@@ -277,7 +278,7 @@ export function FilesScreen({navigation}: Props) {
 
 function FileSeparator() {
   const {spacing, iconSize} = useTheme();
-  return <Divider inset={spacing.lg + iconSize.xl + spacing.md} />;
+  return <Divider inset={spacing.lg + iconSize.lg + spacing.md} />;
 }
 
 const styles = StyleSheet.create({

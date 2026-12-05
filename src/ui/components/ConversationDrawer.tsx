@@ -25,7 +25,6 @@ import {IconButton} from '../primitives/IconButton';
 import {webPointer} from '../primitives/interaction';
 import {useTheme} from '../theme/ThemeProvider';
 import {ConversationRow} from './ConversationRow';
-import {Logo} from './Logo';
 
 interface ConversationDrawerProps {
   visible: boolean;
@@ -225,18 +224,14 @@ export function ConversationDrawer({
             styles.brand,
             {
               paddingHorizontal: spacing.lg,
-              paddingVertical: spacing.md,
-              gap: spacing.md,
+              paddingVertical: spacing.xs,
+              gap: spacing.sm,
             },
           ]}
         >
-          <Logo size={32} />
-          <View style={styles.brandText}>
-            <AppText variant="title">MoreChat</AppText>
-            <AppText variant="caption" tone="tertiary">
-              {sorted.length} 个对话
-            </AppText>
-          </View>
+          <AppText variant="title" style={styles.heading}>
+            对话
+          </AppText>
           <IconButton
             name="close"
             accessibilityLabel="关闭对话列表"
@@ -363,9 +358,8 @@ const styles = StyleSheet.create({
     flexDirection: 'row',
     alignItems: 'center',
   },
-  brandText: {
+  heading: {
     flex: 1,
-    gap: 1,
   },
   footerRow: {
     flexDirection: 'row',

@@ -2,6 +2,7 @@ import React from 'react';
 import {
   Pressable,
   StyleSheet,
+  View,
   type StyleProp,
   type ViewStyle,
 } from 'react-native';
@@ -20,6 +21,7 @@ export interface IconButtonProps {
   /** 自定义图标尺寸，用于让图标与相邻文字的字号对齐。 */
   iconSize?: number;
   tone?: IconTone;
+  variant?: 'plain' | 'filled';
   disabled?: boolean;
   style?: StyleProp<ViewStyle>;
 }
@@ -32,11 +34,12 @@ export function IconButton({
   size = 'md',
   iconSize,
   tone = 'secondary',
+  variant = 'plain',
   disabled = false,
   style,
 }: IconButtonProps) {
   const theme = useTheme();
-  const {radius, controlSize} = theme;
+  const {colors, radius, controlSize} = theme;
   const glyphSize =
     iconSize ?? (size === 'sm' ? theme.iconSize.sm : theme.iconSize.md);
 
@@ -55,12 +58,32 @@ export function IconButton({
           height: controlSize.touch,
           borderRadius: radius.md,
           backgroundColor: 'transparent',
-          opacity: disabled ? 0.45 : pressed ? 0.6 : 1,
+          opacity: disabled && variant === 'plain' ? 0.45 : pressed ? 0.6 : 1,
         },
         style,
       ]}
     >
-      <Icon name={name} size={glyphSize} tone={tone} />
+      {variant === 'filled' ? (
+        <View
+          style={[
+            styles.base,
+            {
+              width: controlSize.compactCircle,
+              height: controlSize.compactCircle,
+              borderRadius: radius.pill,
+              backgroundColor: disabled ? colors.surfaceMuted : colors.accent,
+            },
+          ]}
+        >
+          <Icon
+            name={name}
+            size={glyphSize}
+            color={disabled ? colors.textSecondary : colors.onAccent}
+          />
+        </View>
+      ) : (
+        <Icon name={name} size={glyphSize} tone={tone} />
+      )}
     </Pressable>
   );
 }

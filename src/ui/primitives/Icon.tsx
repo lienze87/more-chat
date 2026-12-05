@@ -13,6 +13,9 @@ import type {ThemeColors} from '../theme/tokens';
 export const ICONS = {
   back: 'chevron-back',
   menu: 'menu',
+  send: 'arrow-up',
+  stop: 'stop',
+  eyeOff: 'eye-off-outline',
   more: 'ellipsis-horizontal',
   close: 'close',
   plus: 'add',

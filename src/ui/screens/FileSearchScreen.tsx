@@ -2,8 +2,6 @@ import React, {useCallback, useEffect, useMemo, useRef, useState} from 'react';
 import {
   ActivityIndicator,
   Keyboard,
-  Pressable,
-  ScrollView,
   SectionList,
   StyleSheet,
   TextInput,
@@ -43,6 +41,7 @@ export function FileSearchScreen({navigation}: Props) {
   const theme = useTheme();
   const {colors, iconSize, radius, spacing} = theme;
   const {bottom} = useSafeAreaInsets();
+  const searchInput = useRef<React.ComponentRef<typeof TextInput>>(null);
   const [query, setQuery] = useState('');
   const [debounced, setDebounced] = useState('');
   const [notice, setNotice] = useState<string>();
@@ -128,9 +127,9 @@ export function FileSearchScreen({navigation}: Props) {
     </View>
   ) : (
     <EmptyState
-      artwork={<Icon name="search" size={iconSize.xl} tone="accent" />}
+      artwork={<Icon name="search" size={iconSize.lg} tone="secondary" />}
       title="没有找到文件"
-      description={`没有找到匹配“${debounced}”的文件。换个关键词，或检查文件名。`}
+      description={`试试其他关键词，或检查“${debounced}”的拼写。`}
     />
   );
 
@@ -158,6 +157,7 @@ export function FileSearchScreen({navigation}: Props) {
           style={[
             styles.searchBar,
             {
+              minHeight: theme.controlSize.touch,
               backgroundColor: colors.surfaceMuted,
               borderRadius: radius.pill,
               paddingLeft: spacing.md,
@@ -168,37 +168,37 @@ export function FileSearchScreen({navigation}: Props) {
         >
           <Icon name="search" size={iconSize.md} tone="tertiary" />
           <TextInput
+            ref={searchInput}
             value={query}
             onChangeText={setQuery}
-            placeholder="搜索文件名"
+            placeholder="搜索文件名或文件夹名"
             placeholderTextColor={colors.textTertiary}
             autoFocus
             autoCapitalize="none"
             autoCorrect={false}
             returnKeyType="search"
             onSubmitEditing={() => Keyboard.dismiss()}
-            accessibilityLabel="搜索文件名"
+            accessibilityLabel="搜索文件名或文件夹名"
             style={[
               styles.input,
               {
                 color: colors.text,
                 fontSize: theme.typography.body.fontSize,
+                minHeight: theme.controlSize.touch,
               },
             ]}
           />
           {query ? (
-            <Pressable
-              accessibilityRole="button"
+            <IconButton
+              name="close"
+              size="sm"
+              tone="tertiary"
               accessibilityLabel="清除搜索"
-              hitSlop={6}
-              onPress={() => setQuery('')}
-              style={({pressed}) => [
-                styles.clear,
-                {opacity: pressed ? 0.6 : 1},
-              ]}
-            >
-              <Icon name="close" size={iconSize.sm} tone="tertiary" />
-            </Pressable>
+              onPress={() => {
+                setQuery('');
+                searchInput.current?.focus();
+              }}
+            />
           ) : null}
         </View>
       </View>
@@ -311,92 +311,15 @@ export function FileSearchScreen({navigation}: Props) {
               </View>
             )}
           </>
-        ) : (
-          <ScrollView
-            contentContainerStyle={{padding: spacing.xl, gap: spacing.lg}}
-            keyboardShouldPersistTaps="handled"
-            keyboardDismissMode="on-drag"
-          >
-            <View
-              style={{
-                alignItems: 'center',
-                gap: spacing.sm,
-                paddingTop: spacing.xxl,
-              }}
-            >
-              <Icon name="search" size={iconSize.xl} tone="accent" />
-              <AppText variant="headline" align="center">
-                搜索工作区
-              </AppText>
-              <AppText
-                variant="body"
-                tone="secondary"
-                align="center"
-                style={styles.hint}
-              >
-                输入文件名的一部分，找到 Markdown、JSON、YAML、HTML 和文本文件。
-              </AppText>
-            </View>
-            <SearchHint
-              icon="search"
-              title="按名称匹配"
-              description="不区分大小写，文件名或所在文件夹的名称都可以匹配。"
-            />
-            <SearchHint
-              icon="folder"
-              title="覆盖子文件夹"
-              description="结果按所在文件夹分组，点击即可打开。"
-            />
-            <SearchHint
-              icon="document"
-              title="不扫描内容"
-              description="只搜索名称和路径，不读取文件正文，结果更快。"
-            />
-          </ScrollView>
-        )}
+        ) : null}
       </ContentColumn>
     </Screen>
   );
 }
 
-function SearchHint({
-  icon,
-  title,
-  description,
-}: {
-  icon: 'search' | 'folder' | 'document';
-  title: string;
-  description: string;
-}) {
-  const theme = useTheme();
-  const {colors, radius, spacing} = theme;
-  return (
-    <View
-      style={{
-        flexDirection: 'row',
-        alignItems: 'flex-start',
-        gap: spacing.md,
-        backgroundColor: colors.surface,
-        borderColor: colors.border,
-        borderWidth: StyleSheet.hairlineWidth,
-        borderRadius: radius.lg,
-        padding: spacing.lg,
-      }}
-    >
-      <Icon name={icon} size={theme.iconSize.lg} tone="accent" />
-      <View style={{flex: 1, gap: spacing.xxs}}>
-        <AppText variant="label">{title}</AppText>
-        <AppText variant="footnote" tone="secondary">
-          {description}
-        </AppText>
-      </View>
-    </View>
-  );
-}
-
 function SearchSeparator() {
   const {spacing, iconSize} = useTheme();
-  return <Divider inset={spacing.lg + iconSize.xl + spacing.md} />;
+  return <Divider inset={spacing.lg + iconSize.lg + spacing.md} />;
 }
 
 const styles = StyleSheet.create({
@@ -407,19 +330,12 @@ const styles = StyleSheet.create({
   },
   searchBar: {
     flex: 1,
-    minHeight: 48,
     flexDirection: 'row',
     alignItems: 'center',
   },
   input: {
     flex: 1,
     paddingVertical: 0,
-  },
-  clear: {
-    width: 36,
-    height: 36,
-    alignItems: 'center',
-    justifyContent: 'center',
   },
   content: {
     flex: 1,
@@ -437,8 +353,5 @@ const styles = StyleSheet.create({
   empty: {
     paddingVertical: 48,
     alignItems: 'center',
-  },
-  hint: {
-    maxWidth: 320,
   },
 });

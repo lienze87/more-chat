@@ -10,7 +10,7 @@ import {
 } from 'react-native';
 import {MAX_INPUT_LENGTH} from '../../config/appConfig';
 import {useTheme} from '../theme/ThemeProvider';
-import {Button} from '../primitives/Button';
+import {IconButton} from '../primitives/IconButton';
 
 interface ChatComposerProps {
   value: string;
@@ -22,7 +22,7 @@ interface ChatComposerProps {
 }
 
 /**
- * 输入区：多行输入 + 独立的发送/停止按钮。
+ * 输入区：可增高的多行输入，尾部提供发送与停止。
  *
  * 深度思考、联网搜索等能力统一由设置页的全局配置控制，输入区不再提供开关。
  */
@@ -52,6 +52,7 @@ export function ChatComposer({
     minInputHeight,
     Math.min(lineHeight * 5 + inputPadding * 2, height / 4),
   );
+  const [focused, setFocused] = useState(false);
   const [inputHeight, setInputHeight] = useState(minInputHeight);
   // Android 的 onContentSizeChange 只在视图重新布局时触发，文字换行而视图高度不变时
   // 不会上报；这里用同宽度的隐藏 Text 量出文本高度，再据此设置输入框高度。
@@ -84,19 +85,19 @@ export function ChatComposer({
         },
       ]}
     >
-      <View style={[styles.row, {gap: spacing.sm}]}>
-        <View
-          style={[
-            styles.inputShell,
-            {
-              backgroundColor: colors.surface,
-              borderColor: colors.border,
-              borderRadius: radius.xxl,
-              paddingHorizontal: spacing.lg,
-              paddingVertical: spacing.xs,
-            },
-          ]}
-        >
+      <View
+        style={[
+          styles.inputShell,
+          {
+            backgroundColor: focused ? colors.surface : colors.surfaceMuted,
+            borderColor: focused ? colors.accent : colors.border,
+            borderRadius: radius.xl,
+            paddingLeft: spacing.lg,
+            paddingRight: spacing.xxs,
+          },
+        ]}
+      >
+        <View style={styles.inputColumn}>
           <TextInput
             value={value}
             onChangeText={next => {
@@ -112,7 +113,9 @@ export function ChatComposer({
                 setInputWidth(event.nativeEvent.layout.width);
               }
             }}
-            placeholder="给 MoreChat 发送消息…"
+            onFocus={() => setFocused(true)}
+            onBlur={() => setFocused(false)}
+            placeholder="输入消息…"
             placeholderTextColor={colors.textSecondary}
             multiline
             scrollEnabled={
@@ -157,9 +160,10 @@ export function ChatComposer({
             </View>
           ) : null}
         </View>
-        <Button
-          label={streaming ? '停止' : '发送'}
-          variant={streaming ? 'dangerSoft' : 'primary'}
+        <IconButton
+          name={streaming ? 'stop' : 'send'}
+          variant="filled"
+          size={streaming ? 'sm' : 'md'}
           accessibilityLabel={streaming ? '停止生成' : '发送消息'}
           disabled={disabled}
           onPress={() => {
@@ -170,7 +174,6 @@ export function ChatComposer({
             Keyboard.dismiss();
             onSend();
           }}
-          style={styles.sendButton}
         />
       </View>
     </View>
@@ -181,13 +184,15 @@ const styles = StyleSheet.create({
   container: {
     borderTopWidth: StyleSheet.hairlineWidth,
   },
-  row: {
+  inputShell: {
+    borderWidth: StyleSheet.hairlineWidth,
     flexDirection: 'row',
     alignItems: 'flex-end',
   },
-  inputShell: {
+  inputColumn: {
     flex: 1,
-    borderWidth: StyleSheet.hairlineWidth,
+    minWidth: 0,
+    alignSelf: 'center',
   },
   input: {
     alignSelf: 'stretch',
@@ -197,8 +202,5 @@ const styles = StyleSheet.create({
     top: 0,
     left: 0,
     opacity: 0,
-  },
-  sendButton: {
-    alignSelf: 'flex-end',
   },
 });
