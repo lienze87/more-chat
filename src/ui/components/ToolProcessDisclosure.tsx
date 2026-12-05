@@ -1,12 +1,12 @@
 import React, {useState, type ReactNode} from 'react';
 import {Pressable, StyleSheet, View} from 'react-native';
-import type {ServerToolCall} from '../../domain/chat/types';
+import type {ClientToolCall} from '../../domain/chat/types';
 import {AppText} from '../primitives/AppText';
 import {Card} from '../primitives/Card';
 import {Icon} from '../primitives/Icon';
 import {webPointer} from '../primitives/interaction';
 import {useTheme} from '../theme/ThemeProvider';
-import {presentServerToolProcess} from './serverToolPresentation';
+import {presentWebToolProcess} from './webToolPresentation';
 
 /**
  * 过程折叠面板：把一段连续的思考 / 工具步骤收进同一个弱底色容器。
@@ -18,15 +18,20 @@ export function ToolProcessDisclosure({
   calls,
   children,
 }: {
-  calls: ServerToolCall[];
+  calls: ClientToolCall[];
   children: ReactNode;
 }) {
   const [expanded, setExpanded] = useState(false);
   const {spacing, controlSize, iconSize} = useTheme();
-  const label = presentServerToolProcess(calls);
+  const label = presentWebToolProcess(calls);
 
   return (
-    <Card variant="muted" padding="none" style={styles.container}>
+    <Card
+      variant="muted"
+      padding="none"
+      testID="web-process"
+      style={styles.container}
+    >
       <Pressable
         accessibilityRole="button"
         accessibilityLabel={label}

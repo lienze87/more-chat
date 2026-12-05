@@ -4,7 +4,7 @@
 
 ## 请求
 
-以下是首轮请求示例，省略了客户端工具声明。实际客户端版本取自 [package.json](../package.json)。
+以下是首轮请求示例，省略了其余客户端工具（文件、`code_exec`、`ask_user`）的声明。实际客户端版本取自 [package.json](../package.json)。
 
 ```json
 {
@@ -23,7 +23,24 @@
   "stream": true,
   "thinking": {"type": "enabled"},
   "reasoning_effort": "high",
-  "tools": [{"type": "deepseek_web_search"}, {"type": "deepseek_read_url"}],
+  "tools": [
+    {
+      "type": "function",
+      "function": {
+        "name": "web_search",
+        "description": "…",
+        "parameters": {"type": "object"}
+      }
+    },
+    {
+      "type": "function",
+      "function": {
+        "name": "web_fetch",
+        "description": "…",
+        "parameters": {"type": "object"}
+      }
+    }
+  ],
   "safety_check": {"level": "high"},
   "title": {"enabled": true}
 }
@@ -32,7 +49,7 @@
 - 系统提示词固定在最前：`buildSystemPrompt` 把 `src/config/defaultSystemPrompt.ts` 的内置提示词与设置页内容拼成一条 `system` 消息，有本轮工具说明时，把它追加到同一条消息。
 - `title` 只在会话首轮开启；标题在最后一个 chunk 的 `delta.title` 返回。
 - `reasoning_effort` 仅在开启思考时发送。
-- 关闭全部工具时不发送 `tools`。
+- 设置页关闭「联网搜索」或「阅读链接」时，对应客户端工具不会出现在 `tools` 中；其余客户端工具（文件、`code_exec`、`ask_user`）仍会声明。声明顺序与 `toolDefinitions` 的注册顺序一致。
 - 声明工具/安全/标题后，服务端会忽略 `temperature`、`top_p` 等参数，客户端不设置它们。
 - 历史 assistant 消息按 [回传规则](#回传) 从已保存的消息和工具子轮次构造。
 
@@ -52,32 +69,47 @@
 
 ## 流式响应映射
 
-| 服务端字段                            | 客户端处理                                                                       |
-| ------------------------------------- | -------------------------------------------------------------------------------- |
-| `delta.reasoning_content`             | 追加到当前 thinking segment                                                      |
-| `delta.content`                       | 追加到 text segment 与 `content`                                                 |
-| `choice.server_tool_event`            | `step_reasoning_done` 关闭思考块；`call_started` / `call_completed` 更新工具卡片 |
-| `delta.server_tool_calls`（末 chunk） | 合并为权威工具数据并写入 `reasoning`                                             |
-| `delta.annotations`                   | 保存引用，渲染为角标                                                             |
-| `delta.title`                         | 提交独立的会话标题事件（用户手动命名时不覆盖）                                   |
-| `delta.refusal`                       | 记录拒答说明                                                                     |
-| `finish_reason`                       | `stop` 完成；`length` 标记截断；`content_filter` 进入拒答态                      |
-| `usage`                               | 记录 token 用量                                                                  |
+| 服务端字段                | 客户端处理                                                   |
+| ------------------------- | ------------------------------------------------------------ |
+| `delta.reasoning_content` | 追加到当前 thinking segment                                  |
+| `delta.content`           | 追加到 text segment 与 `content`                             |
+| `delta.annotations`       | 保存引用，渲染为角标（服务端工具移除后，新对话通常不再返回） |
+| `delta.title`             | 提交独立的会话标题事件（用户手动命名时不覆盖）               |
+| `delta.refusal`           | 记录拒答说明                                                 |
+| `finish_reason`           | `stop` 完成；`length` 标记截断；`content_filter` 进入拒答态  |
+| `usage`                   | 记录 token 用量                                              |
 
-## 工具卡片
+## 网页工具（客户端 function calling）
 
-- `search` / `deep_search` / `image_search`：展示查询词与来源列表。
-- `open_page` / `find_in_page`：展示网页标题、站点、查找词。
-- `read_link`：展示被阅读链接的标题与域名。
-- `status: failed` 时卡片标红。
+联网搜索与网页读取不再使用服务端工具，改为本机直接请求 DeepSeek 独立工具 API：
 
-搜索与抓取全部由服务端完成，客户端只需要声明工具并展示内容块；下一轮把 `server_tool_calls` 原样回传即可让服务端复用签名内容。
+| 工具         | 设置开关    | 请求                                                    | 计费                     |
+| ------------ | ----------- | ------------------------------------------------------- | ------------------------ |
+| `web_search` | `webSearch` | `POST {baseUrl}/v1/tools/search`，返回结构化搜索结果    | 每 1,000 次成功请求 5 元 |
+| `web_fetch`  | `readUrl`   | `POST {baseUrl}/v1/tools/fetch`，返回网页 Markdown 正文 | 每 1,000 次成功请求 5 元 |
+
+- `search` 请求发送 `query` 与 `count`（默认 5，最多 10），`query` 支持
+  `site:`、`-"短语"`、`lang:`、`after:` 等搜索语法；客户端把结果压缩为
+  标题、链接、站点、日期与摘要回传给模型。需要正文时模型再调用 `web_fetch`。
+- `fetch` 只接受不含凭据的 HTTP/HTTPS 地址；正文超过
+  `WEB_TOOL_LIMITS.maxContentChars` 时截断，并在结果里标记 `truncated`。
+- 两个工具都绑定当前运行设置里的 Base URL 与 API Key，并受设置页开关控制；
+  关闭后不会向模型声明。
+- 两者**不是** `code_exec` 可调用的脚本工具：脚本只能调用文件工具与
+  `write_file` 等 `programmatic` 工具，工具说明也会明确提示这一点。
+- 工具结果以普通 `tool` 消息回传，下一轮按客户端工具规则回放；不再有
+  `server_tool_calls` / `server_tool_event`。
+- 网页工具卡片由 `WebToolCard` 展示查询词、网页标题与来源列表；过程摘要由
+  `presentWebToolProcess` 生成。
+
+旧事件日志中的 `server_tool_calls` / `server_tool_event` 字段在投影时被
+Zod 剥除，历史中的服务端工具卡片不再回放；事件版本不升级，避免丢弃仍可投影
+的历史对话。
 
 ## 客户端工具（function calling）
 
-服务端内置工具（`deepseek_web_search` / `deepseek_read_url`）由服务端执行，
-客户端只负责声明与展示；**客户端工具**则由本机执行，走 OpenAI 兼容的
-`tool_calls` 协议，两者并存且互不影响。
+所有模型工具都由本机执行，走 OpenAI 兼容的 `tool_calls` 协议；文件工具、
+网页工具、`code_exec` 与 `ask_user` 共享同一套注册、执行和回传链路。
 
 ### 流式拼装
 
@@ -112,7 +144,7 @@
 工具卡片显示原因，并随历史回放。
 
 - 历史中的工具子轮次与最终回复分别处理。失败或拒答的最终回复会被跳过，已记录的工具子轮次仍可回放。
-- 存在思考内容或服务端工具结果时，分别带上 `reasoning_content` 与 `server_tool_calls`。思考模式带工具时，DeepSeek 要求完整回传历史思考。服务端工具保留签名。
+- 存在思考内容时带上 `reasoning_content`。思考模式带工具时，DeepSeek 要求完整回传历史思考。
 - 本轮 `read_image` 的回传同时携带文本和图片。图片仅保留在本轮运行内存中，后续对话只回放已保存的文本结果。
 
 ### 提问
@@ -127,6 +159,9 @@
 和已完成的工具子轮次仍可用于后续请求。
 
 ## 引用
+
+服务端工具移除后，新对话不再由服务端返回网页引用；历史会话中已保存的
+`annotations` 仍按下面的规则渲染，网页工具卡片的来源列表另行展示。
 
 `annotations[].url_citation` 的 `start_index`/`end_index` 以 **Unicode 码点**计数，而 JS 字符串按 UTF-16 计数。`citations.ts` 提供 `codePointIndexToCodeUnitIndex` 转换，并从后往前插入 `[n](morechat-citation:n)` 标记，避免偏移错乱；相同 URL 复用编号。
 

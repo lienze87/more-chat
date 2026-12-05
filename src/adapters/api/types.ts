@@ -1,8 +1,4 @@
-import type {
-  ServerToolEvent,
-  ServerToolStep,
-  Usage,
-} from '../../domain/chat/types';
+import type {Usage} from '../../domain/chat/types';
 import type {ReasoningEffort, SafetyLevel} from '../../domain/settings/types';
 
 /** OpenAI 兼容的 function calling 调用（客户端执行）。 */
@@ -20,7 +16,6 @@ export type ApiMessage =
       role: 'assistant';
       content: string;
       reasoning_content?: string;
-      server_tool_calls?: ServerToolStep[];
       tool_calls?: ApiToolCall[];
     }
   /** 客户端工具的返回值，必须紧跟触发它的 assistant.tool_calls。 */
@@ -50,10 +45,7 @@ export interface ChatCompletionRequest {
   stream: true;
   thinking?: {type: 'enabled' | 'disabled'};
   reasoning_effort?: ReasoningEffort;
-  tools?: (
-    | ApiFunctionTool
-    | {type: 'deepseek_web_search' | 'deepseek_read_url'}
-  )[];
+  tools?: ApiFunctionTool[];
   safety_check?: {level: SafetyLevel};
   title?: {enabled: boolean};
 }
@@ -71,7 +63,6 @@ export interface ChunkDelta {
   content?: string | null;
   reasoning_content?: string | null;
   annotations?: unknown;
-  server_tool_calls?: ServerToolStep[];
   tool_calls?: ApiToolCallDelta[];
   title?: string;
   refusal?: string | null;
@@ -87,7 +78,6 @@ export interface ChunkChoice {
     | 'tool_calls'
     | string
     | null;
-  server_tool_event?: ServerToolEvent | null;
 }
 
 export interface ChatCompletionChunk {

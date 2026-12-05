@@ -35,7 +35,6 @@ const conversation: Conversation = {
       segments: [],
       reasoning: '思考一下',
       annotations: [],
-      serverToolCalls: [],
       clientToolCalls: [],
       activeStep: 1,
     },
@@ -126,16 +125,22 @@ describe('buildChatRequest', () => {
     expect(later.title).toBeUndefined();
   });
 
-  it('declares server tools and safety check', () => {
+  it('declares the client tools passed for this run and safety check', () => {
+    const tool = {
+      type: 'function' as const,
+      function: {
+        name: 'web_search',
+        description: '联网搜索',
+        parameters: {type: 'object'},
+      },
+    };
     const request = buildChatRequest({
       conversation,
       settings: DEFAULT_SETTINGS,
       isFirstTurn: false,
+      clientTools: [tool],
     });
-    expect(request.tools).toEqual([
-      {type: 'deepseek_web_search'},
-      {type: 'deepseek_read_url'},
-    ]);
+    expect(request.tools).toEqual([tool]);
     expect(request.safety_check).toEqual({level: 'high'});
     expect(request.thinking).toEqual({type: 'enabled'});
     expect(request.reasoning_effort).toBe('high');
@@ -144,12 +149,7 @@ describe('buildChatRequest', () => {
   it('omits tools and reasoning effort when disabled', () => {
     const request = buildChatRequest({
       conversation,
-      settings: {
-        ...DEFAULT_SETTINGS,
-        webSearch: false,
-        readUrl: false,
-        thinking: false,
-      },
+      settings: {...DEFAULT_SETTINGS, thinking: false},
       isFirstTurn: false,
     });
     expect(request.tools).toBeUndefined();
@@ -172,7 +172,6 @@ describe('buildChatRequest', () => {
             segments: [],
             reasoning: '',
             annotations: [],
-            serverToolCalls: [],
             clientToolCalls: [],
             activeStep: 0,
           },
@@ -198,7 +197,6 @@ describe('buildChatRequest', () => {
           segments: [],
           reasoning: '',
           annotations: [],
-          serverToolCalls: [],
           clientToolCalls: [
             {
               id: 'call_1',
@@ -256,7 +254,6 @@ describe('buildChatRequest', () => {
           segments: [],
           reasoning: '',
           annotations: [],
-          serverToolCalls: [],
           clientToolCalls: [
             {
               id: 'call_1',

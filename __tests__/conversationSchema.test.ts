@@ -47,7 +47,7 @@ describe('conversationSchema', () => {
     expect(parsed).not.toHaveProperty('legacyField');
   });
 
-  it('fills missing tool step calls instead of rejecting the conversation', () => {
+  it('strips removed server tool fields from old projections', () => {
     const value = {
       ...conversation(),
       messages: [
@@ -60,9 +60,7 @@ describe('conversationSchema', () => {
     };
 
     const parsed = conversationSchema.parse(value);
-    expect(parsed.messages[1]).toHaveProperty('serverToolCalls', [
-      {index: 0, reasoning_content: '先想一下', calls: []},
-    ]);
+    expect(parsed.messages[1]).not.toHaveProperty('serverToolCalls');
   });
 
   it.each([

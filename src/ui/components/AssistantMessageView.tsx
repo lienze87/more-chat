@@ -15,8 +15,8 @@ import {CitationSources} from './CitationSources';
 import {ClientToolCard} from './ClientToolCard';
 import {MarkdownText} from './MarkdownText';
 import {ThinkingBlock} from './ThinkingBlock';
-import {ToolCallCard} from './ToolCallCard';
 import {ToolProcessDisclosure} from './ToolProcessDisclosure';
+import {WebToolCard} from './WebToolCard';
 import {TypingIndicator} from './TypingIndicator';
 import {
   groupToolProcess,
@@ -39,9 +39,9 @@ function renderProcessStep(
   isStreaming: boolean,
   flush = false,
 ) {
-  return step.kind === 'tool' ? (
-    <ToolCallCard
-      key={`tool-${step.call.id}-${index}`}
+  return step.kind === 'web_tool' ? (
+    <WebToolCard
+      key={`web-tool-${step.call.id}-${index}`}
       call={step.call}
       flush={flush}
     />
@@ -116,7 +116,7 @@ export function AssistantMessageView({
             <ToolProcessDisclosure
               key={`process-${index}`}
               calls={block.steps.flatMap(step =>
-                step.kind === 'tool' ? [step.call] : [],
+                step.kind === 'web_tool' ? [step.call] : [],
               )}
             >
               {block.steps.map((step, stepIndex) => (
@@ -129,7 +129,7 @@ export function AssistantMessageView({
             </ToolProcessDisclosure>
           );
         }
-        if (block.kind === 'thinking' || block.kind === 'tool') {
+        if (block.kind === 'thinking' || block.kind === 'web_tool') {
           return renderProcessStep(block, index, isStreaming);
         }
         if (block.kind === 'client_tool') {

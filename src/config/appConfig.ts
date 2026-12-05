@@ -18,6 +18,19 @@ export const DEFAULT_REFUSAL_MESSAGE =
 
 export const NETWORK_TIMEOUT_MS = 300_000;
 
+/** 客户端直连 DeepSeek Search / Fetch 工具 API 的限制与超时。 */
+export const WEB_TOOL_LIMITS = {
+  maxQueryLength: 128,
+  maxUrlLength: 8_192,
+  defaultResults: 5,
+  maxResults: 10,
+  /** 单次网页正文回传上限，避免一次读取占满上下文与事件日志。 */
+  maxContentChars: 24_000,
+  /** 单个搜索结果的摘要上限，保留足够判断相关性。 */
+  maxSummaryChars: 1_000,
+  timeoutMs: 30_000,
+} as const;
+
 export const CHAT_LIMITS = {
   maxToolRounds: 64,
   maxCallsPerRound: 128,

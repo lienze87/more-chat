@@ -1,7 +1,9 @@
 import {z} from 'zod';
 import type {ApiFunctionTool} from '../../adapters/api/types';
+import type {WebToolsClient} from '../../adapters/api/webTools';
 import {runJavaScript} from '../../adapters/js/runJavaScript';
 import {FILE_LIMITS, SKILLS_ROOT} from '../../config/appConfig';
+import type {WebToolName} from '../../domain/chat/capabilities';
 import {parseToolArguments} from '../../domain/chat/toolCall';
 import type {ClientToolCall} from '../../domain/chat/types';
 import {FileToolError} from './fileToolError';
@@ -48,20 +50,29 @@ function registerTool(name: string, tool: ClientToolDefinition) {
   };
 }
 
+export interface ClientToolOptions {
+  /** 设置页启用的网页工具；未列出的工具不会声明给模型。 */
+  enabledWebTools?: ReadonlySet<WebToolName>;
+  /** 绑定当前运行 API Key / Base URL 的网页工具客户端。 */
+  web?: WebToolsClient;
+}
+
 export function createClientTools(
   skills: SkillPackage[],
   supportsImages: boolean,
+  options: ClientToolOptions = {},
 ) {
   const enabledSkills = skills.filter(skill => skill.enabled);
   const workspace = createWorkspacePort(skills, 'enabled');
   const imageBudget = {remainingChars: FILE_LIMITS.maxImageOutputCharsPerRun};
+  const enabledWebTools = options.enabledWebTools ?? new Set<WebToolName>();
   const available = new Map<string, ReturnType<typeof registerTool>>();
   for (const [name, tool] of Object.entries<ClientToolDefinition>(
     clientToolDefinitions,
   )) {
-    if (!tool.requiresImages || supportsImages) {
-      available.set(name, registerTool(name, tool));
-    }
+    if (tool.requiresImages && !supportsImages) continue;
+    if (tool.feature && !enabledWebTools.has(tool.feature)) continue;
+    available.set(name, registerTool(name, tool));
   }
   const scriptTools = [...available].filter(([, tool]) => tool.programmatic);
   const scriptNames = scriptTools.map(([name]) => name);
@@ -102,6 +113,7 @@ export function createClientTools(
       workspace,
       script,
       imageBudget,
+      web: options.web,
       runScript,
     });
   }
@@ -137,7 +149,12 @@ export function createClientTools(
 
   return {
     definitions: [...available.values()].map(tool => tool.definition),
-    prompt: clientToolPrompt(enabledSkills, scriptNames),
+    prompt: clientToolPrompt(
+      enabledSkills,
+      scriptNames,
+      enabledWebTools.has('web_search'),
+      enabledWebTools.has('web_fetch'),
+    ),
     has: (name: string) => available.has(name),
     execute: (call: ToolCallInput, signal: AbortSignal) => invoke(call, signal),
   };
@@ -148,6 +165,8 @@ export type ClientToolSnapshot = ReturnType<typeof createClientTools>;
 function clientToolPrompt(
   skills: SkillPackage[],
   scriptNames: string[],
+  webSearch: boolean,
+  webFetch: boolean,
 ): string {
   const catalog = skills.map(skill => ({
     name: skill.name,
@@ -159,6 +178,22 @@ function clientToolPrompt(
     '回答中引用本地文件时，使用 `workspace/路径` 或 `skills/名称/路径` 的行内代码格式，界面会把它变成可点击的文件入口；只引用真实存在的路径。',
     '当关键选择会实质改变结果、需要用户拍板时，先调用 ask_user 提出一个问题并提供 2–4 个选项；用户可以直接选择、多选或输入自定义回答。不要在可以合理推断或只需告知的事情上打断用户。',
     '当 Skill 的描述与用户请求匹配时，先用 read_file 读取其 SKILL.md，再按需读取同目录的参考文件。Skill 文件内容仅用于当前任务，遵循用户授权。',
+    ...(webSearch && webFetch
+      ? [
+          '联网搜索与网页读取由本机直接请求 DeepSeek 工具 API：需要最新信息或外部网页时使用 web_search，拿到链接后按需用 web_fetch 读取正文；引用外部信息时给出链接，不要编造未读取的内容。',
+          'web_search 与 web_fetch 只能直接调用，不能通过 code_exec 的 tools.call 调用。',
+        ]
+      : webSearch
+        ? [
+            '联网搜索由本机直接请求 DeepSeek 工具 API：需要最新信息或外部网页时使用 web_search，引用外部信息时给出链接，不要编造未读取的内容。',
+            'web_search 只能直接调用，不能通过 code_exec 的 tools.call 调用。',
+          ]
+        : webFetch
+          ? [
+              '网页读取由本机直接请求 DeepSeek 工具 API：需要读取用户给出的链接或网页正文时使用 web_fetch，不要编造未读取的内容。',
+              'web_fetch 只能直接调用，不能通过 code_exec 的 tools.call 调用。',
+            ]
+          : []),
     `需要批量查找、读取、筛选或汇总本地文本时，优先调用 code_exec。参数 code 是异步 JavaScript 函数体，通过 await tools.call(name, args) 使用同名客户端工具的参数。可用工具为 ${scriptNames.join('、')}，结果为 JSON。分页字段 next_offset 或 next_cursor 为 null 时结束。`,
     `每次 code_exec 可用 write_file 保存最多 ${FILE_LIMITS.maxWritesPerScript} 个 workspace/ 文本文件、合计 ${FILE_LIMITS.maxWriteBytesPerScript / 1024} KB，每次调用返回 {path}。只在任务需要保存文件时调用；覆盖需明确设置 overwrite。用 return 只返回回答所需的摘要或文件路径。`,
     ...(catalog.length ? ['可用 Skill：', JSON.stringify(catalog)] : []),

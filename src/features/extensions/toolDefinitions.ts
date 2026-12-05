@@ -1,11 +1,14 @@
 import {z} from 'zod';
+import type {WebToolsClient} from '../../adapters/api/webTools';
 import {
   ASK_USER_LIMITS,
   FILE_LIMITS,
   FILE_SEARCH_LIMITS,
   JAVASCRIPT_LIMITS,
+  WEB_TOOL_LIMITS,
   WRITE_TOOL_INPUT_LIMIT,
 } from '../../config/appConfig';
+import type {WebToolName} from '../../domain/chat/capabilities';
 import {askUserSchema, requestUserAnswer, toAskUserPrompt} from './askUser';
 import {
   deletePath,
@@ -27,6 +30,8 @@ export interface ClientToolContext {
   workspace: FileToolWorkspace;
   script?: {writeCount: number; writeBytes: number; savedPaths: string[]};
   imageBudget: {remainingChars: number};
+  /** 当前运行绑定的 Search / Fetch 客户端；设置关闭时不注入。 */
+  web?: WebToolsClient;
   runScript: (code: string, signal: AbortSignal) => Promise<string>;
 }
 
@@ -42,6 +47,8 @@ export interface ClientToolDefinition<Schema extends z.ZodType = z.ZodType> {
     args: z.output<Schema>,
     context: ClientToolContext,
   ): Promise<ClientToolResult>;
+  /** 仅当设置页开启对应网页工具时注册。 */
+  feature?: WebToolName;
   programmatic?: boolean;
   inputLimit?: number;
   requiresImages?: boolean;
@@ -304,6 +311,129 @@ const readImageDefinition = {
   requiresImages: true,
 } satisfies ClientToolDefinition<typeof readImageSchema>;
 
+const webQuery = stringParam
+  .refine(value => value.trim().length > 0, '不能全为空白。')
+  .refine(
+    value => [...value].length <= WEB_TOOL_LIMITS.maxQueryLength,
+    `不能超过 ${WEB_TOOL_LIMITS.maxQueryLength} 个字符。`,
+  )
+  .describe(
+    '搜索词，支持 site:、-site:、-"短语"、"精确短语"、lang:、after:、before: 等搜索语法',
+  );
+
+const webSearchSchema = z.strictObject({
+  query: webQuery,
+  count: z
+    .int({error: '必须是整数。'})
+    .min(1, {
+      error: `必须在 1 到 ${WEB_TOOL_LIMITS.maxResults} 之间。`,
+    })
+    .max(WEB_TOOL_LIMITS.maxResults, {
+      error: `必须在 1 到 ${WEB_TOOL_LIMITS.maxResults} 之间。`,
+    })
+    .default(WEB_TOOL_LIMITS.defaultResults)
+    .describe(
+      `返回条数，默认 ${WEB_TOOL_LIMITS.defaultResults}，最多 ${WEB_TOOL_LIMITS.maxResults}`,
+    ),
+});
+
+async function executeWebSearch(
+  args: z.output<typeof webSearchSchema>,
+  {web, signal}: ClientToolContext,
+): Promise<ClientToolResult> {
+  if (!web) {
+    throw new Error('联网搜索当前不可用，请检查设置。');
+  }
+  const response = await web.search(args.query, {
+    count: args.count,
+    signal,
+  });
+  return {
+    text: JSON.stringify({
+      query: args.query,
+      results: response.results.slice(0, args.count).map(item => {
+        const result: {
+          title: string;
+          url: string;
+          site_name?: string;
+          date?: string;
+          summary?: string;
+        } = {
+          title: item.title || item.url,
+          url: item.url,
+        };
+        if (item.site_name) result.site_name = item.site_name;
+        if (item.date) result.date = item.date;
+        const summary = item.summary || item.snippet;
+        if (summary) {
+          result.summary = summary.slice(0, WEB_TOOL_LIMITS.maxSummaryChars);
+        }
+        return result;
+      }),
+    }),
+  };
+}
+
+const webSearchDefinition = {
+  description: `联网搜索网页，返回标题、链接、站点、日期与摘要。需要最新信息或外部资料时使用；需要网页正文时读取具体链接，不要编造未读取的网页内容。query 支持 site:、lang:、after: 等搜索语法，最多返回 ${WEB_TOOL_LIMITS.maxResults} 条。`,
+  parameters: webSearchSchema,
+  execute: executeWebSearch,
+  feature: 'web_search',
+} satisfies ClientToolDefinition<typeof webSearchSchema>;
+
+const webFetchSchema = z.strictObject({
+  url: stringParam
+    .min(1, '不能为空。')
+    .max(WEB_TOOL_LIMITS.maxUrlLength, '链接过长。')
+    .describe('要读取的网页地址，必须是含 host 的 HTTP/HTTPS URL'),
+});
+
+/** 只接受 HTTP/HTTPS 且不带凭据的地址，避免把 API Key 或本机路径带进请求。 */
+function normalizeWebUrl(raw: string): string {
+  let url: URL;
+  try {
+    url = new URL(raw.trim());
+  } catch {
+    throw new Error('网页地址无效，需要是完整的 HTTP/HTTPS 链接。');
+  }
+  if (url.protocol !== 'http:' && url.protocol !== 'https:') {
+    throw new Error('网页地址必须以 http:// 或 https:// 开头。');
+  }
+  if (!url.host || url.username || url.password) {
+    throw new Error('网页地址需要包含有效域名，且不能携带用户名或密码。');
+  }
+  return url.toString();
+}
+
+async function executeWebFetch(
+  args: z.output<typeof webFetchSchema>,
+  {web, signal}: ClientToolContext,
+): Promise<ClientToolResult> {
+  if (!web) {
+    throw new Error('网页读取当前不可用，请检查设置。');
+  }
+  const url = normalizeWebUrl(args.url);
+  const page = await web.fetch(url, {signal});
+  const truncated = page.content.length > WEB_TOOL_LIMITS.maxContentChars;
+  return {
+    text: JSON.stringify({
+      url,
+      title: page.title || url,
+      content: truncated
+        ? page.content.slice(0, WEB_TOOL_LIMITS.maxContentChars)
+        : page.content,
+      ...(truncated ? {truncated: true} : {}),
+    }),
+  };
+}
+
+const webFetchDefinition = {
+  description: `读取单个网页并返回 Markdown 正文，例如用户给出链接或搜索结果需要展开时。url 必须是 HTTP/HTTPS 地址；正文超过 ${WEB_TOOL_LIMITS.maxContentChars} 字符会被截断。`,
+  parameters: webFetchSchema,
+  execute: executeWebFetch,
+  feature: 'web_fetch',
+} satisfies ClientToolDefinition<typeof webFetchSchema>;
+
 const codeExecSchema = z.strictObject({
   code: stringParam.min(1).max(JAVASCRIPT_LIMITS.maxCodeLength),
 });
@@ -356,6 +486,8 @@ export const clientToolDefinitions = {
   write_file: writeFileDefinition,
   edit_file: editFileDefinition,
   read_image: readImageDefinition,
+  web_search: webSearchDefinition,
+  web_fetch: webFetchDefinition,
   delete_path: deletePathDefinition,
   move_path: movePathDefinition,
   code_exec: codeExecDefinition,

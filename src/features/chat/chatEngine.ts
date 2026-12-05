@@ -4,13 +4,14 @@ import {
   buildEnvInfo,
   buildLatestReminder,
 } from '../../domain/chat/userMetadata';
-import {enabledServerToolCapabilities} from '../../domain/chat/capabilities';
+import {enabledWebToolCapabilities} from '../../domain/chat/capabilities';
 import type {UserMessage, Conversation} from '../../domain/chat/types';
 import {
   buildChatRequest,
   isFirstTurnOf,
 } from '../../adapters/api/requestBuilder';
 import {streamChatCompletion} from '../../adapters/api/chatClient';
+import {createWebToolsClient} from '../../adapters/api/webTools';
 import {MissingApiKeyError} from '../../adapters/api/errors';
 import {
   APP_VERSION,
@@ -65,9 +66,7 @@ function describeCapabilities(settings: {
   readUrl: boolean;
 }): string[] {
   return [
-    ...enabledServerToolCapabilities(settings).map(
-      capability => capability.label,
-    ),
+    ...enabledWebToolCapabilities(settings).map(capability => capability.label),
     '本地文件',
     'JavaScript 执行',
   ];
@@ -90,6 +89,12 @@ async function runCompletion(params: {
   const clientToolSnapshot = createClientTools(
     skills,
     modelSupportsImages(model),
+    {
+      enabledWebTools: new Set(
+        enabledWebToolCapabilities(settings).map(capability => capability.tool),
+      ),
+      web: createWebToolsClient({apiKey, baseUrl: settings.baseUrl}),
+    },
   );
   await chatRun.start({
     conversationId,
