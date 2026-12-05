@@ -11,8 +11,11 @@ import {
 } from 'react-native';
 import {useSafeAreaInsets} from 'react-native-safe-area-context';
 import {useTheme} from '../theme/ThemeProvider';
+import {layout} from '../theme/tokens';
 import {AppText} from './AppText';
 import {Icon, type IconName} from './Icon';
+import {IconButton} from './IconButton';
+import {Divider} from './Divider';
 import {webPointer} from './interaction';
 
 export interface ActionSheetAction {
@@ -36,15 +39,7 @@ export interface ActionSheetProps {
   onClose: () => void;
 }
 
-/**
- * 底部操作面板，交互与布局参考 Vant 的 ActionSheet。
- *
- * - 从底部滑入，顶部圆角，底部铺满并避开系统手势区；
- * - 标题居中、右上角关闭；可选描述；
- * - 操作项横向排列并支持横向滚动，图标在上、文字在下，集中展示；
- * - 操作项与“取消”之间留一条背景色间隙；
- * - 点击遮罩、关闭按钮、取消或操作项都会关闭面板。
- */
+/** 底部操作面板：纵向操作列表，底部保留取消和安全区。 */
 export function ActionSheet({
   visible,
   title,
@@ -116,8 +111,12 @@ export function ActionSheet({
         <Pressable
           style={StyleSheet.absoluteFill}
           onPress={onClose}
-          accessibilityRole="button"
-          accessibilityLabel={`关闭${title}`}
+          accessible={false}
+          accessibilityElementsHidden
+          importantForAccessibility="no-hide-descendants"
+          aria-hidden
+          focusable={false}
+          tabIndex={-1}
         />
         <Animated.View
           pointerEvents="box-none"
@@ -144,38 +143,34 @@ export function ActionSheet({
                 borderTopLeftRadius: radius.lg,
                 borderTopRightRadius: radius.lg,
                 paddingBottom: bottom,
+                maxHeight: windowHeight * 0.85,
               },
             ]}
           >
-            <View style={[styles.header, {paddingHorizontal: spacing.lg}]}>
-              <AppText
-                variant="title"
-                align="center"
-                numberOfLines={1}
-                style={{paddingHorizontal: theme.controlSize.touch}}
-              >
+            <View
+              style={[
+                styles.header,
+                {
+                  paddingLeft: spacing.lg,
+                  paddingRight: spacing.xs,
+                },
+              ]}
+            >
+              <AppText variant="title" style={styles.label}>
                 {title}
               </AppText>
-              <Pressable
-                accessibilityRole="button"
+              <IconButton
+                name="close"
+                size="sm"
                 accessibilityLabel="关闭"
-                hitSlop={8}
                 onPress={onClose}
-                style={({pressed}) => [
-                  styles.close,
-                  webPointer,
-                  {opacity: pressed ? 0.6 : 1},
-                ]}
-              >
-                <Icon name="close" size={theme.iconSize.xl} tone="tertiary" />
-              </Pressable>
+              />
             </View>
 
             {description ? (
               <AppText
                 variant="footnote"
                 tone="secondary"
-                align="center"
                 style={{
                   paddingHorizontal: spacing.lg,
                   paddingBottom: spacing.md,
@@ -186,26 +181,15 @@ export function ActionSheet({
             ) : null}
 
             <ScrollView
-              horizontal
               bounces={false}
-              showsHorizontalScrollIndicator={false}
               style={styles.actionScroller}
-              contentContainerStyle={{
-                flexGrow: 1,
-                justifyContent: 'center',
-                alignItems: 'flex-start',
-                gap: spacing.lg,
-                paddingHorizontal: spacing.lg,
-                paddingTop: spacing.xs,
-                paddingBottom: spacing.lg,
-              }}
+              keyboardShouldPersistTaps="handled"
             >
-              {actions.map(action => (
-                <ActionTile
-                  key={action.key}
-                  action={action}
-                  onClose={onClose}
-                />
+              {actions.map((action, index) => (
+                <React.Fragment key={action.key}>
+                  {index > 0 ? <Divider inset={spacing.lg} /> : null}
+                  <ActionRow action={action} onClose={onClose} />
+                </React.Fragment>
               ))}
             </ScrollView>
 
@@ -226,6 +210,7 @@ export function ActionSheet({
                   backgroundColor: pressed
                     ? colors.surfaceMuted
                     : colors.surface,
+                  minHeight: theme.controlSize.touch,
                   paddingHorizontal: spacing.lg,
                   paddingVertical: spacing.md,
                 },
@@ -242,7 +227,7 @@ export function ActionSheet({
   );
 }
 
-function ActionTile({
+function ActionRow({
   action,
   onClose,
 }: {
@@ -254,16 +239,6 @@ function ActionTile({
   const disabled = action.disabled === true;
   const destructive = action.destructive === true;
   const selected = action.selected === true;
-  const circleBackground = destructive
-    ? colors.dangerSoft
-    : selected
-      ? colors.accentSoft
-      : colors.surfaceMuted;
-  const circleBorder = destructive
-    ? colors.danger
-    : selected
-      ? colors.accentBorder
-      : 'transparent';
   const iconTone = destructive ? 'danger' : selected ? 'accent' : 'secondary';
   const labelColor = destructive
     ? colors.danger
@@ -282,38 +257,27 @@ function ActionTile({
         action.onPress();
       }}
       style={({pressed}) => [
-        styles.tile,
+        styles.actionRow,
         webPointer,
         {
-          gap: spacing.xs,
-          opacity: disabled ? 0.4 : pressed ? 0.72 : 1,
+          gap: spacing.md,
+          minHeight: theme.controlSize.touch,
+          paddingHorizontal: spacing.lg,
+          paddingVertical: spacing.sm,
+          backgroundColor: pressed ? colors.surfaceMuted : 'transparent',
+          opacity: disabled ? 0.4 : 1,
         },
       ]}
     >
-      <View
-        style={[
-          styles.tileIcon,
-          {
-            width: 52,
-            height: 52,
-            borderRadius: theme.radius.pill,
-            backgroundColor: circleBackground,
-            borderColor: circleBorder,
-          },
-        ]}
-      >
-        {action.icon ? (
-          <Icon name={action.icon} size={theme.iconSize.xl} tone={iconTone} />
-        ) : null}
-      </View>
+      {action.icon ? (
+        <Icon name={action.icon} size={theme.iconSize.md} tone={iconTone} />
+      ) : null}
       <AppText
-        variant="footnote"
-        align="center"
-        numberOfLines={1}
-        style={{
-          color: labelColor,
-          fontWeight: selected ? '600' : '400',
-        }}
+        variant="body"
+        style={[
+          styles.label,
+          {color: labelColor, fontWeight: selected ? '600' : '400'},
+        ]}
       >
         {action.label}
       </AppText>
@@ -333,37 +297,25 @@ const styles = StyleSheet.create({
   },
   sheet: {
     width: '100%',
+    maxWidth: layout.contentMaxWidth,
+    alignSelf: 'center',
     overflow: 'hidden',
   },
   header: {
-    height: 48,
+    flexDirection: 'row',
     alignItems: 'center',
-    justifyContent: 'center',
-  },
-  close: {
-    position: 'absolute',
-    top: 0,
-    right: 0,
-    width: 48,
-    height: 48,
-    alignItems: 'center',
-    justifyContent: 'center',
-    zIndex: 1,
   },
   actionScroller: {
     flexGrow: 0,
   },
-  tile: {
-    width: 68,
+  actionRow: {
+    flexDirection: 'row',
     alignItems: 'center',
   },
-  tileIcon: {
-    alignItems: 'center',
-    justifyContent: 'center',
-    borderWidth: StyleSheet.hairlineWidth,
+  label: {
+    flex: 1,
   },
   cancel: {
-    minHeight: 48,
     alignItems: 'center',
     justifyContent: 'center',
   },

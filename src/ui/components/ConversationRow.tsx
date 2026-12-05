@@ -14,10 +14,10 @@ interface ConversationRowProps {
   onOpenMenu: () => void;
 }
 
-function previewOf(conversation: Conversation): string {
+function previewOf(conversation: Conversation): string | undefined {
   const last = conversation.messages[conversation.messages.length - 1];
   if (!last) {
-    return '开始一段新的对话';
+    return undefined;
   }
   if (last.role === 'user') {
     return stripMarkdown(last.content);
@@ -26,7 +26,7 @@ function previewOf(conversation: Conversation): string {
     return '正在生成回答…';
   }
   const content = stripMarkdown(last.content);
-  return content || '（无文字内容）';
+  return content || undefined;
 }
 
 /** 抽屉里的对话行：标题 + 相对时间 + 一行摘要，长按打开操作菜单。 */
@@ -38,6 +38,7 @@ export function ConversationRow({
 }: ConversationRowProps) {
   const theme = useTheme();
   const {colors, spacing} = theme;
+  const preview = previewOf(conversation);
 
   return (
     <View
@@ -71,7 +72,7 @@ export function ConversationRow({
           },
         ]}
       >
-        <View style={styles.titleRow}>
+        <View style={[styles.titleRow, {gap: spacing.sm}]}>
           <AppText
             variant="label"
             numberOfLines={1}
@@ -79,16 +80,21 @@ export function ConversationRow({
           >
             {conversation.title}
           </AppText>
-          <AppText variant="caption" tone="tertiary">
-            {formatRelativeTime(conversation.updatedAt)}
-          </AppText>
+          {preview ? (
+            <AppText variant="caption" tone="tertiary">
+              {formatRelativeTime(conversation.updatedAt)}
+            </AppText>
+          ) : null}
         </View>
-        <AppText variant="caption" tone="tertiary" numberOfLines={1}>
-          {previewOf(conversation)}
-        </AppText>
+        {preview ? (
+          <AppText variant="caption" tone="tertiary" numberOfLines={1}>
+            {preview}
+          </AppText>
+        ) : null}
       </Pressable>
       <IconButton
         name="more"
+        size="sm"
         accessibilityLabel={`更多操作：${conversation.title}`}
         onPress={onOpenMenu}
       />
@@ -108,7 +114,6 @@ const styles = StyleSheet.create({
   titleRow: {
     flexDirection: 'row',
     alignItems: 'center',
-    gap: 8,
   },
   title: {
     flex: 1,

@@ -1,6 +1,6 @@
 # UI 设计系统
 
-目标：首页（对话 + 左侧抽屉）与设置页在浅色、深色、移动端与桌面浏览器上使用
+目标：聊天、文件、Skill 管理与设置在浅色、深色、移动端与桌面浏览器上使用
 同一套间距、字号、圆角、图标与交互反馈；页面里不再出现「一次性的魔法数字」。
 
 ```text
@@ -41,7 +41,7 @@ export const ICONS = {
 - **间距**使用 `theme.spacing`，常规页面横向留白用 `lg`。
 - **圆角**按组件用途选择。输入框和按钮用 `md`，卡片用 `lg`，弹窗用 `xl`，胶囊用 `pill`。
 - **字号**通过 `AppText` 的 `variant` 选择。正文用 `body`，页面标题用 `title`，辅助说明用 `footnote`。
-- **图标与触控**分别使用 `theme.iconSize` 和 `theme.controlSize.touch`。
+- **图标与触控**分别使用 `theme.iconSize` 和 `theme.controlSize.touch`。发送图标的实色圆底使用 `theme.controlSize.compactCircle`。
 
 ### 颜色
 
@@ -55,22 +55,21 @@ export const ICONS = {
 
 ## 基础组件
 
-| 组件                                      | 说明                                                                    |
-| ----------------------------------------- | ----------------------------------------------------------------------- |
-| `AppText`                                 | 统一文本：`variant`（字号阶梯）+ `tone`（语义色）                       |
-| `Button`                                  | 4 种变体（primary / secondary / soft / dangerSoft）× 2 种尺寸，支持图标 |
-| `IconButton`                              | 透明底图标按钮，强制提供 `accessibilityLabel`                           |
-| `Chip`                                    | 胶囊标签，用于模型预设等可选项                                          |
-| `Card`                                    | 容器：surface / muted / accent / danger，可携带 `onPress`               |
-| `Divider`                                 | 1px 分割线，支持缩进                                                    |
-| `TextField`                               | 输入框：聚焦高亮、标签、说明、右侧附加控件                              |
-| `SegmentedControl`                        | 分段控件，选中态用表面色浮起                                            |
-| `Toggle`                                  | 自绘开关，替代 `Switch`（RNW 上颜色不受控）                             |
-| `ListRow`                                 | 设置行：标题 + 说明 + 右侧控件，整行可点                                |
-| `EmptyState`                              | 空状态：标题、说明与可选操作                                            |
-| `Dialog` / `DialogHost`                   | 应用内确认框、输入框与操作菜单，见下                                    |
-| `ActionSheet`                             | 底部操作面板（参考 Vant）：标题、描述、横向可滑动操作项与取消按钮       |
-| `Screen` / `ContentColumn` / `PageHeader` | 页面骨架：安全区、内容列、统一头部                                      |
+| 组件                                      | 说明                                                      |
+| ----------------------------------------- | --------------------------------------------------------- |
+| `AppText`                                 | 统一文本：`variant`（字号阶梯）+ `tone`（语义色）         |
+| `Button`                                  | 五种语义变体，支持图标。`plain` 用于轻量文字操作          |
+| `IconButton`                              | 提供透明和紧凑实色圆底，强制提供 `accessibilityLabel`     |
+| `Card`                                    | 容器：surface / muted / accent / danger，可携带 `onPress` |
+| `Divider`                                 | 1px 分割线，支持缩进                                      |
+| `TextField`                               | 输入框：聚焦高亮、标签、说明、右侧附加控件                |
+| `SegmentedControl`                        | 分段控件，选中态用表面色浮起                              |
+| `Toggle`                                  | 自绘开关，替代 `Switch`（RNW 上颜色不受控）               |
+| `ListRow`                                 | 设置行：标题 + 说明 + 右侧控件，整行可点                  |
+| `EmptyState`                              | 空状态：标题、说明与可选操作                              |
+| `Dialog` / `DialogHost`                   | 应用内确认框、输入框与操作菜单，见下                      |
+| `ActionSheet`                             | 底部操作面板：标题、描述、纵向操作项与取消按钮            |
+| `Screen` / `ContentColumn` / `PageHeader` | 页面骨架：安全区、内容列、统一头部                        |
 
 ## 对话框
 
@@ -97,7 +96,7 @@ showAlert('删除对话', '该对话将被永久删除。', [
 
 ## 文件页布局
 
-文件页在页面标题栏下方显示面包屑与条目计数；文件路径由面包屑展示，点击任意层级可
+文件页在页面标题栏下方显示面包屑，有条目时显示数量。点击面包屑任意层级可
 直接跳转。列表固定为文件夹优先、名称升序，不提供排序切换；需要缩小范围时用搜索。
 刷新通过下拉列表完成，刷新期间保留当前列表直到新结果返回。目录超过
 `FILE_BROWSER_LIMITS.maxEntries` 项时，按上述顺序取前若干项。递归删除会在用户确认后复核
@@ -106,9 +105,8 @@ showAlert('删除对话', '该对话将被永久删除。', [
 ## 底部操作面板
 
 文件预览中的分享、复制路径等低频操作入口放在页面头部右侧，点击后用
-`ActionSheet` 从底部展开。布局与交互参考 Vant 的 ActionSheet：顶部圆角、居中标题、
-可选描述、横向排列且可横向滚动的操作项、与「取消」之间的背景色间隙，以及底部
-安全区留白。点击遮罩、关闭按钮、取消或任一操作项都会收起面板。
+`ActionSheet` 从底部展开。顶部显示标题和可选描述，操作项使用小图标和整行触控区。操作项较多时可纵向滚动，
+底部保留「取消」和安全区留白。点击遮罩、关闭按钮、取消或任一操作项都会收起面板。
 
 ```tsx
 <ActionSheet

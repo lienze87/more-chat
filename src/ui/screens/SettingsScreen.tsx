@@ -18,7 +18,7 @@ import {
 import {describeError} from '../../adapters/api/errors';
 import {APP_VERSION} from '../../config/appConfig';
 import {openExternalUrl} from '../../adapters/platform/linking';
-import {showAlert} from '../primitives/dialogStore';
+import {openActionMenu, openPrompt, showAlert} from '../primitives/dialogStore';
 import {
   ActionRow,
   Divider,
@@ -29,7 +29,8 @@ import {
   SwitchRow,
 } from '../components/Settings';
 import {AppText} from '../primitives/AppText';
-import {Chip} from '../primitives/Chip';
+import {Button} from '../primitives/Button';
+import {IconButton} from '../primitives/IconButton';
 import {ContentColumn, PageHeader, Screen} from '../primitives/Screen';
 import {TextField} from '../primitives/TextField';
 import {useSyncedDraft} from '../hooks/useSyncedDraft';
@@ -59,21 +60,50 @@ export function SettingsScreen({navigation}: Props) {
   const [keyDraft, setKeyDraft] = useSyncedDraft(apiKey);
   const [revealKey, setRevealKey] = useState(false);
 
+  const keyChanged = keyDraft.trim() !== apiKey;
+  const canSaveKey = !savingApiKey && (keyChanged || !!apiKeyError);
+
   const commitKey = () => {
-    void setApiKey(keyDraft);
+    if (canSaveKey) {
+      void setApiKey(keyDraft);
+    }
   };
   const saveTextSetting = (key: 'location' | 'systemPrompt', value: string) => {
     updateSettings({[key]: value});
     void flushSettings().catch(() => undefined);
   };
   const web = Platform.OS === 'web';
+  const savedKeyStatus = apiKey
+    ? web
+      ? '当前页面已配置'
+      : '已保存'
+    : '尚未配置';
   const keyStatus = savingApiKey
     ? '正在保存…'
-    : apiKey
-      ? web
-        ? '当前页面已配置'
-        : '已保存'
-      : '尚未配置';
+    : keyChanged
+      ? '尚未保存'
+      : savedKeyStatus;
+
+  const selectModel = () =>
+    openActionMenu('选择模型', [
+      ...MODEL_PRESETS.map(({label, value}) => ({
+        text: label,
+        onPress: () => updateSettings({model: value}),
+      })),
+      {
+        text: '自定义模型',
+        onPress: () =>
+          openPrompt({
+            title: '自定义模型',
+            prompt: {
+              label: '模型名称',
+              initialValue: settings.model,
+              submitText: '保存',
+              onSubmit: model => updateSettings({model}),
+            },
+          }),
+      },
+    ]);
 
   const confirmClearAll = () => {
     showAlert(
@@ -109,11 +139,19 @@ export function SettingsScreen({navigation}: Props) {
     <Screen edges={['top']}>
       <PageHeader title="设置" onBack={() => navigation.goBack()} />
       <ScrollView
-        contentContainerStyle={{paddingBottom: insets.bottom + 32}}
+        contentContainerStyle={{
+          paddingBottom: insets.bottom + theme.spacing.huge,
+        }}
         keyboardShouldPersistTaps="handled"
         showsVerticalScrollIndicator={false}
       >
-        <ContentColumn style={styles.content}>
+        <ContentColumn
+          style={{
+            gap: theme.spacing.xl,
+            paddingHorizontal: theme.spacing.lg,
+            paddingTop: theme.spacing.lg,
+          }}
+        >
           <Section
             title="接口"
             footer={
@@ -123,49 +161,51 @@ export function SettingsScreen({navigation}: Props) {
             }
           >
             <View
-              style={[
-                styles.block,
-                {padding: theme.spacing.lg, gap: theme.spacing.sm},
-              ]}
+              style={{
+                paddingHorizontal: theme.spacing.lg,
+                paddingTop: theme.spacing.md,
+              }}
             >
               <TextField
                 label="DeepSeek API Key"
                 value={keyDraft}
                 onChangeText={setKeyDraft}
-                onBlur={commitKey}
                 onSubmitEditing={commitKey}
                 editable={!savingApiKey}
                 secureTextEntry={!revealKey}
                 placeholder="sk-..."
-                accessory={
-                  <AppText
-                    variant="label"
-                    tone="accent"
-                    onPress={() => setRevealKey(value => !value)}
-                    suppressHighlighting
-                  >
-                    {revealKey ? '隐藏' : '显示'}
-                  </AppText>
-                }
               />
               <View style={styles.inlineRow}>
-                <AppText variant="footnote" tone="tertiary">
+                <AppText
+                  variant="footnote"
+                  tone="tertiary"
+                  accessibilityLiveRegion="polite"
+                  style={styles.keyStatus}
+                >
                   {keyStatus}
                 </AppText>
-                <AppText
-                  variant="label"
-                  tone="accent"
+                <IconButton
+                  name={revealKey ? 'eyeOff' : 'eye'}
+                  accessibilityLabel={
+                    revealKey ? '隐藏 API Key' : '显示 API Key'
+                  }
+                  onPress={() => setRevealKey(value => !value)}
+                />
+                <Button
+                  label="保存"
+                  accessibilityLabel="保存 API Key"
+                  size="sm"
+                  variant="plain"
+                  disabled={!canSaveKey}
                   onPress={commitKey}
-                  suppressHighlighting
-                >
-                  保存
-                </AppText>
+                />
               </View>
               {apiKeyError ? (
                 <AppText
                   variant="footnote"
                   tone="danger"
                   accessibilityLiveRegion="polite"
+                  style={{paddingBottom: theme.spacing.md}}
                 >
                   {apiKeyError}
                 </AppText>
@@ -177,31 +217,13 @@ export function SettingsScreen({navigation}: Props) {
               value={settings.baseUrl}
               keyboardType="url"
               onCommit={value => updateSettings({baseUrl: value})}
-              description="默认 https://api.deepseek.com"
             />
             <Divider />
-            <SettingsTextField
+            <ActionRow
               label="模型"
-              value={settings.model}
-              onCommit={value => updateSettings({model: value})}
-              description="推荐 deepseek-flash"
+              description={settings.model}
+              onPress={selectModel}
             />
-            <View
-              style={[
-                styles.presets,
-                {padding: theme.spacing.lg, gap: theme.spacing.sm},
-              ]}
-            >
-              {MODEL_PRESETS.map(preset => (
-                <Chip
-                  key={preset.value}
-                  label={preset.label}
-                  size="sm"
-                  active={settings.model === preset.value}
-                  onPress={() => updateSettings({model: preset.value})}
-                />
-              ))}
-            </View>
           </Section>
 
           <Section title="对话能力">
@@ -211,19 +233,22 @@ export function SettingsScreen({navigation}: Props) {
               value={settings.thinking}
               onValueChange={value => updateSettings({thinking: value})}
             />
-            <Divider />
-            <ControlBlock label="推理强度">
-              <SegmentedControl<ReasoningEffort>
-                options={[
-                  {label: '低', value: 'low'},
-                  {label: '高', value: 'high'},
-                  {label: '最高', value: 'max'},
-                ]}
-                value={settings.reasoningEffort}
-                onChange={value => updateSettings({reasoningEffort: value})}
-                disabled={!settings.thinking}
-              />
-            </ControlBlock>
+            {settings.thinking ? (
+              <>
+                <Divider />
+                <ControlBlock label="推理强度">
+                  <SegmentedControl<ReasoningEffort>
+                    options={[
+                      {label: '低', value: 'low'},
+                      {label: '高', value: 'high'},
+                      {label: '最高', value: 'max'},
+                    ]}
+                    value={settings.reasoningEffort}
+                    onChange={value => updateSettings({reasoningEffort: value})}
+                  />
+                </ControlBlock>
+              </>
+            ) : null}
             <Divider />
             <SwitchRow
               label="联网搜索"
@@ -234,7 +259,6 @@ export function SettingsScreen({navigation}: Props) {
             <Divider />
             <SwitchRow
               label="阅读链接"
-              description="自动阅读消息中的网页链接"
               value={settings.readUrl}
               onValueChange={value => updateSettings({readUrl: value})}
             />
@@ -347,10 +371,6 @@ export function SettingsScreen({navigation}: Props) {
               description="对话事件与设置均保存在本机"
             />
           </Section>
-
-          <AppText variant="footnote" tone="tertiary" align="center">
-            MoreChat 基于 DeepSeek API 构建，模型输出仅供参考。
-          </AppText>
         </ContentColumn>
       </ScrollView>
     </Screen>
@@ -381,21 +401,11 @@ function ControlBlock({
 }
 
 const styles = StyleSheet.create({
-  content: {
-    gap: 20,
-    paddingHorizontal: 16,
-    paddingTop: 18,
-  },
-  block: {
-    minHeight: 52,
-  },
   inlineRow: {
     flexDirection: 'row',
     alignItems: 'center',
-    justifyContent: 'space-between',
   },
-  presets: {
-    flexDirection: 'row',
-    flexWrap: 'wrap',
+  keyStatus: {
+    flex: 1,
   },
 });

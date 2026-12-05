@@ -11,7 +11,12 @@ import {AppText} from './AppText';
 import {Icon, type IconName} from './Icon';
 import {webPointer} from './interaction';
 
-export type ButtonVariant = 'primary' | 'secondary' | 'soft' | 'dangerSoft';
+export type ButtonVariant =
+  | 'primary'
+  | 'secondary'
+  | 'soft'
+  | 'dangerSoft'
+  | 'plain';
 
 export type ButtonSize = 'sm' | 'md';
 
@@ -27,7 +32,7 @@ export interface ButtonProps {
   accessibilityLabel?: string;
 }
 
-/** 按钮只有 4 种语义变体 × 2 种尺寸，页面不再自己拼背景色和圆角。 */
+/** 统一文本按钮的语义变体和触控尺寸。 */
 export function Button({
   label,
   onPress,
@@ -91,6 +96,12 @@ function buttonPalette(variant: ButtonVariant, colors: ThemeColors) {
         background: colors.surface,
         foreground: colors.text,
         border: colors.border,
+      };
+    case 'plain':
+      return {
+        background: 'transparent',
+        foreground: colors.accent,
+        border: null,
       };
     case 'soft':
       return {

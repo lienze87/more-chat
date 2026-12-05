@@ -90,9 +90,10 @@ export const iconSize = {
   xl: 24,
 };
 
-/** 最小触控区域。 */
+/** 触控区域与可见轮廓独立。 */
 export const controlSize = {
   touch: 48,
+  compactCircle: 34,
 };
 
 /** 页面内容最大宽度：Web 宽屏下保持可读的阅读宽度。 */
@@ -104,11 +105,11 @@ export const layout = {
 const htmlPreviewCanvas = '#FFFFFF';
 
 export const lightColors: ThemeColors = {
-  background: '#F4F6FB',
+  background: '#F4F4F7',
   surface: '#FFFFFF',
-  surfaceMuted: '#EDF1F8',
-  border: '#E1E7F0',
-  borderStrong: '#C9D3E1',
+  surfaceMuted: '#ECECF1',
+  border: '#E3E3E9',
+  borderStrong: '#C9CAD3',
   text: '#0C1424',
   textSecondary: '#586A82',
   textTertiary: '#5D6D82',
@@ -129,11 +130,11 @@ export const lightColors: ThemeColors = {
 };
 
 export const darkColors: ThemeColors = {
-  background: '#090D14',
-  surface: '#101722',
-  surfaceMuted: '#17202D',
-  border: '#1F2A3A',
-  borderStrong: '#2E3C50',
+  background: '#101014',
+  surface: '#1B1B21',
+  surfaceMuted: '#27272F',
+  border: '#32323B',
+  borderStrong: '#494956',
   text: '#EAF0FA',
   textSecondary: '#9BACBF',
   textTertiary: '#899AB0',

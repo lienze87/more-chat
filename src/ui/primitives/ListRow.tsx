@@ -61,6 +61,7 @@ export function ListRow({
     <Pressable
       accessibilityRole={accessibilityRole}
       accessibilityLabel={label}
+      accessibilityHint={description}
       accessibilityState={accessibilityState}
       aria-checked={accessibilityState?.checked}
       disabled={accessibilityState?.disabled}
