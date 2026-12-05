@@ -83,44 +83,59 @@ export function PageHeader({
       style={[
         styles.header,
         {
-          paddingHorizontal: spacing.xs,
-          paddingVertical: spacing.xs,
           borderBottomColor: colors.border,
           borderBottomWidth: StyleSheet.hairlineWidth,
           backgroundColor: colors.surface,
         },
       ]}
     >
-      <View style={{width: theme.controlSize.touch}}>
-        {onBack ? (
-          <IconButton
-            name="back"
-            accessibilityLabel="返回"
-            tone="primary"
-            size="md"
-            onPress={onBack}
-          />
-        ) : (
-          leading
-        )}
-      </View>
+      {/* 头部全宽铺底色，内部与内容列对齐，桌面端返回键不会飘到窗口边缘。 */}
+      <ContentColumn>
+        <View
+          style={[
+            styles.headerRow,
+            {
+              paddingHorizontal: spacing.xs,
+              paddingVertical: spacing.xs,
+            },
+          ]}
+        >
+          <View style={{width: theme.controlSize.touch}}>
+            {onBack ? (
+              <IconButton
+                name="back"
+                accessibilityLabel="返回"
+                tone="primary"
+                size="md"
+                onPress={onBack}
+              />
+            ) : (
+              leading
+            )}
+          </View>
 
-      <View style={[styles.titleColumn, styles.titleCenter]}>
-        <AppText variant="title" numberOfLines={1} style={styles.centerText}>
-          {title}
-        </AppText>
-      </View>
+          <View style={[styles.titleColumn, styles.titleCenter]}>
+            <AppText
+              variant="title"
+              numberOfLines={1}
+              style={styles.centerText}
+            >
+              {title}
+            </AppText>
+          </View>
 
-      <View
-        style={{
-          minWidth: theme.controlSize.touch,
-          flexDirection: 'row',
-          alignItems: 'center',
-          justifyContent: 'flex-end',
-        }}
-      >
-        {trailing}
-      </View>
+          <View
+            style={{
+              minWidth: theme.controlSize.touch,
+              flexDirection: 'row',
+              alignItems: 'center',
+              justifyContent: 'flex-end',
+            }}
+          >
+            {trailing}
+          </View>
+        </View>
+      </ContentColumn>
     </View>
   );
 }
@@ -136,6 +151,9 @@ const styles = StyleSheet.create({
     flex: 1,
   },
   header: {
+    width: '100%',
+  },
+  headerRow: {
     flexDirection: 'row',
     alignItems: 'center',
     gap: 4,
