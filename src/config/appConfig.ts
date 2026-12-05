@@ -58,6 +58,15 @@ export const FILE_LIMITS = {
   maxWriteBytesPerScript: 1024 * 1024,
 } as const;
 
+/** 工作区浏览器的展示上限；超出后用搜索缩小范围。 */
+export const FILE_BROWSER_LIMITS = {
+  maxEntries: 500,
+  maxSearchResults: 100,
+  searchDebounceMs: 250,
+  /** 复制路径等轻提示的展示时长。 */
+  noticeMs: 1_600,
+} as const;
+
 // JSON 可将单个控制字符编码为 6 个字符，另留出路径和参数字段的空间。
 export const WRITE_TOOL_INPUT_LIMIT = FILE_LIMITS.maxWriteTextBytes * 6 + 4_096;
 
