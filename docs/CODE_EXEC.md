@@ -57,7 +57,7 @@ Android 和 iOS 的应用运行时均为 Hermes。Metro 为原生端选择 [`run
 - 用下列命令覆盖 WASM 执行、文件操作和 TypeScript 原生桥接逻辑。原生桥接测试使用模拟模块。
 
   ```sh
-  pnpm test --runInBand __tests__/skillFiles.test.ts __tests__/runJavaScript.native.test.ts
+  pnpm test --runInBand __tests__/integration/skillFiles.test.ts __tests__/unit/runJavaScript.native.test.ts
   ```
 
 - 用 `pnpm export:android`、`pnpm export:web` 和 `pnpm exec expo export --platform ios` 检查模块解析。原生模块改动还需要构建 Android Release APK 或 iOS 模拟器应用，实际运行简单返回值、`await tools.call()`、内存超限、死循环超时和取消等待中的工具。确认取消后的迟到回复不会影响下一次执行。 [Android 与 iOS 构建命令](../README.md)

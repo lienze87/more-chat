@@ -23,7 +23,7 @@ Windows 下 Jest 需显式设置 `NODE_OPTIONS=--experimental-vm-modules`（G-17
 
 **决定**：`scripts/check-architecture.mjs` 用 TypeScript AST 解析静态导入、重导出、
 类型依赖和字面量动态导入，作为规则表唯一权威；CI 与 `pnpm check` 都执行。新增边界
-规则时，同时补 `__tests__/checkArchitecture.test.js` 的 fixture。
+规则时，同时补 `__tests__/integration/checkArchitecture.test.js` 的 fixture。
 
 **后果**：规则可执行、可测试；但只能分析静态可解析依赖，barrel 与运行时注入不在
 覆盖范围内，因此仍禁止无意义 barrel。
