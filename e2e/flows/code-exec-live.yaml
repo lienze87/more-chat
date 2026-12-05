@@ -1,0 +1,22 @@
+appId: com.morechat.app
+name: code_exec 网页工具边界
+tags:
+  - live
+---
+- runFlow: ../subflows/ready.yaml
+- tapOn:
+    id: 'new-conversation'
+- tapOn:
+    id: 'composer-input'
+- eraseText
+- inputText: 'Use code_exec to call tools.call with web_search and query DeepSeek, then report the exact error message.'
+- tapOn:
+    id: 'composer-send'
+- scrollUntilVisible:
+    element:
+      id: 'client-tool-code_exec'
+    direction: UP
+    timeout: 120000
+- assertVisible:
+    text: '.*脚本可调用的工具为.*'
+- takeScreenshot: live-code-exec-boundary

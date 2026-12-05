@@ -1,0 +1,41 @@
+appId: com.morechat.app
+name: 设置页网页工具开关
+tags:
+  - smoke
+---
+- runFlow: ../subflows/ready.yaml
+- tapOn:
+    id: 'open-drawer'
+- tapOn:
+    id: 'drawer-settings'
+- extendedWaitUntil:
+    visible:
+      text: '对话能力'
+    timeout: 5000
+- scrollUntilVisible:
+    element:
+      id: 'settings-web-search'
+    direction: DOWN
+    timeout: 10000
+- tapOn:
+    id: 'settings-web-search'
+    checked: true
+    optional: true
+- assertVisible:
+    id: 'settings-web-search'
+    checked: false
+- tapOn:
+    id: 'settings-web-search'
+- assertVisible:
+    id: 'settings-web-search'
+    checked: true
+- tapOn:
+    id: 'settings-read-url'
+    checked: false
+    optional: true
+- assertVisible:
+    id: 'settings-read-url'
+    checked: true
+- takeScreenshot: settings-web-tools
+- tapOn:
+    id: 'page-back'

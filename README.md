@@ -45,7 +45,17 @@ Release APK 默认使用调试签名，正式发布前需配置发布签名。
 
 提交前可运行 `pnpm check`，执行格式、静态分析、类型、架构和单元测试检查。
 
+端到端测试使用 Maestro 驱动已安装的 Android 包。启动 Metro 并完成 `adb reverse` 后运行：
+
+```bash
+pnpm test:e2e        # 冒烟：导航与设置，不发真实请求
+pnpm test:e2e:live   # 真实联网搜索与 code_exec 边界
+```
+
+环境、Flow 与排查方式见 [Maestro 端到端测试](docs/E2E_TESTING.md)。
+
 - [架构说明](docs/ARCHITECTURE.md)
 - [DeepSeek API 集成](docs/DEEPSEEK_INTEGRATION.md)
+- [Maestro 端到端测试](docs/E2E_TESTING.md)
 - [UI 设计系统](docs/UI_SYSTEM.md)
 - [贡献指南与提交检查](docs/CONTRIBUTING.md)
