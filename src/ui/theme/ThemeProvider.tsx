@@ -41,7 +41,7 @@ export function createTheme(mode: ResolvedThemeMode): Theme {
 /**
  * 主题来源由调用方注入。
  *
- * 这样 ui/theme 与 ui/primitives 不再反向依赖 features/settings，纯展示组件
+ * 这样 ui/theme 与 ui/primitives 不会反向依赖 features/settings，纯展示组件
  * 的依赖图里不会出现 zustand 与 AsyncStorage。
  */
 export function ThemeProvider({

@@ -5,7 +5,7 @@ import type {Settings} from '../settings/types';
  *
  * 请求里要声明哪些客户端工具、`<env_info>` 里要告诉模型哪些能力，都从这里
  * 派生；新增网页工具时只改这张表。工具由客户端直接请求 DeepSeek Search /
- * Fetch API，不再走服务端工具声明。
+ * Fetch API。
  */
 export type WebToolName = 'web_search' | 'web_fetch';
 

@@ -252,7 +252,7 @@ export const useChatStore = create<ChatState>()(set => ({
             !deleted &&
             facts.issues.some(issue => issue.reason === 'version')
           ) {
-            // 不做跨版本兼容：旧契约日志直接丢弃，避免永久 blocked。
+            // 版本不匹配的日志无法投影，直接丢弃，避免会话永久 blocked。
             if (writable) {
               await conversationLog.remove(id);
               storageError = '已丢弃不兼容的旧版本对话日志。';

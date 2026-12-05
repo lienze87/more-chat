@@ -54,7 +54,7 @@ export interface AppTextProps extends TextProps {
 /**
  * 统一文本组件：字号、行高、颜色全部来自设计令牌。
  *
- * 页面里不再出现 `fontSize: 12.5` 这类临时值；需要强调时选 `title`，正文选
+ * 页面不写 `fontSize: 12.5` 这类临时值；需要强调时选 `title`，正文选
  * `body`，辅助信息选 `footnote` / `caption`，标签选 `label`。
  */
 export function AppText({

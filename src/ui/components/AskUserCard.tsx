@@ -265,7 +265,7 @@ export function AskUserCard({call}: AskUserCardProps) {
   }
 
   if (call.status === 'completed') {
-    // 兼容旧数据或异常结果：回答已经结束但无法解析时退回通用工具卡片。
+    // 回答已经结束但结果无法解析时退回通用工具卡片。
     return <ClientToolCard call={call} />;
   }
 

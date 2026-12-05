@@ -5,7 +5,7 @@ import {skillPathParts} from './filePaths';
 /**
  * 读取应用内文件：`workspace/` 与 `skills/` 都是真实文件。
  *
- * 工具层与文件预览共用这一入口；Skill 是否启用只影响目录检索，
+ * 工具层与文件预览共用这一入口；Skill 是否启用只影响目录与提示词，
  * 不改变文件本身的可读性。
  */
 export async function readAppFile(path: string): Promise<string | undefined> {

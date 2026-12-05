@@ -36,7 +36,7 @@ const SDK_CONFIG_PLUGIN = path.join(
 );
 const IS_WINDOWS = process.platform === 'win32';
 
-/** 版本号唯一来源：package.json（app.json 不再声明 version）。 */
+/** 版本号唯一来源：package.json；app.json 不声明 version。 */
 const APP_VERSION = JSON.parse(readFileSync(PACKAGE_JSON, 'utf8')).version;
 if (!APP_VERSION) {
   fail('package.json 缺少 version 字段');

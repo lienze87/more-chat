@@ -88,7 +88,6 @@ export function ThinkingBlock({
     </>
   );
 
-  // flush：外层（过程折叠面板）已提供弱底色和分割线，这里不再套卡片。
   if (flush) {
     return <View>{body}</View>;
   }

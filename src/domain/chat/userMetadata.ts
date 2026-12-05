@@ -82,7 +82,7 @@ const PLATFORM_LABELS: Record<RuntimePlatform, string> = {
 export interface EnvInfoOptions {
   clientVersion: string;
   platform: RuntimePlatform;
-  /** 当前设置允许使用的服务端工具，例如 ["联网搜索", "阅读链接"]。 */
+  /** 当前设置启用的网页工具，例如 ["联网搜索", "阅读链接"]。 */
   capabilities: string[];
 }
 

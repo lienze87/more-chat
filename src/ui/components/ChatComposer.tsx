@@ -25,7 +25,7 @@ interface ChatComposerProps {
 /**
  * 输入区：可增高的多行输入，尾部提供发送与停止。
  *
- * 深度思考、联网搜索等能力统一由设置页的全局配置控制，输入区不再提供开关。
+ * 深度思考、联网搜索等能力统一由设置页的全局配置控制。
  */
 export function ChatComposer({
   value,

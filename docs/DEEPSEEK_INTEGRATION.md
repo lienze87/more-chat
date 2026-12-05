@@ -17,7 +17,7 @@
     {"role": "latest_reminder", "content": "2026-11-22,星期日,上海,App,中文"},
     {
       "role": "user",
-      "content": "<env_info>\n客户端: MoreChat <version>\n平台: App（Android）\n可用工具: 联网搜索、阅读链接\n</env_info>\n\n<user_query>\nDeepSeek 有什么更新？\n</user_query>"
+      "content": "<env_info>\n客户端: MoreChat <version>\n平台: App（Android）\n可用工具: 联网搜索、阅读链接、本地文件、JavaScript 执行\n</env_info>\n\n<user_query>\nDeepSeek 有什么更新？\n</user_query>"
     }
   ],
   "stream": true,
@@ -47,7 +47,7 @@
 ```
 
 - 系统提示词固定在最前：`buildSystemPrompt` 把 `src/config/defaultSystemPrompt.ts` 的内置提示词与设置页内容拼成一条 `system` 消息，有本轮工具说明时，把它追加到同一条消息。
-- `title` 只在会话首轮开启；标题在最后一个 chunk 的 `delta.title` 返回。
+- `title` 仅在会话首轮且开启「自动标题」时发送；标题在最后一个 chunk 的 `delta.title` 返回。
 - `reasoning_effort` 仅在开启思考时发送。
 - 设置页关闭「联网搜索」或「阅读链接」时，对应客户端工具不会出现在 `tools` 中；其余客户端工具（文件、`code_exec`、`ask_user`）仍会声明。声明顺序与 `toolDefinitions` 的注册顺序一致。
 - 声明工具/安全/标题后，服务端会忽略 `temperature`、`top_p` 等参数，客户端不设置它们。
@@ -69,19 +69,19 @@
 
 ## 流式响应映射
 
-| 服务端字段                | 客户端处理                                                   |
-| ------------------------- | ------------------------------------------------------------ |
-| `delta.reasoning_content` | 追加到当前 thinking segment                                  |
-| `delta.content`           | 追加到 text segment 与 `content`                             |
-| `delta.annotations`       | 保存引用，渲染为角标（服务端工具移除后，新对话通常不再返回） |
-| `delta.title`             | 提交独立的会话标题事件（用户手动命名时不覆盖）               |
-| `delta.refusal`           | 记录拒答说明                                                 |
-| `finish_reason`           | `stop` 完成；`length` 标记截断；`content_filter` 进入拒答态  |
-| `usage`                   | 记录 token 用量                                              |
+| 服务端字段                | 客户端处理                                                  |
+| ------------------------- | ----------------------------------------------------------- |
+| `delta.reasoning_content` | 追加到当前 thinking segment                                 |
+| `delta.content`           | 追加到 text segment 与 `content`                            |
+| `delta.annotations`       | 保存引用，渲染为角标；网页来源由工具卡片展示                |
+| `delta.title`             | 提交独立的会话标题事件（用户手动命名时不覆盖）              |
+| `delta.refusal`           | 记录拒答说明                                                |
+| `finish_reason`           | `stop` 完成；`length` 标记截断；`content_filter` 进入拒答态 |
+| `usage`                   | 记录 token 用量                                             |
 
 ## 网页工具（客户端 function calling）
 
-联网搜索与网页读取不再使用服务端工具，改为本机直接请求 DeepSeek 独立工具 API：
+联网搜索与网页读取由本机直接请求 DeepSeek 独立工具 API：
 
 | 工具         | 设置开关    | 请求                                                    | 计费                     |
 | ------------ | ----------- | ------------------------------------------------------- | ------------------------ |
@@ -95,16 +95,11 @@
   `WEB_TOOL_LIMITS.maxContentChars` 时截断，并在结果里标记 `truncated`。
 - 两个工具都绑定当前运行设置里的 Base URL 与 API Key，并受设置页开关控制；
   关闭后不会向模型声明。
-- 两者**不是** `code_exec` 可调用的脚本工具：脚本只能调用文件工具与
-  `write_file` 等 `programmatic` 工具，工具说明也会明确提示这一点。
-- 工具结果以普通 `tool` 消息回传，下一轮按客户端工具规则回放；不再有
-  `server_tool_calls` / `server_tool_event`。
+- 两者**不是** `code_exec` 可调用的脚本工具：脚本只能调用文件工具等
+  `programmatic` 工具，工具说明也会明确提示这一点。
+- 工具结果以普通 `tool` 消息回传，下一轮按客户端工具规则回放。
 - 网页工具卡片由 `WebToolCard` 展示查询词、网页标题与来源列表；过程摘要由
   `presentWebToolProcess` 生成。
-
-旧事件日志中的 `server_tool_calls` / `server_tool_event` 字段在投影时被
-Zod 剥除，历史中的服务端工具卡片不再回放；事件版本不升级，避免丢弃仍可投影
-的历史对话。
 
 ## 客户端工具（function calling）
 
@@ -149,7 +144,7 @@ Zod 剥除，历史中的服务端工具卡片不再回放；事件版本不升�
 
 ### 提问
 
-- `ask_user` 是唯一会暂停当前运行的客户端工具：用户确认答案或停止生成后 Promise 才结束，结果以普通 `tool` 消息继续回传；冷启动时未回答的调用同样按“运行中”收尾。
+- `ask_user` 是唯一会暂停当前运行的客户端工具：用户确认答案、超时或停止生成后 Promise 才结束，结果以普通 `tool` 消息继续回传；冷启动时未回答的调用同样按“运行中”收尾。
 - 超时与暂停计时的行为见[架构说明](ARCHITECTURE.md)。
 
 ### 恢复
@@ -160,8 +155,7 @@ Zod 剥除，历史中的服务端工具卡片不再回放；事件版本不升�
 
 ## 引用
 
-服务端工具移除后，新对话不再由服务端返回网页引用；历史会话中已保存的
-`annotations` 仍按下面的规则渲染，网页工具卡片的来源列表另行展示。
+`annotations` 按下面的规则渲染，网页工具卡片的来源列表另行展示。
 
 `annotations[].url_citation` 的 `start_index`/`end_index` 以 **Unicode 码点**计数，而 JS 字符串按 UTF-16 计数。`citations.ts` 提供 `codePointIndexToCodeUnitIndex` 转换，并从后往前插入 `[n](morechat-citation:n)` 标记，避免偏移错乱；相同 URL 复用编号。
 

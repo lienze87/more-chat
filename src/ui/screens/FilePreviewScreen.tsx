@@ -297,7 +297,7 @@ export function FilePreviewScreen({navigation, route}: Props) {
         </View>
       );
     }
-    // 文本类预览与旧版一致，限制在阅读列内；HTML 保留全宽。
+    // 文本类预览限制在阅读列内；HTML 保留全宽。
     return (
       <ContentColumn style={styles.flex}>
         {renderContent(payload)}

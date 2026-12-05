@@ -12,7 +12,7 @@ jest.mock('../../src/adapters/api/chatClient', () => ({
   streamChatCompletion: jest.fn(),
 }));
 
-// 文件工具现在按真实路径读写 skills/ 与 workspace/，测试用同一份内存文件系统。
+// 文件工具按真实路径读写 skills/ 与 workspace/，测试用同一份内存文件系统。
 jest.mock('../../src/adapters/files/fileStorage', () => {
   const files = new Map<string, string>();
   (

@@ -98,7 +98,7 @@ export function DialogHost() {
     };
   }, [animation, current, rendered]);
 
-  // Esc（Web）与返回键（Android）关闭当前弹窗；原生端原本由 Modal 处理。
+  // Esc（Web）与返回键（Android）关闭当前弹窗。
   useEffect(() => {
     if (!rendered) {
       return;

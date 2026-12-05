@@ -1,6 +1,6 @@
 # 代码规范与提交检查
 
-本地 Git hooks 按提交和推送阶段运行检查。[CI](../.github/workflows/ci.yml) 运行全仓库的格式、静态分析、架构、类型和测试检查，并通过 Expo 导出验证 Android 和 Web 的模块图。
+本地 Git hooks 按提交和推送阶段运行检查。[CI](../.github/workflows/ci.yml) 运行全仓库的格式、静态分析、架构、类型、依赖和测试检查，并通过 Expo 导出验证 Android 和 Web 的模块图。
 
 ## 本地检查
 
@@ -59,7 +59,7 @@ pnpm lint:staged    # 只检查已暂存的文件（pre-commit 内部调用）
   规则级别与忽略目录。默认只把 correctness 设为 error，suspicious / perf 为 warn。
 - `scripts/check-architecture.mjs`：复用 TypeScript 解析器的架构门禁，规则表见
   `docs/ARCHITECTURE.md` 的「架构门禁」一节。新增分层规则时改这一个文件。
-- `.oxfmtrc.json`：由原 Prettier 配置迁移而来，保持单引号、无括号内空格、80 列。
+- `.oxfmtrc.json`：保持单引号、无括号内空格、80 列。
   `ignorePatterns` 已包含构建产物、锁文件、图片与 `.agents` 技能目录。
 - 以下规则按运行时或场景显式关闭，改动前先确认约束仍成立：
   - `unicorn/no-array-sort`：列表可以原地排序刚创建的数组；

@@ -47,22 +47,6 @@ describe('conversationSchema', () => {
     expect(parsed).not.toHaveProperty('legacyField');
   });
 
-  it('strips removed server tool fields from old projections', () => {
-    const value = {
-      ...conversation(),
-      messages: [
-        user(),
-        {
-          ...assistant(),
-          serverToolCalls: [{index: 0, reasoning_content: '先想一下'}],
-        },
-      ],
-    };
-
-    const parsed = conversationSchema.parse(value);
-    expect(parsed.messages[1]).not.toHaveProperty('serverToolCalls');
-  });
-
   it.each([
     ['invalid title source', {...conversation(), titleSource: 'legacy'}],
     [

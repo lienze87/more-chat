@@ -7,8 +7,8 @@ import {ApiError} from './errors';
 /**
  * DeepSeek 独立网页工具 API（Search / Fetch）。
  *
- * 与 Chat Completions 的服务端工具不同，这两个接口由客户端直接调用并按成功
- * 请求计费：Search 返回结构化结果，Fetch 返回网页 Markdown 正文。
+ * 这两个接口由客户端直接调用并按成功请求计费：Search 返回结构化结果，
+ * Fetch 返回网页 Markdown 正文。
  * 参考：https://api-docs.deepseek.com/zh-cn/guides/search/
  */
 

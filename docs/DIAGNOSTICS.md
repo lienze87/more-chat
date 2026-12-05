@@ -27,10 +27,10 @@
 - `run.started` 提交成功后发起生成。流式增量按批提交后显示，工具开始事件提交后
   执行，工具结果提交后继续下一轮。原生写入完成以文件 API 返回并关闭句柄为准。
 - Web 用 Web Locks 分配写入权。未拿到锁或浏览器缺少 Web Locks 的页面以只读方式启动。
-- 本次从快照存储切换到事件日志不做数据迁移，升级后从空会话开始；当前只写入并读取
-  版本 1。启动时遇到不支持的 `schemaVersion` 会直接丢弃该会话日志，而不是标记为损坏。
+- 事件日志只写入并读取版本 1。启动时遇到不支持的 `schemaVersion` 会直接丢弃该
+  会话日志，而不是标记为损坏。
 
-标题只由 `conversation.title.updated` 回显，投影不再从用户正文或助手消息里推导标题。
+标题只由 `conversation.title.updated` 回显，不从用户正文或助手消息推导。
 首轮发送先提交兜底标题，模型返回 `delta.title` 后提交自动标题，手动重命名提交用户标题。
 
 契约以 [`conversationEvent.ts`](../src/domain/chat/conversationEvent.ts) 为准。

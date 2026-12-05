@@ -96,7 +96,7 @@ function writableTextPath(path: string): string {
 
 interface DeleteTargetInfo {
   target: string;
-  /** 删除清单文件等于删除整个 Skill，不需要调用方再设置 recursive。 */
+  /** 删除清单文件时自动递归，不需要调用方设置 recursive。 */
   impliedRecursive: boolean;
 }
 

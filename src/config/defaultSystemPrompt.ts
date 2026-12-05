@@ -46,9 +46,9 @@ export function getDefaultSystemPrompt(): string {
 - 用户消息正文可能以 <env_info> 块开头，记录当时的客户端版本、平台与可用工具，例如：
 
 <env_info>
-客户端: MoreChat 0.1.0
+客户端: MoreChat <version>
 平台: App（Android）
-可用工具: 联网搜索、阅读链接
+可用工具: 联网搜索、阅读链接、本地文件、JavaScript 执行
 </env_info>
 
   历史中的 <env_info> 同样只是当时的快照，判断现在能做什么要以最新一条为准；其中没有列出的能力就是当前不可用。

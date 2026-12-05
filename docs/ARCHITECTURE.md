@@ -108,14 +108,14 @@ ChatScreen.submit
 - `ThemeProvider` 读取系统配色与设置，提供语义色板（背景、表面、边框、强调色等）。
 - 页面使用 `react-native-safe-area-context` 处理刘海与手势条；输入框底部自适应 inset。
 - Android 使用 edge-to-edge 模板配置（由 `expo prebuild` 生成）。edge-to-edge 下键盘不再缩小窗口，首页用 `KeyboardAvoidingView`（`behavior="padding"`）把输入区顶到键盘上方。
-- Web 端由 `react-native-web` 渲染。确认框和操作菜单统一由 `DialogHost` 使用 `Modal` 展示，外链使用 `Linking` 打开。
+- Web 端由 `react-native-web` 渲染。确认框和操作菜单统一由 `DialogHost` 渲染（原生端走 `@rn-primitives/dialog`，Web 端用 `Modal`），外链使用 `Linking` 打开。
 - 原生端通过 `expo-clipboard` 复制回复。Web 端使用浏览器的 Clipboard API。重新生成从选中的回复开始截断并重写后续轮次。
 
 ## 扩展点
 
 | 需求                           | 改动位置                                                                                                                                                         |
 | ------------------------------ | ---------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| 文件上传 / 图片                | `api/types.ts` 的 content 联合类型 + `requestBuilder` + Composer                                                                                                 |
+| 文件上传 / 图片                | 扩展 `api/types.ts` 的消息 content 类型 + `requestBuilder` + Composer                                                                                            |
 | 文件浏览 / 预览                | `features/files/workspaceBrowser` + `FilesScreen` / `FileSearchScreen` / `FilePreviewScreen`；HTML 隔离边界见 ADR-0017                                           |
 | Skill 文件                     | `features/extensions/skillFile`（格式校验）+ `skillCatalog`（目录扫描）+ `workspacePort` / `fileOperations`（读写）；见 ADR-0019                                 |
 | 点击文件                       | `MarkdownText` 的 `onOpenPath` 和 `filePaths` 中的应用内路径校验                                                                                                 |

@@ -121,7 +121,7 @@ export function AssistantMessageView({
             >
               {block.steps.map((step, stepIndex) => (
                 <View key={`process-step-${stepIndex}`}>
-                  {/* 步骤与折叠标题、步骤之间都靠分割线分层，不再各自成卡片。 */}
+                  {/* 步骤与折叠标题、步骤之间用分割线分层，不叠卡片。 */}
                   <Divider inset={spacing.md} />
                   {renderProcessStep(step, stepIndex, false, true)}
                 </View>

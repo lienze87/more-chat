@@ -9,7 +9,6 @@ Maestro 通过 Android 无障碍树驱动应用，直接操作最终安装包，
 - Java 17+，且 `JAVA_HOME` 指向 JDK 17
 - 已安装 MoreChat Debug 或 Release 包：`com.morechat.app`
 - Android 模拟器或真机（Maestro 当前支持 API 29 / 30 / 31 / 33 / 34）
-- 本机 Windows 安装：Java 17 已就绪，Maestro 2.13.0 位于 `C:\maestro\bin`
 
 Windows 安装 Maestro CLI：
 
