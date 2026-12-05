@@ -66,9 +66,9 @@ yarn-error.log
 # testing
 /coverage
 
-# Maestro E2E artifacts (flows are versioned under /e2e)
+# Maestro E2E artifacts (flows are versioned under /__tests__/e2e)
 .maestro/
-/e2e/artifacts
+/__tests__/e2e/artifacts
 
 # Yarn
 .yarn/*

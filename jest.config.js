@@ -8,6 +8,10 @@ module.exports = {
   },
   // AsyncStorage 的原生模块在 Jest 里不可用，setupFiles 统一替换为内存实现。
   setupFiles: ['<rootDir>/jest.setup.js'],
+  // 测试按类型分层放在 __tests__ 下：unit/ 单元、integration/ 集成、
+  // e2e/ 是 Maestro Flow（YAML，不参与 Jest）。只把 *.test.* 当作测试套件，
+  // 避免 support/ 下的共享假件被当成没有用例的套件。
+  testMatch: ['<rootDir>/__tests__/**/*.test.[jt]s?(x)'],
   testPathIgnorePatterns: [
     '/node_modules/',
     '/android/',
