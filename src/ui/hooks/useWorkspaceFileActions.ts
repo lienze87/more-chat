@@ -9,6 +9,8 @@ import {
   planDeletion,
   type FileToolWorkspace,
 } from '../../features/extensions/fileOperations';
+import {skillPathParts} from '../../features/extensions/filePaths';
+import {isSkillManifestPath} from '../../features/extensions/skillFile';
 import {mimeTypeForKind, previewKind} from '../../features/files/fileKinds';
 import {
   renameFile,
@@ -132,7 +134,11 @@ export function useWorkspaceFileActions({
 
   const removeEntry = useCallback(
     (entry: BrowserEntry) => {
-      const recursive = entry.type === 'directory';
+      // 删除清单文件等于删除整个 Skill，确认文案要说明会连同参考文件一起删除。
+      const skill = isSkillManifestPath(entry.path)
+        ? skillPathParts(entry.path)
+        : null;
+      const recursive = entry.type === 'directory' || skill !== null;
       const target = {path: entry.path, recursive};
 
       function confirm(paths: readonly string[], changed = false) {
@@ -161,11 +167,13 @@ export function useWorkspaceFileActions({
             },
           },
         ];
-        const message = recursive
-          ? `将删除「${entry.name}」内的 ${paths.length} 个文件（含子文件夹），且不可恢复。`
-          : `将删除「${entry.name}」，且不可恢复。`;
+        const message = skill
+          ? `将删除 Skill「${skill.name}」及其 ${paths.length} 个文件，且不可恢复。`
+          : recursive
+            ? `将删除「${entry.name}」内的 ${paths.length} 个文件（含子文件夹），且不可恢复。`
+            : `将删除「${entry.name}」，且不可恢复。`;
         showAlert(
-          recursive ? '删除文件夹' : '删除文件',
+          skill ? '删除 Skill' : recursive ? '删除文件夹' : '删除文件',
           changed ? `待删除的文件已变化。请重新确认。\n${message}` : message,
           buttons,
         );

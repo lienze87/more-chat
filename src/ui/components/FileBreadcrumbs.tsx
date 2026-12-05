@@ -1,6 +1,6 @@
 import React from 'react';
 import {Pressable, ScrollView, StyleSheet, View} from 'react-native';
-import {WORKSPACE_ROOT} from '../../config/appConfig';
+import {APP_ROOT, SKILLS_ROOT, WORKSPACE_ROOT} from '../../config/appConfig';
 import {useTheme} from '../theme/ThemeProvider';
 import {AppText} from '../primitives/AppText';
 import {Icon} from '../primitives/Icon';
@@ -11,17 +11,23 @@ export interface FileBreadcrumbsProps {
   onNavigate: (path: string) => void;
 }
 
+const rootLabels: Record<string, string> = {
+  [WORKSPACE_ROOT]: '工作区',
+  [SKILLS_ROOT]: '技能',
+};
+
 export function FileBreadcrumbs({path, onNavigate}: FileBreadcrumbsProps) {
   const theme = useTheme();
   const {spacing} = theme;
-  const segments = path.split('/').filter(Boolean);
-  const crumbs = segments.map((name, index) => ({
-    label: index === 0 ? '工作区' : name,
-    path: segments.slice(0, index + 1).join('/'),
-  }));
-  if (!crumbs.length) {
-    crumbs.push({label: '工作区', path: WORKSPACE_ROOT});
-  }
+  // 应用根目录本身不是一段路径，否则会出现重复的 `.` 面包屑。
+  const segments = path === APP_ROOT ? [] : path.split('/').filter(Boolean);
+  const crumbs = [
+    {label: '文件', path: APP_ROOT},
+    ...segments.map((name, index) => ({
+      label: index === 0 ? (rootLabels[name] ?? name) : name,
+      path: segments.slice(0, index + 1).join('/'),
+    })),
+  ];
 
   return (
     <View style={styles.wrap}>

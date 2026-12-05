@@ -12,10 +12,17 @@ import {useFocusEffect} from '@react-navigation/native';
 import type {NativeStackScreenProps} from '@react-navigation/native-stack';
 import {useSafeAreaInsets} from 'react-native-safe-area-context';
 import {describeError} from '../../adapters/api/errors';
-import {FILE_BROWSER_LIMITS, WORKSPACE_ROOT} from '../../config/appConfig';
+import {
+  APP_ROOT,
+  FILE_BROWSER_LIMITS,
+  SKILLS_ROOT,
+  WORKSPACE_ROOT,
+} from '../../config/appConfig';
+import {useSkillsStore} from '../../features/extensions/skillsStore';
 import {createWorkspacePort} from '../../features/extensions/workspacePort';
 import {
   browseDirectory,
+  parentDirectory,
   type BrowserEntry,
 } from '../../features/files/workspaceBrowser';
 import type {RootStackParamList} from '../navigation/types';
@@ -36,12 +43,20 @@ type Props = NativeStackScreenProps<RootStackParamList, 'Files'>;
 export function FilesScreen({navigation}: Props) {
   const {colors, iconSize, spacing} = useTheme();
   const {bottom} = useSafeAreaInsets();
-  const [path, setPath] = useState(WORKSPACE_ROOT);
+  const [path, setPath] = useState(APP_ROOT);
   const [notice, setNotice] = useState<string>();
   const noticeTimer = useRef<ReturnType<typeof setTimeout> | undefined>(
     undefined,
   );
-  const workspace = useMemo(() => createWorkspacePort(), []);
+  const workspace = useMemo(
+    () =>
+      createWorkspacePort(() => useSkillsStore.getState().skills, {
+        onSkillChanged: async () => {
+          await useSkillsStore.getState().refresh();
+        },
+      }),
+    [],
+  );
 
   useEffect(
     () => () => {
@@ -74,8 +89,8 @@ export function FilesScreen({navigation}: Props) {
   }, []);
 
   const goUp = useCallback(() => {
-    if (path !== WORKSPACE_ROOT) {
-      setPath(path.slice(0, path.lastIndexOf('/')) || WORKSPACE_ROOT);
+    if (path !== APP_ROOT) {
+      setPath(parentDirectory(path));
       return;
     }
     navigation.goBack();
@@ -90,8 +105,8 @@ export function FilesScreen({navigation}: Props) {
       const subscription = BackHandler.addEventListener(
         'hardwareBackPress',
         () => {
-          if (path !== WORKSPACE_ROOT) {
-            setPath(path.slice(0, path.lastIndexOf('/')) || WORKSPACE_ROOT);
+          if (path !== APP_ROOT) {
+            setPath(parentDirectory(path));
             return true;
           }
           return false;
@@ -124,15 +139,28 @@ export function FilesScreen({navigation}: Props) {
   }, [navigation]);
 
   const currentName =
-    path === WORKSPACE_ROOT ? '文件' : path.slice(path.lastIndexOf('/') + 1);
+    path === APP_ROOT
+      ? '文件'
+      : path === WORKSPACE_ROOT
+        ? '工作区'
+        : path === SKILLS_ROOT
+          ? '技能'
+          : path.slice(path.lastIndexOf('/') + 1);
 
   const empty =
-    path === WORKSPACE_ROOT ? (
+    path === APP_ROOT || path === WORKSPACE_ROOT ? (
       <EmptyState
         fill
         artwork={<Icon name="folder" size={iconSize.hero} tone="secondary" />}
         title="还没有文件"
         description="请助手在聊天中保存文件。"
+      />
+    ) : path === SKILLS_ROOT ? (
+      <EmptyState
+        fill
+        artwork={<Icon name="folder" size={iconSize.hero} tone="secondary" />}
+        title="还没有 Skill"
+        description="让助手创建 skills/<名称>/SKILL.md，格式合法的 Skill 会自动出现在这里。"
       />
     ) : (
       <EmptyState
