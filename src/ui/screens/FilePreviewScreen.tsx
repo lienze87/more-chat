@@ -6,8 +6,14 @@ import {describeError} from '../../adapters/api/errors';
 import {exportFile} from '../../adapters/files/exportFile';
 import {copyText} from '../../adapters/platform/clipboard';
 import {readAppFile} from '../../features/extensions/appFiles';
-import {toLocalFilePath} from '../../features/extensions/filePaths';
-import {useSkillsStore} from '../../features/extensions/skillsStore';
+import {
+  skillPathParts,
+  toLocalFilePath,
+} from '../../features/extensions/filePaths';
+import {
+  isSkillManifestPath,
+  parseSkillManifest,
+} from '../../features/extensions/skillFile';
 import {
   mimeTypeForKind,
   previewKind,
@@ -34,10 +40,36 @@ import {useTheme} from '../theme/ThemeProvider';
 
 type Props = NativeStackScreenProps<RootStackParamList, 'FilePreview'>;
 
+interface SkillStatus {
+  valid: boolean;
+  message: string;
+}
+
 interface PreviewPayload {
   content: string;
   kind: PreviewKind;
   mime: string;
+  /** 打开的是 SKILL.md 时附带格式校验结果。 */
+  skill?: SkillStatus;
+}
+
+function inspectSkillManifest(
+  target: string,
+  content: string,
+): SkillStatus | undefined {
+  const skill = skillPathParts(target);
+  if (!skill || !isSkillManifestPath(target)) {
+    return undefined;
+  }
+  try {
+    const manifest = parseSkillManifest(content, skill.name);
+    return {valid: true, message: manifest.enabled ? '已启用' : '已停用'};
+  } catch (error) {
+    return {
+      valid: false,
+      message: error instanceof Error ? error.message : '格式无效。',
+    };
+  }
 }
 
 const exportLabel = Platform.OS === 'web' ? '下载文件' : '分享文件';
@@ -57,13 +89,7 @@ export function FilePreviewScreen({navigation, route}: Props) {
     if (!target) {
       return undefined;
     }
-    // 预览由用户主动打开，读取任意已安装的只读 Skill；
-    // 模型工具仍只开放启用的 Skill，鉴权差异留在工具层。
-    const content = await readAppFile(
-      target,
-      useSkillsStore.getState().skills,
-      {skillAccess: 'all'},
-    );
+    const content = await readAppFile(target);
     if (content === undefined) {
       return undefined;
     }
@@ -72,6 +98,7 @@ export function FilePreviewScreen({navigation, route}: Props) {
       content,
       kind,
       mime: mimeTypeForKind(kind, target),
+      skill: inspectSkillManifest(target, content),
     } satisfies PreviewPayload;
   }, [path]);
 
@@ -292,6 +319,26 @@ export function FilePreviewScreen({navigation, route}: Props) {
           />
         }
       />
+      {payload?.skill ? (
+        <View
+          style={{
+            backgroundColor: payload.skill.valid
+              ? colors.surfaceMuted
+              : colors.dangerSoft,
+            paddingHorizontal: spacing.lg,
+            paddingVertical: spacing.xs,
+          }}
+        >
+          <AppText
+            variant="caption"
+            tone={payload.skill.valid ? 'secondary' : 'danger'}
+          >
+            {payload.skill.valid
+              ? `Skill · ${payload.skill.message}`
+              : `Skill 格式无效：${payload.skill.message}`}
+          </AppText>
+        </View>
+      ) : null}
       {body}
       {canToggle ? (
         <PreviewModeToggle textMode={textMode} onChange={setTextMode} />

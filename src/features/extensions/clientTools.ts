@@ -7,7 +7,7 @@ import type {WebToolName} from '../../domain/chat/capabilities';
 import {parseToolArguments} from '../../domain/chat/toolCall';
 import type {ClientToolCall} from '../../domain/chat/types';
 import {FileToolError} from './fileToolError';
-import type {SkillPackage} from '../../domain/skills/types';
+import type {Skill} from '../../domain/skills/types';
 import {
   clientToolDefinitions,
   type ClientToolContext,
@@ -55,15 +55,29 @@ export interface ClientToolOptions {
   enabledWebTools?: ReadonlySet<WebToolName>;
   /** 绑定当前运行 API Key / Base URL 的网页工具客户端。 */
   web?: WebToolsClient;
+  /**
+   * skills/ 发生写入后刷新 Skill 目录。
+   *
+   * 同一轮对话里模型可以新建 Skill 并继续读取它，因此刷新后要返回最新目录。
+   */
+  reloadSkills?: () => Promise<readonly Skill[]>;
 }
 
 export function createClientTools(
-  skills: SkillPackage[],
+  skills: readonly Skill[],
   supportsImages: boolean,
   options: ClientToolOptions = {},
 ) {
   const enabledSkills = skills.filter(skill => skill.enabled);
-  const workspace = createWorkspacePort(skills, 'enabled');
+  let currentSkills = skills;
+  const workspace = createWorkspacePort(() => currentSkills, {
+    skillAccess: 'enabled',
+    onSkillChanged: async () => {
+      if (options.reloadSkills) {
+        currentSkills = await options.reloadSkills();
+      }
+    },
+  });
   const imageBudget = {remainingChars: FILE_LIMITS.maxImageOutputCharsPerRun};
   const enabledWebTools = options.enabledWebTools ?? new Set<WebToolName>();
   const available = new Map<string, ReturnType<typeof registerTool>>();
@@ -163,7 +177,7 @@ export function createClientTools(
 export type ClientToolSnapshot = ReturnType<typeof createClientTools>;
 
 function clientToolPrompt(
-  skills: SkillPackage[],
+  skills: readonly Skill[],
   scriptNames: string[],
   webSearch: boolean,
   webFetch: boolean,
@@ -174,10 +188,11 @@ function clientToolPrompt(
     path: `${SKILLS_ROOT}/${skill.name}/SKILL.md`,
   }));
   return [
-    '文件工具使用完整的应用内路径，例如 workspace/notes.md 或 skills/名称/SKILL.md。列出或搜索目录时可用 . 表示应用内根目录。写入、编辑、移动和删除限于 workspace/。skills/ 下只可读取已启用的 Skill。删除目录需设置 recursive: true。',
+    '文件工具使用完整的应用内路径，例如 workspace/notes.md 或 skills/名称/SKILL.md。列出或搜索目录时可用 . 表示应用内根目录。workspace/ 是工作区，skills/ 是 Skill 目录，两者互相隔离：不能互相移动文件，工作区的增删改不会影响 Skill。',
+    'SKILL.md 是 Skill 的唯一事实来源：frontmatter 必填 name（小写字母、数字或连字符，且与目录名一致）和 description，可选 enabled（默认 true），正文不能为空。写入 skills/<名称>/SKILL.md 时应用会校验格式，格式错误会被拒绝；其他参考文件需要同一 Skill 已有合法清单。删除 SKILL.md 等于删除整个 Skill。',
     '回答中引用本地文件时，使用 `workspace/路径` 或 `skills/名称/路径` 的行内代码格式，界面会把它变成可点击的文件入口；只引用真实存在的路径。',
     '当关键选择会实质改变结果、需要用户拍板时，先调用 ask_user 提出一个问题并提供 2–4 个选项；用户可以直接选择、多选或输入自定义回答。不要在可以合理推断或只需告知的事情上打断用户。',
-    '当 Skill 的描述与用户请求匹配时，先用 read_file 读取其 SKILL.md，再按需读取同目录的参考文件。Skill 文件内容仅用于当前任务，遵循用户授权。',
+    '当 Skill 的描述与用户请求匹配时，先用 read_file 读取其 SKILL.md，再按需读取同目录的参考文件。未启用的 Skill 不出现在可用列表和目录检索中，但文件仍可读取，用于修改 enabled。Skill 文件内容仅用于当前任务，遵循用户授权。',
     ...(webSearch && webFetch
       ? [
           '联网搜索与网页读取由本机直接请求 DeepSeek 工具 API：需要最新信息或外部网页时使用 web_search，拿到链接后按需用 web_fetch 读取正文；引用外部信息时给出链接，不要编造未读取的内容。',

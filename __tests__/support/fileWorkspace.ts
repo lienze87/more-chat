@@ -8,8 +8,10 @@ export function createTestWorkspace(
 ) {
   const files = new Map(Object.entries(entries));
   const workspace = {
-    listWorkspacePaths: async () => [...files.keys()],
-    skillPaths: [],
+    listWorkspacePaths: async () =>
+      [...files.keys()].filter(path => path.startsWith('workspace/')),
+    listSkillPaths: async () =>
+      [...files.keys()].filter(path => path.startsWith('skills/')),
     read: async (path: string) => files.get(path),
     write: async (path: string, content: string) => {
       files.set(path, content);

@@ -57,7 +57,7 @@ export interface ClientToolDefinition<Schema extends z.ZodType = z.ZodType> {
 const stringParam = z.string({error: '必须是字符串。'});
 const nonEmptyPath = stringParam.min(1, '不能为空。');
 const pathParam = nonEmptyPath.describe(
-  '以 workspace/ 开头的路径，例如 workspace/notes.md',
+  '以 workspace/ 或 skills/<名称>/ 开头的路径，例如 workspace/notes.md 或 skills/notes/SKILL.md',
 );
 const skillPathParam = nonEmptyPath.describe(
   '完整应用内路径，例如 workspace/notes.md 或 skills/<名称>/文件名',
@@ -65,7 +65,7 @@ const skillPathParam = nonEmptyPath.describe(
 const directory = nonEmptyPath
   .default('.')
   .describe(
-    '应用内目录，例如 workspace/、workspace/notes 或 skills/<名称>/。默认是应用内根目录（.）',
+    '应用内目录，例如 workspace/、workspace/notes、skills/ 或 skills/<名称>/。默认是应用内根目录（.）',
   );
 const offset = z
   .int({error: '必须是非负整数。'})
@@ -124,7 +124,7 @@ async function executeDeletePath(
 
 const deletePathDefinition = {
   description:
-    '删除 workspace/ 下的文件或目录，返回 {deleted, count}。删除目录需设置 recursive: true；skills/ 只读。',
+    '删除 workspace/ 或 skills/ 下的文件或目录，返回 {deleted, count}。删除目录需设置 recursive: true；删除 skills/<名称>/SKILL.md 会连同参考文件删除整个 Skill，无需 recursive。',
   parameters: deletePathSchema,
   execute: executeDeletePath,
   programmatic: true,
@@ -145,7 +145,7 @@ async function executeMovePath(
 
 const movePathDefinition = {
   description:
-    '移动或重命名 workspace/ 下的文本文件，返回 {from, to}。目标已存在需设置 overwrite；skills/ 只读。',
+    '移动或重命名 workspace/ 或 skills/ 下的文本文件，返回 {from, to}。目标已存在需设置 overwrite；不能在工作区与技能目录之间移动，SKILL.md 本身不能移动。',
   parameters: movePathSchema,
   execute: executeMovePath,
   programmatic: true,
@@ -260,7 +260,7 @@ async function executeWriteFile(
 
 const writeFileDefinition = {
   description:
-    '在 workspace/ 创建 UTF-8 文本文件，例如 workspace/notes.md。覆盖已有文件需设置 overwrite。',
+    '在 workspace/ 或 skills/<名称>/ 创建 UTF-8 文本文件，例如 workspace/notes.md、skills/notes/SKILL.md。写入 SKILL.md 时会校验 Skill 格式；覆盖已有文件需设置 overwrite。',
   parameters: writeFileSchema,
   execute: executeWriteFile,
   programmatic: true,
@@ -285,7 +285,7 @@ async function executeEditFile(
 
 const editFileDefinition = {
   description:
-    '在 workspace/ 的 UTF-8 文本文件中替换 old_text，返回 {path, changed, replaced}。默认要求唯一匹配；all: true 替换全部。',
+    '在 workspace/ 或 skills/ 的 UTF-8 文本文件中替换 old_text，返回 {path, changed, replaced}。默认要求唯一匹配；all: true 替换全部；修改 SKILL.md 后会重新校验 Skill 格式。',
   parameters: editFileSchema,
   execute: executeEditFile,
 } satisfies ClientToolDefinition<typeof editFileSchema>;

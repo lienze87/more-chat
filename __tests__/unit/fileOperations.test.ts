@@ -15,8 +15,10 @@ import {FileToolError} from '../../src/features/extensions/fileToolError';
 function createWorkspace(entries: Record<string, string> = {}) {
   const files = new Map(Object.entries(entries));
   const workspace = {
-    listWorkspacePaths: async () => [...files.keys()],
-    skillPaths: [],
+    listWorkspacePaths: async () =>
+      [...files.keys()].filter(path => path.startsWith('workspace/')),
+    listSkillPaths: async () =>
+      [...files.keys()].filter(path => path.startsWith('skills/')),
     read: async (path: string) => files.get(path),
     write: jest.fn(async (path: string, content: string) => {
       files.set(path, content);
@@ -151,14 +153,10 @@ it('deletes files and recursive directories only inside workspace', async () => 
   });
   expect([...files.keys()]).toEqual(['skills/notes/SKILL.md']);
   await expect(
-    deletePath(
-      {path: 'skills/notes/SKILL.md', recursive: false},
-      workspace,
-      signal,
-    ),
-  ).rejects.toThrow('只能删除 workspace/');
-  await expect(
     deletePath({path: 'workspace', recursive: true}, workspace, signal),
+  ).rejects.toThrow('根目录');
+  await expect(
+    deletePath({path: 'skills', recursive: true}, workspace, signal),
   ).rejects.toThrow('根目录');
   await expect(
     deletePath(
@@ -311,7 +309,109 @@ it('uses explicit roots for files and directories', async () => {
       workspace,
       signal,
     ),
-  ).rejects.toThrow('只能写入');
+  ).rejects.toThrow('Skill 格式无效');
+});
+
+it('writes skills only when SKILL.md is valid and keeps roots isolated', async () => {
+  const manifest =
+    '---\nname: notes\ndescription: 整理笔记\nenabled: true\n---\n# 笔记\n';
+  const {workspace, files} = createWorkspace();
+  await expect(
+    writeTextFile(
+      {path: 'skills/notes/SKILL.md', content: manifest, overwrite: false},
+      workspace,
+      signal,
+    ),
+  ).resolves.toMatchObject({path: 'skills/notes/SKILL.md', changed: true});
+  await expect(
+    writeTextFile(
+      {path: 'skills/notes/refs/a.md', content: '参考', overwrite: false},
+      workspace,
+      signal,
+    ),
+  ).resolves.toMatchObject({path: 'skills/notes/refs/a.md', changed: true});
+  await expect(
+    writeTextFile(
+      {path: 'skills/other/refs/a.md', content: '无清单', overwrite: false},
+      workspace,
+      signal,
+    ),
+  ).rejects.toThrow('请先创建 skills/other/SKILL.md');
+  await expect(
+    writeTextFile(
+      {path: 'skills/notes/extra.md', content: 'x', overwrite: true},
+      workspace,
+      signal,
+    ),
+  ).resolves.toMatchObject({changed: true});
+  await expect(
+    editTextFile(
+      {
+        path: 'skills/notes/SKILL.md',
+        old_text: 'description: 整理笔记',
+        new_text: 'description:',
+      },
+      workspace,
+      signal,
+    ),
+  ).rejects.toThrow('Skill 格式无效');
+  expect(files.get('skills/notes/SKILL.md')).toBe(manifest);
+  await expect(
+    movePath(
+      {
+        from: 'skills/notes/extra.md',
+        to: 'workspace/extra.md',
+        overwrite: false,
+      },
+      workspace,
+      signal,
+    ),
+  ).rejects.toThrow('不能在工作区与技能目录之间移动');
+  await expect(
+    movePath(
+      {
+        from: 'skills/notes/SKILL.md',
+        to: 'skills/notes/SKILL2.md',
+        overwrite: false,
+      },
+      workspace,
+      signal,
+    ),
+  ).rejects.toThrow('清单文件');
+  await expect(
+    movePath(
+      {
+        from: 'skills/notes/extra.md',
+        to: 'skills/other/extra.md',
+        overwrite: false,
+      },
+      workspace,
+      signal,
+    ),
+  ).rejects.toThrow('请先创建 skills/other/SKILL.md');
+});
+
+it('deletes a whole skill through its SKILL.md manifest without recursive', async () => {
+  const manifest = '---\nname: notes\ndescription: 整理笔记\n---\n# 笔记\n';
+  const {workspace, files} = createWorkspace({
+    'skills/notes/SKILL.md': manifest,
+    'skills/notes/refs/a.md': '参考',
+    'skills/kept/SKILL.md': '---\nname: kept\ndescription: 保留\n---\n# 保留\n',
+  });
+  await expect(
+    deletePath(
+      {path: 'skills/notes/SKILL.md', recursive: false},
+      workspace,
+      signal,
+    ),
+  ).resolves.toEqual({
+    deleted: ['skills/notes/SKILL.md', 'skills/notes/refs/a.md'],
+    count: 2,
+  });
+  expect([...files.keys()]).toEqual(['skills/kept/SKILL.md']);
+  await expect(
+    deletePath({path: 'skills/kept', recursive: false}, workspace, signal),
+  ).rejects.toThrow('recursive');
 });
 
 it('rejects bare paths for file operations and directory searches', async () => {

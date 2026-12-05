@@ -1,7 +1,9 @@
 import {strToU8} from 'fflate';
 import {
+  APP_ROOT,
   FILE_BROWSER_LIMITS,
   FILE_LIMITS,
+  SKILLS_ROOT,
   WORKSPACE_ROOT,
 } from '../../config/appConfig';
 import {
@@ -28,7 +30,17 @@ export interface BrowseResult {
   truncated: boolean;
 }
 
-const workspacePrefix = `${WORKSPACE_ROOT}/`;
+const fileRoots = [`${WORKSPACE_ROOT}/`, `${SKILLS_ROOT}/`] as const;
+
+/** 搜索匹配用的相对路径：去掉 `workspace/` 或 `skills/` 前缀。 */
+function relativeFilePath(path: string): string | undefined {
+  for (const root of fileRoots) {
+    if (path.startsWith(root)) {
+      return path.slice(root.length);
+    }
+  }
+  return undefined;
+}
 
 /** 文件页先按文件夹优先、名称升序截断，再读取展示项的元数据。 */
 export async function browseDirectory(
@@ -36,7 +48,7 @@ export async function browseDirectory(
   path: string,
 ): Promise<BrowseResult> {
   const {directory, children} = await listDirectoryChildren(
-    path.replace(/\/+$/, '') || WORKSPACE_ROOT,
+    path.replace(/\/+$/, '') || APP_ROOT,
     workspace,
   );
   children.sort(([a, aType], [b, bType]) =>
@@ -45,7 +57,7 @@ export async function browseDirectory(
   const entries = children
     .slice(0, FILE_BROWSER_LIMITS.maxEntries)
     .map(([name, type]): BrowserEntry => {
-      const entryPath = directory === '.' ? name : `${directory}/${name}`;
+      const entryPath = directory === APP_ROOT ? name : `${directory}/${name}`;
       return {path: entryPath, name, type};
     });
   const batchSize = FILE_LIMITS.directoryPageItems;
@@ -66,8 +78,8 @@ export async function browseDirectory(
   };
 }
 
-/** 按相对路径做不区分大小写的文件名搜索；P0 不扫描内容。 */
-export async function searchWorkspace(
+/** 按相对路径做不区分大小写的文件名搜索；覆盖工作区与 Skill 目录，不扫描内容。 */
+export async function searchAppFiles(
   workspace: FileToolWorkspace,
   query: string,
 ): Promise<BrowseResult> {
@@ -75,13 +87,18 @@ export async function searchWorkspace(
   if (!needle) {
     return {entries: [], total: 0, truncated: false};
   }
-  const paths = await listWorkspacePaths(workspace);
+  const paths = (await listWorkspacePaths(workspace)).concat(
+    await listSkillPaths(workspace),
+  );
   const matches = paths
-    .filter(path => path.startsWith(workspacePrefix))
-    // 只匹配工作区内的相对路径，避免 `workspace` 前缀让任意单字符都命中全部文件。
-    .filter(path =>
-      path.slice(workspacePrefix.length).toLowerCase().includes(needle),
+    // 只匹配根目录内的相对路径，避免 `workspace` 前缀让任意单字符都命中全部文件。
+    .map(path => ({path, relative: relativeFilePath(path)}))
+    .filter(
+      (entry): entry is {path: string; relative: string} =>
+        entry.relative !== undefined &&
+        entry.relative.toLowerCase().includes(needle),
     )
+    .map(entry => entry.path)
     .sort((a, b) => a.localeCompare(b));
   const capped = matches.slice(0, FILE_BROWSER_LIMITS.maxSearchResults);
   return {
@@ -94,6 +111,12 @@ export async function searchWorkspace(
     total: matches.length,
     truncated: matches.length > capped.length,
   };
+}
+
+/** 文件页的上一级目录；已经在应用根目录时返回根目录。 */
+export function parentDirectory(path: string): string {
+  const end = path.lastIndexOf('/');
+  return end < 0 ? APP_ROOT : path.slice(0, end);
 }
 
 /** 校验并生成同目录下的新路径；跨目录移动不在 P0 范围。 */
@@ -140,5 +163,13 @@ async function listWorkspacePaths(
     return await workspace.listWorkspacePaths();
   } catch (cause) {
     throw new FileToolError('无法检查工作区文件，请重试。', {cause});
+  }
+}
+
+async function listSkillPaths(workspace: FileToolWorkspace): Promise<string[]> {
+  try {
+    return await workspace.listSkillPaths();
+  } catch (cause) {
+    throw new FileToolError('无法检查 Skill 文件，请重试。', {cause});
   }
 }
