@@ -17,6 +17,7 @@
     "coverage",
     ".cache",
     ".expo",
+    ".agents",
     "pnpm-lock.yaml",
     "*.png",
     "*.jpg",
