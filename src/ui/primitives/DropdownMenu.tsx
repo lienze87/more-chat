@@ -30,6 +30,8 @@ interface DropdownAction {
 interface DropdownMenuProps {
   label: string;
   description?: string;
+  /** 设置行的当前值，显示在标签右侧。 */
+  value?: string;
   /** 工具栏入口只显示图标。省略图标时使用设置行。 */
   triggerIcon?: IconName;
   disabled?: boolean;
@@ -44,6 +46,7 @@ interface DropdownMenuProps {
 export function DropdownMenu({
   label,
   description,
+  value,
   triggerIcon,
   disabled = false,
   actions,
@@ -187,6 +190,7 @@ export function DropdownMenu({
           <ListRow
             label={label}
             description={description}
+            value={value}
             right={
               <Icon name="chevronDown" size={iconSize.sm} tone="tertiary" />
             }
