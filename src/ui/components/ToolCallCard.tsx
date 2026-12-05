@@ -12,6 +12,8 @@ import {webPointer} from '../primitives/interaction';
 
 interface ToolCallCardProps {
   call: ServerToolCall;
+  /** 由外层容器提供底色与分割线时使用无卡片样式。 */
+  flush?: boolean;
 }
 
 function siteLabel(source: ToolSource): string {
@@ -19,7 +21,7 @@ function siteLabel(source: ToolSource): string {
 }
 
 /** 服务端工具步骤：搜索 / 打开网页 / 阅读链接，附带来源列表。 */
-export function ToolCallCard({call}: ToolCallCardProps) {
+export function ToolCallCard({call, flush = false}: ToolCallCardProps) {
   const theme = useTheme();
   const {colors, spacing} = theme;
   const {title, detail} = presentServerToolCall(call);
@@ -27,14 +29,8 @@ export function ToolCallCard({call}: ToolCallCardProps) {
   const failed = call.status === 'failed';
   const pending = !call.status || call.status === 'running';
 
-  return (
-    <Card
-      variant="muted"
-      style={[
-        styles.container,
-        {paddingHorizontal: spacing.md, paddingVertical: spacing.sm},
-      ]}
-    >
+  const body = (
+    <>
       <View style={styles.header}>
         <Icon name="globe" size={theme.iconSize.sm} tone="accent" />
         <AppText variant="label" numberOfLines={2} style={styles.title}>
@@ -104,6 +100,32 @@ export function ToolCallCard({call}: ToolCallCardProps) {
           ))}
         </View>
       ) : null}
+    </>
+  );
+
+  // flush：外层（过程折叠面板）已提供弱底色和分割线，这里不再套卡片。
+  if (flush) {
+    return (
+      <View
+        style={{
+          paddingHorizontal: spacing.md,
+          paddingVertical: spacing.sm,
+        }}
+      >
+        {body}
+      </View>
+    );
+  }
+
+  return (
+    <Card
+      variant="muted"
+      style={[
+        styles.container,
+        {paddingHorizontal: spacing.md, paddingVertical: spacing.sm},
+      ]}
+    >
+      {body}
     </Card>
   );
 }

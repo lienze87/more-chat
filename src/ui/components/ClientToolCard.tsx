@@ -20,9 +20,12 @@ import {webPointer} from '../primitives/interaction';
 export function ClientToolCard({
   call,
   onOpenFile,
+  flush = false,
 }: {
   call: ClientToolCall;
   onOpenFile?: (path: string) => void;
+  /** 由外层容器提供底色与分割线时使用无卡片样式。 */
+  flush?: boolean;
 }) {
   const theme = useTheme();
   const {colors, spacing} = theme;
@@ -35,18 +38,8 @@ export function ClientToolCard({
   const output = failed ? call.error : call.result;
   const path = parsed ? pathFromToolArguments(parsed) : null;
 
-  return (
-    <Card
-      variant="muted"
-      style={[
-        styles.container,
-        {
-          paddingHorizontal: spacing.md,
-          paddingVertical: spacing.sm,
-          gap: spacing.xs,
-        },
-      ]}
-    >
+  const body = (
+    <>
       <View style={styles.header}>
         <Icon name="tool" size={theme.iconSize.sm} tone="accent" />
         <AppText variant="label" numberOfLines={1} style={styles.title}>
@@ -101,6 +94,37 @@ export function ClientToolCard({
           {output}
         </AppText>
       ) : null}
+    </>
+  );
+
+  // flush：外层（过程折叠面板）已提供弱底色和分割线，这里不再套卡片。
+  if (flush) {
+    return (
+      <View
+        style={{
+          paddingHorizontal: spacing.md,
+          paddingVertical: spacing.sm,
+          gap: spacing.xs,
+        }}
+      >
+        {body}
+      </View>
+    );
+  }
+
+  return (
+    <Card
+      variant="muted"
+      style={[
+        styles.container,
+        {
+          paddingHorizontal: spacing.md,
+          paddingVertical: spacing.sm,
+          gap: spacing.xs,
+        },
+      ]}
+    >
+      {body}
     </Card>
   );
 }
