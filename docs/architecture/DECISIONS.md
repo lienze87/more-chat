@@ -68,6 +68,8 @@ Windows 下 Jest 需显式设置 `NODE_OPTIONS=--experimental-vm-modules`（G-17
 
 ## ADR-0006：Skill 文件读取只有一个入口，访问级别显式传入
 
+`Superseded by` ADR-0019。
+
 **背景**：模型工具只允许读取已启用的 Skill，文件预览允许读取任意已安装的 Skill；
 两处各自解析 `skills/<名称>/<路径>` 并检查 `Object.hasOwn`，路径规则和权限差异都
 可能漂移。
@@ -148,6 +150,8 @@ URL → 编号映射插入角标；两者共用 `sortedValidCitations`。
 `buildCitedMarkdown` 多一次 `sources` 遍历，但引用量很小，可忽略。
 
 ## ADR-0012：Skill 持久化经 repository，损坏记录隔离
+
+`Superseded by` ADR-0019。
 
 **背景**：`skillsStore` 直接拼 `skill/<name>` key、调用 `fileStorage`，并用
 `JSON.parse(record) as SkillPackage` 信任磁盘内容。一条损坏记录会让整个 hydrate
@@ -279,3 +283,29 @@ API，客户端可以按设置页开关决定是否声明工具，并把结果�
 **后果**：网页工具完全受设置页控制，按成功请求单独计费；搜索/读取结果进入
 普通客户端工具回传与回放路径，事件契约少一类载荷。新对话不再产生服务端
 `annotations` 引用（历史引用仍可渲染），网页来源改由工具卡片展示。
+
+## ADR-0019：Skill 是带格式校验的特殊文件
+
+**背景**：Skill 原先由独立的 Skill 管理页维护，包体以 JSON 记录保存到
+`fileStorage` 的 `skill/*`，`skills/<名称>/<路径>` 只是内存里拼出的虚拟路径。
+记录、界面和路径三处各有一份事实，启用开关、导入和预览都要经过专门页面，
+模型与文件页都无法直接编辑 Skill。
+
+**决定**：
+
+- Skill 的唯一事实来源是 `skills/<名称>/SKILL.md`，同目录的其他文件是参考文件。
+  删除 JSON 包记录与 `skillRepository`，旧 `skill/*` 数据不再读取。
+- `features/extensions/skillFile.ts` 负责清单格式：YAML frontmatter 只允许
+  `name` / `description` / `enabled`，`name` 必须与目录名一致，正文不能为空；
+  `skillCatalog.ts` 扫描清单生成目录，格式无效的清单被跳过。
+- `skills/` 与 `workspace/` 都是真实文件，模型工具与文件页都可读写。写入
+  `SKILL.md` 或参考文件前统一校验；删除 `SKILL.md` 等于删除整个 Skill；
+  两个目录区之间不能移动文件，`SKILL.md` 本身不能移动。
+- 移除 Skill 管理页、抽屉入口和 `Extensions` 路由。文件页从应用内根目录开始，
+  `workspace/` 与 `skills/` 并列展示。`enabled` 只影响系统提示与目录检索，
+  不改变文件本身的可读性。
+- 删除 ZIP / GitHub 导入和 `expo-document-picker` 依赖。
+
+**后果**：Skill 的创建、修改、停用和删除都通过普通文件操作完成，界面只保留
+文件页与预览。格式错误在保存时被拒绝，文件预览展示具体原因；已安装的旧
+Skill 需要重新创建。

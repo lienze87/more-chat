@@ -12,7 +12,7 @@
 L5  app/            组装：Provider、导航、启动引导
 L5  ui/             展示：screens（页面）、components（消息/思考/工具）、primitives（设计系统）、navigation（路由契约）
 L4  features/       状态与编排：chatStore、chatEngine、chatRun、conversationProjection、streamReducer、settingsStore
-L2  adapters/       实现：api（请求构造、SSE 传输/解析、错误翻译）、data（设置、Skill 与会话日志仓储）、files、js、platform（ID、剪贴板、运行平台）
+L2  adapters/       实现：api（请求构造、SSE 传输/解析、错误翻译）、data（设置与会话日志仓储）、files、js、platform（ID、剪贴板、运行平台）
 L0  domain/         纯逻辑：消息模型、客户端工具参数、引用编号、latest_reminder
 L0  config/         常量与默认系统提示词：存储 key、超时、长度上限
 L0  utils/          跨层纯函数：文本、URL；不得依赖平台或状态层
@@ -99,8 +99,9 @@ ChatScreen.submit
 - Android 和 iOS 在应用私有目录保存 JSONL 分段，Web 在 IndexedDB 保存同样的分段。
   会话级顺序和中断清理由日志仓储处理。平台布局、事件契约和诊断导出见
   [对话事件日志](DIAGNOSTICS.md)。
-- AsyncStorage 存放设置。Skill 包通过 `skillRepository` 保存到 `fileStorage` 的
-  `skill/*` 键。原生端用 SecureStore 保存 API Key，Web 端在页面内存中持有。
+- AsyncStorage 存放设置。Skill 是 `skills/<名称>/SKILL.md` 与同目录参考文件的真实
+  文件键，`skillCatalog` 扫描清单生成目录；文件工具与文件页共用 `workspacePort`。
+  原生端用 SecureStore 保存 API Key，Web 端在页面内存中持有。
 
 ## 主题与自适应
 
@@ -116,6 +117,7 @@ ChatScreen.submit
 | ------------------------------ | ---------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | 文件上传 / 图片                | `api/types.ts` 的 content 联合类型 + `requestBuilder` + Composer                                                                                                 |
 | 文件浏览 / 预览                | `features/files/workspaceBrowser` + `FilesScreen` / `FileSearchScreen` / `FilePreviewScreen`；HTML 隔离边界见 ADR-0017                                           |
+| Skill 文件                     | `features/extensions/skillFile`（格式校验）+ `skillCatalog`（目录扫描）+ `workspacePort` / `fileOperations`（读写）；见 ADR-0019                                 |
 | 点击文件                       | `MarkdownText` 的 `onOpenPath` 和 `filePaths` 中的应用内路径校验                                                                                                 |
 | 运行中向用户提问               | `features/extensions/askUser` 的提问队列 + `ask_user` 工具定义 + `AskUserCard`                                                                                   |
 | 语音输入 / TTS                 | 新增 `api/audio` + Composer 麦克风按钮                                                                                                                           |
