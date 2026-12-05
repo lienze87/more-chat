@@ -1,6 +1,6 @@
 # 代码规范与提交检查
 
-本地 Git hooks 按提交和推送阶段运行检查。[CI](../.github/workflows/ci.yml) 运行全仓库的格式、静态分析、架构、类型和单元测试检查，并通过 Expo 导出验证 Android 和 Web 的模块图。
+本地 Git hooks 按提交和推送阶段运行检查。[CI](../.github/workflows/ci.yml) 运行全仓库的格式、静态分析、架构、类型和测试检查，并通过 Expo 导出验证 Android 和 Web 的模块图。
 
 ## 本地检查
 
@@ -12,16 +12,33 @@ pnpm knip           # 检查未使用的文件 / 导出 / 依赖
 pnpm lint:staged    # 只检查已暂存的文件（pre-commit 内部调用）
 ```
 
-| 命令                | 作用                                                   |
-| ------------------- | ------------------------------------------------------ |
-| `pnpm format`       | oxfmt 写入格式化结果                                   |
-| `pnpm format:check` | 只检查不改写，CI 使用                                  |
-| `pnpm lint`         | oxlint（correctness + React / TS / import / a11y）     |
-| `pnpm arch`         | 循环依赖与分层倒置（`scripts/check-architecture.mjs`） |
-| `pnpm typecheck`    | `tsc --noEmit` 全量类型检查                            |
-| `pnpm knip`         | 未使用的文件、导出、类型与依赖（配置见 `knip.jsonc`）  |
-| `pnpm test`         | Jest 单元测试                                          |
-| `pnpm check`        | 以上六项串联                                           |
+| 命令                    | 作用                                                             |
+| ----------------------- | ---------------------------------------------------------------- |
+| `pnpm format`           | oxfmt 写入格式化结果                                             |
+| `pnpm format:check`     | 只检查不改写，CI 使用                                            |
+| `pnpm lint`             | oxlint（correctness + React / TS / import / a11y）               |
+| `pnpm arch`             | 循环依赖与分层倒置（`scripts/check-architecture.mjs`）           |
+| `pnpm typecheck`        | `tsc --noEmit` 全量类型检查                                      |
+| `pnpm knip`             | 未使用的文件、导出、类型与依赖（配置见 `knip.jsonc`）            |
+| `pnpm test`             | 全部 Jest 测试（`unit` + `integration`）                         |
+| `pnpm test:unit`        | 只跑 `__tests__/unit`                                            |
+| `pnpm test:integration` | 只跑 `__tests__/integration`                                     |
+| `pnpm check`            | 串联前六项：format:check + lint + arch + typecheck + knip + test |
+
+## 测试布局
+
+测试统一放在 [`__tests__`](../__tests__/README.md) 下，按执行层次分三类：
+
+| 目录                    | 类型     | 判据                                                                                               |
+| ----------------------- | -------- | -------------------------------------------------------------------------------------------------- |
+| `__tests__/unit`        | 单元测试 | 只验证一个模块的内部逻辑，依赖用 mock 或纯数据替换                                                 |
+| `__tests__/integration` | 集成测试 | 多个真实模块协同（store、事件日志、仓储、文件系统、Native / 网络适配器），只把平台边界换成内存假件 |
+| `__tests__/e2e`         | 端到端   | Maestro YAML Flow，驱动已安装的应用，不参与 Jest                                                   |
+
+- 共享假件放在 `__tests__/support`，供 unit 与 integration 复用。
+- Jest 只把 `__tests__/**/*.test.[jt]s?(x)` 当作测试套件；新增测试按上表选目录。
+- 跨多模块的行为优先写到 `integration`，纯函数与单模块分支写到 `unit`。
+- E2E 的环境、标签与排查见 [Maestro 端到端测试](E2E_TESTING.md)。
 
 ## Git hooks（husky）
 

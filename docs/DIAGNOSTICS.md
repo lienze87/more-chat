@@ -81,10 +81,13 @@
 ## 验证
 
 ```bash
-pnpm test --runInBand __tests__/conversationLog.test.ts \
-  __tests__/chatStore.test.ts __tests__/chatEngine.test.ts \
-  __tests__/chatEngine.persistence.test.ts __tests__/chatRun.test.ts \
-  __tests__/conversationProjection.test.ts __tests__/chatReadOnly.test.ts
+pnpm test --runInBand __tests__/integration/conversationLog.test.ts \
+  __tests__/integration/chatStore.test.ts \
+  __tests__/integration/chatEngine.test.ts \
+  __tests__/integration/chatEngine.persistence.test.ts \
+  __tests__/integration/chatRun.test.ts \
+  __tests__/unit/conversationProjection.test.ts \
+  __tests__/integration/chatReadOnly.test.ts
 pnpm check
 pnpm export:android
 pnpm export:web

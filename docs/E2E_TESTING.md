@@ -1,5 +1,7 @@
 # Maestro 端到端测试
 
+Flow 位于 `__tests__/e2e/flows`，公共启动流程在 `__tests__/e2e/subflows`；与 Jest 的单元 / 集成测试统一收在 `__tests__` 下。
+
 Maestro 通过 Android 无障碍树驱动应用，直接操作最终安装包，不需要在 App 里引入测试库。相比用 `adb shell input tap/text` 手写坐标，它按 `testID` / 文案定位、自动等待元素出现，并保留失败截图与层级快照，适合覆盖登录后导航、设置联动和真实联网工具流程。
 
 ## 环境
@@ -58,17 +60,17 @@ pnpm test:e2e
 Maestro 默认输出在 `~/.maestro/tests`。需要固定目录时加参数：
 
 ```powershell
-node scripts/run-maestro.mjs test e2e/flows --include-tags=smoke --test-output-dir e2e/artifacts
+node scripts/run-maestro.mjs test __tests__/e2e/flows --include-tags=smoke --test-output-dir __tests__/e2e/artifacts
 ```
 
 ## Flow 与标签
 
-| 文件                                                        | 标签    | 覆盖内容                                                           |
-| ----------------------------------------------------------- | ------- | ------------------------------------------------------------------ |
-| [smoke.yaml](../e2e/flows/smoke.yaml)                       | `smoke` | 冷启动等待、输入区、打开抽屉、设置页、网页工具开关可见             |
-| [settings-toggles.yaml](../e2e/flows/settings-toggles.yaml) | `smoke` | 联网搜索开关的 checked 状态、关闭/恢复、阅读链接默认开启           |
-| [web-search-live.yaml](../e2e/flows/web-search-live.yaml)   | `live`  | 真实发送问题，等待网页工具过程卡，展开并断言搜索卡片               |
-| [code-exec-live.yaml](../e2e/flows/code-exec-live.yaml)     | `live`  | 要求模型在 `code_exec` 内调用 `web_search`，断言返回脚本白名单错误 |
+| 文件                                                                  | 标签    | 覆盖内容                                                           |
+| --------------------------------------------------------------------- | ------- | ------------------------------------------------------------------ |
+| [smoke.yaml](../__tests__/e2e/flows/smoke.yaml)                       | `smoke` | 冷启动等待、输入区、打开抽屉、设置页、网页工具开关可见             |
+| [settings-toggles.yaml](../__tests__/e2e/flows/settings-toggles.yaml) | `smoke` | 联网搜索开关的 checked 状态、关闭/恢复、阅读链接默认开启           |
+| [web-search-live.yaml](../__tests__/e2e/flows/web-search-live.yaml)   | `live`  | 真实发送问题，等待网页工具过程卡，展开并断言搜索卡片               |
+| [code-exec-live.yaml](../__tests__/e2e/flows/code-exec-live.yaml)     | `live`  | 要求模型在 `code_exec` 内调用 `web_search`，断言返回脚本白名单错误 |
 
 `live` Flow 会真实调用 DeepSeek API，并可能触发 Search / Fetch 按成功请求计费。它们要求模拟器里已经保存有效 API Key；Flow 使用 `clearState: false`，不会清空凭据或历史对话。
 
@@ -106,7 +108,7 @@ node scripts/run-maestro.mjs test e2e/flows --include-tags=smoke --test-output-d
 1. 用 Release APK 避免 Metro 依赖。
 2. 在 GitHub Actions 用 `reactivecircus/android-emulator-runner` 启动 API 31/33 模拟器。
 3. 只跑 `smoke` 标签；`live` 需要 API Key Secret，且会产生真实费用，按需手动触发。
-4. 用 `--format=JUNIT --output=e2e/artifacts/junit.xml` 输出报告，并上传失败截图。
+4. 用 `--format=JUNIT --output=__tests__/e2e/artifacts/junit.xml` 输出报告，并上传失败截图。
 
 ## 故障排查
 
