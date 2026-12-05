@@ -7,6 +7,7 @@ import {useTheme} from '../theme/ThemeProvider';
 import {AppText} from '../primitives/AppText';
 import {Button} from '../primitives/Button';
 import {Card} from '../primitives/Card';
+import {Divider} from '../primitives/Divider';
 import {showAlert} from '../primitives/dialogStore';
 import {IconButton} from '../primitives/IconButton';
 import {AskUserCard} from './AskUserCard';
@@ -36,9 +37,14 @@ function renderProcessStep(
   step: ProcessStep,
   index: number,
   isStreaming: boolean,
+  flush = false,
 ) {
   return step.kind === 'tool' ? (
-    <ToolCallCard key={`tool-${step.call.id}-${index}`} call={step.call} />
+    <ToolCallCard
+      key={`tool-${step.call.id}-${index}`}
+      call={step.call}
+      flush={flush}
+    />
   ) : (
     <ThinkingBlock
       key={`thinking-${index}`}
@@ -46,6 +52,7 @@ function renderProcessStep(
       streaming={step.streaming && isStreaming}
       startedAt={step.startedAt}
       endedAt={step.endedAt}
+      flush={flush}
     />
   );
 }
@@ -112,9 +119,13 @@ export function AssistantMessageView({
                 step.kind === 'tool' ? [step.call] : [],
               )}
             >
-              {block.steps.map((step, stepIndex) =>
-                renderProcessStep(step, stepIndex, false),
-              )}
+              {block.steps.map((step, stepIndex) => (
+                <View key={`process-step-${stepIndex}`}>
+                  {/* 步骤与折叠标题、步骤之间都靠分割线分层，不再各自成卡片。 */}
+                  <Divider inset={spacing.md} />
+                  {renderProcessStep(step, stepIndex, false, true)}
+                </View>
+              ))}
             </ToolProcessDisclosure>
           );
         }

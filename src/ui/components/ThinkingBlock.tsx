@@ -14,6 +14,8 @@ interface ThinkingBlockProps {
   startedAt: number;
   /** 思考结束的绝对时间；仍在生成时为空。 */
   endedAt?: number;
+  /** 由外层容器提供底色与分割线时使用无卡片样式。 */
+  flush?: boolean;
 }
 
 /** 深度思考过程：按需展开，流式期间实时刷新耗时。 */
@@ -22,6 +24,7 @@ export function ThinkingBlock({
   streaming,
   startedAt,
   endedAt,
+  flush = false,
 }: ThinkingBlockProps) {
   const theme = useTheme();
   const {spacing} = theme;
@@ -45,8 +48,8 @@ export function ThinkingBlock({
   const label = streaming ? '正在思考' : '已思考';
   const duration = showDuration ? `（用时 ${formatDuration(elapsedMs)}）` : '';
 
-  return (
-    <Card variant="muted" padding="none" style={styles.container}>
+  const body = (
+    <>
       <Pressable
         accessibilityRole="button"
         accessibilityLabel={expanded ? '收起思考过程' : '展开思考过程'}
@@ -82,6 +85,17 @@ export function ThinkingBlock({
           </AppText>
         </View>
       ) : null}
+    </>
+  );
+
+  // flush：外层（过程折叠面板）已提供弱底色和分割线，这里不再套卡片。
+  if (flush) {
+    return <View>{body}</View>;
+  }
+
+  return (
+    <Card variant="muted" padding="none" style={styles.container}>
+      {body}
     </Card>
   );
 }
