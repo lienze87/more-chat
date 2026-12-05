@@ -1,6 +1,9 @@
 import type {Skill} from '../../src/domain/skills/types';
 import {listSkillPaths} from '../../src/adapters/files/skillFiles';
-import {createWorkspacePort} from '../../src/features/extensions/workspacePort';
+import {
+  createWorkspacePort,
+  enabledSkillPaths,
+} from '../../src/features/extensions/workspacePort';
 
 jest.mock('../../src/adapters/files/fileStorage', () => ({
   fileStorage: {
@@ -35,34 +38,53 @@ describe('createWorkspacePort', () => {
     jest.mocked(listSkillPaths).mockResolvedValue(stored);
   });
 
-  it('shows every skill to the file page and only enabled skills to tools', async () => {
+  it('lists every skill file by default and only enabled skills for tools', async () => {
+    await expect(createWorkspacePort().listSkillPaths()).resolves.toEqual(
+      stored,
+    );
     await expect(
-      createWorkspacePort(() => skills, {skillAccess: 'all'}).listSkillPaths(),
-    ).resolves.toEqual(stored);
-
-    await expect(
-      createWorkspacePort(() => skills, {
-        skillAccess: 'enabled',
+      createWorkspacePort({
+        listSkillPaths: enabledSkillPaths(() => skills),
       }).listSkillPaths(),
     ).resolves.toEqual(['skills/alpha/SKILL.md', 'skills/alpha/refs/a.md']);
   });
 
-  it('refreshes the catalog only when a skill file changes', async () => {
+  it('refreshes the catalog only when a manifest changes', async () => {
     const onSkillChanged = jest.fn(async () => undefined);
-    const port = createWorkspacePort(() => skills, {onSkillChanged});
+    const port = createWorkspacePort({onSkillChanged});
 
     await port.write('workspace/notes.md', 'x');
+    await port.write('skills/alpha/refs/a.md', 'x');
     expect(onSkillChanged).not.toHaveBeenCalled();
 
-    await port.write('skills/alpha/refs/a.md', 'x');
+    await port.write('skills/alpha/SKILL.md', 'x');
     expect(onSkillChanged).toHaveBeenCalledTimes(1);
 
-    await port.remove('skills/alpha/refs/a.md');
     await port.rename(
       'skills/alpha/refs/a.md',
       'skills/alpha/refs/b.md',
       false,
     );
-    expect(onSkillChanged).toHaveBeenCalledTimes(3);
+    expect(onSkillChanged).toHaveBeenCalledTimes(1);
+
+    await port.remove('skills/beta/SKILL.md');
+    expect(onSkillChanged).toHaveBeenCalledTimes(2);
+  });
+
+  it('keeps a saved file when the catalog refresh fails', async () => {
+    const warn = jest
+      .spyOn(console, 'warn')
+      .mockImplementation(() => undefined);
+    const port = createWorkspacePort({
+      onSkillChanged: async () => {
+        throw new Error('刷新失败');
+      },
+    });
+
+    await expect(
+      port.write('skills/alpha/SKILL.md', 'x'),
+    ).resolves.toBeUndefined();
+    expect(warn).toHaveBeenCalled();
+    warn.mockRestore();
   });
 });

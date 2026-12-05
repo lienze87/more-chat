@@ -13,7 +13,7 @@ import {
   type ClientToolContext,
   type ClientToolDefinition,
 } from './toolDefinitions';
-import {createWorkspacePort} from './workspacePort';
+import {createWorkspacePort, enabledSkillPaths} from './workspacePort';
 
 type ToolCallInput = Pick<ClientToolCall, 'id' | 'name' | 'argumentsText'>;
 
@@ -70,8 +70,8 @@ export function createClientTools(
 ) {
   const enabledSkills = skills.filter(skill => skill.enabled);
   let currentSkills = skills;
-  const workspace = createWorkspacePort(() => currentSkills, {
-    skillAccess: 'enabled',
+  const workspace = createWorkspacePort({
+    listSkillPaths: enabledSkillPaths(() => currentSkills),
     onSkillChanged: async () => {
       if (options.reloadSkills) {
         currentSkills = await options.reloadSkills();

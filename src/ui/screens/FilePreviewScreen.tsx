@@ -11,7 +11,7 @@ import {
   toLocalFilePath,
 } from '../../features/extensions/filePaths';
 import {
-  isSkillManifestPath,
+  SKILL_MANIFEST,
   parseSkillManifest,
 } from '../../features/extensions/skillFile';
 import {
@@ -58,7 +58,7 @@ function inspectSkillManifest(
   content: string,
 ): SkillStatus | undefined {
   const skill = skillPathParts(target);
-  if (!skill || !isSkillManifestPath(target)) {
+  if (skill?.relative !== SKILL_MANIFEST) {
     return undefined;
   }
   try {

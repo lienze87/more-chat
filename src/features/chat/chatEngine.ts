@@ -85,7 +85,8 @@ async function runCompletion(params: {
   const conversation = params.requestConversation;
 
   const model = resolveModel(settings.model);
-  const skills = useSkillsStore.getState().skills;
+  // 每轮开始时重扫 skills/：上一轮或文件页可能已经改过目录，读取失败时沿用上次结果。
+  const skills = await useSkillsStore.getState().refresh();
   const clientToolSnapshot = createClientTools(
     skills,
     modelSupportsImages(model),

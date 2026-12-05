@@ -1,6 +1,6 @@
 import {
   groupSearchResults,
-  relativeDirectory,
+  directoryOf,
   searchGroupLabel,
 } from '../../src/features/files/searchResults';
 import type {BrowserEntry} from '../../src/features/files/workspaceBrowser';
@@ -21,17 +21,17 @@ const entries: BrowserEntry[] = [
   {path: 'skills/demo/SKILL.md', name: 'SKILL.md', type: 'file'},
 ];
 
-describe('relativeDirectory', () => {
+describe('directoryOf', () => {
   it('returns the directory path including its root', () => {
-    expect(relativeDirectory('workspace/a.md')).toBe('workspace');
-    expect(relativeDirectory('workspace/reports/weekly.md')).toBe(
+    expect(directoryOf('workspace/a.md')).toBe('workspace');
+    expect(directoryOf('workspace/reports/weekly.md')).toBe(
       'workspace/reports',
     );
-    expect(relativeDirectory('workspace/reports/nested/notes.txt')).toBe(
+    expect(directoryOf('workspace/reports/nested/notes.txt')).toBe(
       'workspace/reports/nested',
     );
-    expect(relativeDirectory('skills/demo/SKILL.md')).toBe('skills/demo');
-    expect(relativeDirectory('a.md')).toBe('');
+    expect(directoryOf('skills/demo/SKILL.md')).toBe('skills/demo');
+    expect(directoryOf('a.md')).toBe('');
   });
 });
 

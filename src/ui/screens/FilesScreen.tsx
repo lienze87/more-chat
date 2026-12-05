@@ -18,7 +18,6 @@ import {
   SKILLS_ROOT,
   WORKSPACE_ROOT,
 } from '../../config/appConfig';
-import {useSkillsStore} from '../../features/extensions/skillsStore';
 import {createWorkspacePort} from '../../features/extensions/workspacePort';
 import {
   browseDirectory,
@@ -48,15 +47,7 @@ export function FilesScreen({navigation}: Props) {
   const noticeTimer = useRef<ReturnType<typeof setTimeout> | undefined>(
     undefined,
   );
-  const workspace = useMemo(
-    () =>
-      createWorkspacePort(() => useSkillsStore.getState().skills, {
-        onSkillChanged: async () => {
-          await useSkillsStore.getState().refresh();
-        },
-      }),
-    [],
-  );
+  const workspace = useMemo(() => createWorkspacePort(), []);
 
   useEffect(
     () => () => {
@@ -147,8 +138,9 @@ export function FilesScreen({navigation}: Props) {
           ? '技能'
           : path.slice(path.lastIndexOf('/') + 1);
 
+  // 应用根目录恒定展示 skills/ 与 workspace/ 两个目录，因此空状态只可能是子目录。
   const empty =
-    path === APP_ROOT || path === WORKSPACE_ROOT ? (
+    path === WORKSPACE_ROOT ? (
       <EmptyState
         fill
         artwork={<Icon name="folder" size={iconSize.hero} tone="secondary" />}

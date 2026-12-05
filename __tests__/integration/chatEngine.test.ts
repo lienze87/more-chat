@@ -283,17 +283,21 @@ describe('chatEngine', () => {
     const samplePng =
       'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+aGhsAAAAASUVORK5CYII=';
     const {client, chat, engine, skills, abort} = await setup();
-    testFiles().set('skills/notes/SKILL.md', '# 整理笔记');
+    testFiles().set(
+      'skills/notes/SKILL.md',
+      '---\nname: notes\ndescription: 整理笔记\n---\n# 整理笔记',
+    );
     testFiles().set('skills/notes/example.png', samplePng);
-    skills.useSkillsStore.setState({
-      skills: [{name: 'notes', description: '整理笔记', enabled: true}],
-    });
 
     const pending = engine.sendMessage('c1', '请整理笔记');
     const first = await lastStreamOptions(client);
     expect(first.request.messages[0].content).toContain(
       'skills/notes/SKILL.md',
     );
+    // 目录在每轮开始时重扫，测试只把文件放进存储，不预置 store。
+    expect(skills.useSkillsStore.getState().skills).toEqual([
+      {name: 'notes', description: '整理笔记', enabled: true},
+    ]);
     expect(first.request.tools).toEqual(
       expect.arrayContaining([
         expect.objectContaining({

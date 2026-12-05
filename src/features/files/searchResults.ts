@@ -13,7 +13,7 @@ export function groupSearchResults(
 ): SearchGroup[] {
   const groups = new Map<string, BrowserEntry[]>();
   for (const entry of entries) {
-    const directory = relativeDirectory(entry.path);
+    const directory = directoryOf(entry.path);
     const group = groups.get(directory);
     if (group) {
       group.push(entry);
@@ -27,7 +27,8 @@ export function groupSearchResults(
   }));
 }
 
-export function relativeDirectory(path: string): string {
+/** 文件所在目录的完整路径；不含目录分隔符时返回空串。 */
+export function directoryOf(path: string): string {
   const end = path.lastIndexOf('/');
   return end <= 0 ? '' : path.slice(0, end);
 }
