@@ -13,12 +13,13 @@ screens/            页面，由组件 + 布局容器拼装
 
 ## 技术选型
 
-| 领域 | 方案                             | 说明                                                                                           |
-| ---- | -------------------------------- | ---------------------------------------------------------------------------------------------- |
-| 图标 | `@expo/vector-icons`（Ionicons） | Expo 官方图标库，无需额外原生模块，Expo Go / Web 均可用                                        |
-| 组件 | 仓库内的 `src/ui/primitives`     | 没有引入重量级 UI Kit：项目已有完整主题与品牌色，第三方 Kit 会带来第二套主题系统与样式覆盖成本 |
-| 菜单 | RN Primitives                    | 下拉菜单复用定位、关闭与无障碍交互，颜色和间距沿用项目令牌                                     |
-| 字体 | 系统字体                         | 不打包自定义字体，减少包体积与首屏闪烁                                                         |
+| 领域 | 方案                             | 说明                                                                                                     |
+| ---- | -------------------------------- | -------------------------------------------------------------------------------------------------------- |
+| 图标 | `@expo/vector-icons`（Ionicons） | Expo 官方图标库，无需额外原生模块，Expo Go / Web 均可用                                                  |
+| 组件 | 仓库内的 `src/ui/primitives`     | 没有引入重量级 UI Kit：项目已有完整主题与品牌色，第三方 Kit 会带来第二套主题系统与样式覆盖成本           |
+| 弹层 | RN Primitives                    | 对话框用 `@rn-primitives/dialog` 承载挂载与原生返回键；Web 端改用 `Modal`，避免与抽屉的 `Modal` 层级冲突 |
+| 菜单 | RN Primitives                    | 下拉菜单复用定位、关闭与无障碍交互，颜色和间距沿用项目令牌                                               |
+| 字体 | 系统字体                         | 不打包自定义字体，减少包体积与首屏闪烁                                                                   |
 
 图标通过语义名映射，业务代码不直接写 Ionicons 名称：
 
@@ -42,12 +43,13 @@ export const ICONS = {
 - **间距**使用 `theme.spacing`，常规页面横向留白用 `lg`。
 - **圆角**按组件用途选择。输入框和按钮用 `md`，卡片用 `lg`，弹窗用 `xl`，胶囊用 `pill`。
 - **字号**通过 `AppText` 的 `variant` 选择。正文用 `body`，页面标题用 `title`，辅助说明用 `footnote`。
-- **图标与触控**分别使用 `theme.iconSize` 和 `theme.controlSize.touch`。发送图标的实色圆底使用 `theme.controlSize.compactCircle`。
+- **图标与触控**分别使用 `theme.iconSize` 和 `theme.controlSize.touch`。发送图标的实色圆底使用 `theme.controlSize.compactCircle`；空状态插画用 `theme.iconSize.hero`（44），不参与按钮 / 列表的图标选型。
+- **输入框底色**用 `theme.colors.field` 与 `theme.colors.fieldFocused`，两者在深色主题下也必须「聚焦更亮」，不要直接复用 surface / surfaceMuted。
 
 ### 颜色
 
 语义色板分为：背景 / 表面 / 边框 / 文字三级 / 强调色 / 状态色（危险、警告）
-/ 代码块 / 引用 / 遮罩。浅色与深色各自一份，页面只用语义名：
+/ 代码块 / 引用 / 遮罩 / 输入框 / 阴影。浅色与深色各自一份，页面只用语义名：
 
 ```tsx
 <AppText tone="secondary">…</AppText>
@@ -94,13 +96,16 @@ showAlert('删除对话', '该对话将被永久删除。', [
 ```
 
 - 1 个按钮 → 提示框；2 个 → 确认框（取消在左，主操作在右，危险操作用红色）。
-- 3 个及以上按钮 → 纵向操作菜单（危险项红色，取消单独分隔）。
-- `openPrompt` 复用同一队列渲染单行输入（重命名等），背景点击等同取消。
+- 3 个及以上按钮 → 纵向操作菜单（标题与操作项都居中，危险项红色，取消单独分隔）。
+- `openPrompt` 复用同一队列渲染单行输入（重命名等），背景点击等同取消；键盘弹起时卡片整体上移到键盘上方。
 - `showAlert` 与 `openActionMenu` 写入同一个 `useDialogStore` 队列，支持「菜单 →
   二次确认」的串联。
-- 背景遮罩与卡片是兄弟节点，点击卡片内部不会误触关闭。
+- 空白区域可点击关闭，卡片内部点击不会误触关闭。
 
-`DialogHost` 在 `AppRoot` 中挂载一次即可。
+`DialogHost` 在 `AppRoot` 中挂载一次即可。渲染容器分两端：
+
+- 原生：`@rn-primitives/dialog` 的 `Root` / `Portal` / `Content`，提供读屏模态语义与返回键关闭。
+- Web：`Modal`（`transparent`）渲染，避免与抽屉同样使用 `Modal` 时的层级和 pointer-events 冲突；`Esc` 由 `DialogHost` 自己监听。
 
 ## 文件页布局
 
@@ -141,6 +146,8 @@ showAlert('删除对话', '该对话将被永久删除。', [
   作为移动端下拉刷新的等价入口。
 - 可点击元素在 Web 上补 `cursor: pointer`（`primitives/interaction.ts`），并禁用
   文本选中。
+- 输入框在 Web 上关闭浏览器默认焦点环（`webInputOutline`），聚焦状态由组件自己的
+  主题色描边表达；原生端不受影响。
 
 ## 新增页面清单
 

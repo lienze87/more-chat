@@ -39,6 +39,7 @@ export const ICONS = {
   alert: 'alert-circle-outline',
   tool: 'construct-outline',
   copy: 'copy-outline',
+  link: 'link-outline',
   checkmark: 'checkmark',
   checkmarkCircle: 'checkmark-circle-outline',
   document: 'document-text-outline',

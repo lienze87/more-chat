@@ -143,7 +143,7 @@ export function FilePreviewScreen({navigation, route}: Props) {
     actions.push({
       key: 'copy-path',
       label: '复制路径',
-      icon: 'copy',
+      icon: 'link',
       onPress: copyPath,
     });
     if (payload.kind === 'html' && !textMode) {
