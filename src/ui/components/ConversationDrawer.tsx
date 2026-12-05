@@ -34,7 +34,6 @@ interface ConversationDrawerProps {
   onDelete: (conversationId: string) => void;
   onRename: (conversationId: string, title: string) => void;
   onClearMessages: (conversationId: string) => void;
-  onOpenSkills: () => void;
   onOpenFiles: () => void;
   onOpenSettings: () => void;
 }
@@ -52,8 +51,9 @@ async function exportConversationDiagnostics(
 }
 
 /**
- * 首页左侧抽屉：对话列表，以及底部的 Skill 管理、文件与设置入口。
+ * 首页左侧抽屉：对话列表，以及底部的文件与设置入口。
  *
+ * Skill 是 `skills/` 下的普通文件，从文件页进入，不再有独立入口。
  * 新建对话在首页右上角；抽屉只负责切换与整理已有对话。
  *
  * 不使用 `Modal`：抽屉需要在应用内层级里，这样全局对话框与重命名弹窗
@@ -67,7 +67,6 @@ export function ConversationDrawer({
   onDelete,
   onRename,
   onClearMessages,
-  onOpenSkills,
   onOpenFiles,
   onOpenSettings,
 }: ConversationDrawerProps) {
@@ -272,13 +271,6 @@ export function ConversationDrawer({
 
         {(
           [
-            {
-              label: 'Skill 管理',
-              accessibilityLabel: '打开 Skill 管理',
-              testID: 'drawer-skills',
-              icon: 'extensions',
-              onPress: onOpenSkills,
-            },
             {
               label: '文件',
               accessibilityLabel: '打开文件',

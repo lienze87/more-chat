@@ -1,8 +1,8 @@
-import {WORKSPACE_ROOT} from '../../config/appConfig';
+import {SKILLS_ROOT, WORKSPACE_ROOT} from '../../config/appConfig';
 import type {BrowserEntry} from './workspaceBrowser';
 
 export interface SearchGroup {
-  /** 相对工作区根目录的目录路径；根目录为空串。 */
+  /** 文件所在目录的完整路径；应用根目录为空串。 */
   directory: string;
   entries: BrowserEntry[];
 }
@@ -28,16 +28,25 @@ export function groupSearchResults(
 }
 
 export function relativeDirectory(path: string): string {
-  if (!path.startsWith(`${WORKSPACE_ROOT}/`)) {
-    return '';
-  }
   const end = path.lastIndexOf('/');
-  if (end <= WORKSPACE_ROOT.length) {
-    return '';
-  }
-  return path.slice(WORKSPACE_ROOT.length + 1, end);
+  return end <= 0 ? '' : path.slice(0, end);
 }
 
 export function searchGroupLabel(directory: string): string {
-  return directory ? `工作区 / ${directory}` : '工作区';
+  if (!directory) {
+    return '文件';
+  }
+  if (directory === WORKSPACE_ROOT) {
+    return '工作区';
+  }
+  if (directory.startsWith(`${WORKSPACE_ROOT}/`)) {
+    return `工作区 / ${directory.slice(WORKSPACE_ROOT.length + 1)}`;
+  }
+  if (directory === SKILLS_ROOT) {
+    return '技能';
+  }
+  if (directory.startsWith(`${SKILLS_ROOT}/`)) {
+    return `技能 / ${directory.slice(SKILLS_ROOT.length + 1)}`;
+  }
+  return directory;
 }

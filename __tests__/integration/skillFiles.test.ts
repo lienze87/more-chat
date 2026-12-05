@@ -1,14 +1,8 @@
-import {toByteArray} from 'base64-js';
-import {strToU8, zipSync} from 'fflate';
 import {fileStorage} from '../../src/adapters/files/fileStorage';
 import {FILE_LIMITS, JAVASCRIPT_LIMITS} from '../../src/config/appConfig';
 import type {ClientToolCall} from '../../src/domain/chat/types';
 import {FileToolError} from '../../src/features/extensions/fileToolError';
 import {createClientTools} from '../../src/features/extensions/clientTools';
-import {
-  createSkillPackage,
-  parseSkillPackage,
-} from '../../src/features/extensions/skillPackage';
 import {useSkillsStore} from '../../src/features/extensions/skillsStore';
 
 jest.mock('../../src/adapters/files/fileStorage', () => {
@@ -42,14 +36,20 @@ jest.mock('../../src/adapters/files/fileStorage', () => {
 
 const samplePng =
   'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+aGhsAAAAASUVORK5CYII=';
-const manifest =
-  '---\r\nname: notes\r\ndescription: >-\r\n  整理笔记。\r\n---\r\n# 笔记\r\n';
-const skillArchive = zipSync({
-  'notes/SKILL.md': strToU8(manifest),
-  'notes/references/data.json': strToU8('{"name":"笔记"}'),
-  'notes/references/example.png': toByteArray(samplePng),
-});
+const manifest = '---\nname: notes\ndescription: 整理笔记。\n---\n# 笔记\n';
+const skillFiles: Record<string, string> = {
+  'skills/notes/SKILL.md': manifest,
+  'skills/notes/references/data.json': '{"name":"笔记"}',
+  'skills/notes/references/example.png': samplePng,
+};
 const signal = new AbortController().signal;
+
+/** 直接写入 skills/ 下的真实文件，模拟用户或助手已经创建好的 Skill。 */
+async function seedSkill(extra: Record<string, string> = {}) {
+  for (const [path, content] of Object.entries({...skillFiles, ...extra})) {
+    await fileStorage.write(path, content);
+  }
+}
 
 const call = (name: string, args: Record<string, unknown>): ClientToolCall => ({
   id: 'tool',
@@ -65,12 +65,13 @@ beforeEach(async () => {
   await useSkillsStore.getState().hydrate();
 });
 
-it('discovers an imported skill, restores its setting and excludes disabled files', async () => {
-  const skill = parseSkillPackage('notes.zip', skillArchive);
-  await useSkillsStore.getState().install(skill);
+it('discovers a skill from files and refreshes the catalog after edits', async () => {
+  await seedSkill();
   await useSkillsStore.getState().hydrate();
-  const {skills, toggle, remove} = useSkillsStore.getState();
-  const {execute, prompt} = createClientTools(skills, true);
+  const {skills} = useSkillsStore.getState();
+  const {execute, prompt} = createClientTools(skills, true, {
+    reloadSkills: () => useSkillsStore.getState().refresh(),
+  });
   expect(prompt).toContain('skills/notes/SKILL.md');
   const path = 'skills/notes/references/data.json';
   expect(
@@ -87,65 +88,95 @@ it('discovers an imported skill, restores its setting and excludes disabled file
   ).resolves.toMatchObject({imageUrl: `data:image/png;base64,${samplePng}`});
   await expect(
     execute(call('write_file', {path, content: '{}', overwrite: true}), signal),
-  ).rejects.toThrow('只能写入');
+  ).resolves.toEqual({text: `已保存 ${path}`});
 
-  await toggle('notes');
-  await useSkillsStore.getState().hydrate();
-  const restored = useSkillsStore.getState().skills;
-  expect(restored[0].enabled).toBe(false);
-  const nextTools = createClientTools(restored, true);
-  expect(nextTools.prompt).not.toContain('skills/notes/SKILL.md');
+  // 直接编辑 SKILL.md 停用 Skill，目录检索与系统提示随后都会隐藏它。
+  await execute(
+    call('edit_file', {
+      path: 'skills/notes/SKILL.md',
+      old_text: 'description: 整理笔记。',
+      new_text: 'description: 整理笔记。\nenabled: false',
+    }),
+    signal,
+  );
+  expect(useSkillsStore.getState().skills[0].enabled).toBe(false);
+  expect(
+    JSON.parse((await execute(call('list_dir', {path: 'skills'}), signal)).text)
+      .entries,
+  ).toEqual([]);
+  // 文件仍是普通文件，可以直接读取和改回 enabled。
   await expect(
-    nextTools.execute(call('read_file', {path}), signal),
-  ).rejects.toThrow('文件不存在');
-  await expect(
-    execute(call('read_file', {path}), signal),
-  ).resolves.toMatchObject({
-    text: expect.stringContaining('笔记'),
-  });
+    execute(call('read_file', {path: 'skills/notes/SKILL.md'}), signal),
+  ).resolves.toMatchObject({text: expect.stringContaining('enabled: false')});
+  await execute(
+    call('edit_file', {
+      path: 'skills/notes/SKILL.md',
+      old_text: 'enabled: false',
+      new_text: 'enabled: true',
+    }),
+    signal,
+  );
+  expect(useSkillsStore.getState().skills[0].enabled).toBe(true);
 
-  await remove('notes');
-  await useSkillsStore.getState().hydrate();
+  // 删除清单文件等于删除整个 Skill。
+  await execute(
+    call('delete_path', {path: 'skills/notes/SKILL.md', recursive: true}),
+    signal,
+  );
   expect(useSkillsStore.getState().skills).toEqual([]);
+  expect(await fileStorage.keys()).toEqual([]);
 });
 
-it('rejects traversal in a ZIP and validates SKILL.md metadata', () => {
-  expect(() =>
-    parseSkillPackage(
-      'notes.zip',
-      zipSync({
-        'SKILL.md': strToU8(manifest),
-        '../out.md': strToU8('x'),
+it('rejects invalid SKILL.md writes and sibling files without a manifest', async () => {
+  const {execute} = createClientTools([], false);
+  await expect(
+    execute(
+      call('write_file', {
+        path: 'skills/notes/SKILL.md',
+        content: '# 只有正文',
       }),
+      signal,
     ),
-  ).toThrow('相对路径');
-  expect(() =>
-    parseSkillPackage('SKILL.md', strToU8('---\nname: X\n---\n# Test')),
-  ).toThrow('Skill 名称');
+  ).rejects.toThrow('Skill 格式无效');
+  await expect(
+    execute(
+      call('write_file', {path: 'skills/notes/refs/a.md', content: 'x'}),
+      signal,
+    ),
+  ).rejects.toThrow('请先创建 skills/notes/SKILL.md');
+  await expect(
+    execute(
+      call('write_file', {
+        path: 'skills/Bad/SKILL.md',
+        content: '---\nname: Bad\ndescription: 描述\n---\n# 正文',
+      }),
+      signal,
+    ),
+  ).rejects.toThrow('Skill 名称');
+  expect(await fileStorage.keys()).toEqual([]);
 });
 
-it('creates a valid Skill from the form fields and restores it from storage', async () => {
-  const description = '整理笔记：保留标题。\n---\n支持多行。';
-  const skill = createSkillPackage(
-    ' notes ',
-    description,
-    '# 工具\n\n整理笔记。',
+it('creates a skill through file tools and exposes it immediately', async () => {
+  const fresh = '---\nname: ideas\ndescription: 记录灵感\n---\n# 灵感\n';
+  const {execute} = createClientTools([], false, {
+    reloadSkills: () => useSkillsStore.getState().refresh(),
+  });
+  await execute(
+    call('write_file', {path: 'skills/ideas/SKILL.md', content: fresh}),
+    signal,
   );
-  const {install} = useSkillsStore.getState();
-  const installed = install(skill);
-  await expect(install(skill)).rejects.toThrow('正在导入');
-  await installed;
-  await useSkillsStore.getState().hydrate();
-  expect(useSkillsStore.getState().skills).toEqual([skill]);
-  expect(skill.description).toBe(description);
-  expect(skill.files['SKILL.md']).toContain('# 工具');
-  await expect(useSkillsStore.getState().install(skill)).rejects.toThrow(
-    '已导入',
-  );
-  expect(() => createSkillPackage('not a slug', description, '# 工具')).toThrow(
-    '名称须为',
-  );
-  expect(() => createSkillPackage('notes', description, ' ')).toThrow('正文');
+  expect(useSkillsStore.getState().skills).toEqual([
+    {name: 'ideas', description: '记录灵感', enabled: true},
+  ]);
+  await expect(
+    execute(call('read_file', {path: 'skills/ideas/SKILL.md'}), signal),
+  ).resolves.toMatchObject({text: expect.stringContaining('# 灵感')});
+  await expect(
+    execute(
+      call('write_file', {path: 'skills/ideas/notes.md', content: 'x'}),
+      signal,
+    ),
+  ).resolves.toEqual({text: '已保存 skills/ideas/notes.md'});
 });
 
 it('lists and safely creates, reads and edits workspace files', async () => {
@@ -329,8 +360,12 @@ it('publishes the Zod input schema and rejects undeclared arguments', async () =
 });
 
 it('finds files recursively with relative patterns and path pagination', async () => {
-  const enabled = parseSkillPackage('notes.zip', skillArchive);
-  const {definitions, execute} = createClientTools([enabled], false);
+  await seedSkill();
+  await useSkillsStore.getState().hydrate();
+  const {definitions, execute} = createClientTools(
+    useSkillsStore.getState().skills,
+    false,
+  );
   const run = async (args: Record<string, unknown>) =>
     JSON.parse((await execute(call('find_files', args), signal)).text);
   expect(definitions.map(tool => tool.function.name)).toEqual(
@@ -409,8 +444,11 @@ it('lists directory metadata and reports the total', async () => {
 });
 
 it('searches literal matches with line numbers and resumes within a file', async () => {
-  const skill = parseSkillPackage('notes.zip', skillArchive);
-  const {execute} = createClientTools([{...skill, enabled: false}], false);
+  await seedSkill();
+  const {execute} = createClientTools(
+    [{name: 'notes', description: '整理笔记', enabled: false}],
+    false,
+  );
   const run = async (args: Record<string, unknown>) =>
     JSON.parse(
       (await execute(call('search_text', {query: 'a.b', ...args}), signal))
@@ -566,7 +604,7 @@ it('finds and searches files in code mode and saves multiple artifacts', async (
     run(
       "return await tools.call('write_file', {path: 'skills/notes/SKILL.md', content: 'x'});",
     ),
-  ).rejects.toThrow('只能写入 workspace/');
+  ).rejects.toThrow('Skill 格式无效');
 });
 
 it('exposes UTF-8 and base64 helpers inside scripts', async () => {

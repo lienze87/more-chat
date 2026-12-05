@@ -1,7 +1,6 @@
-/** 已安装 Skill 的持久化模型。 */
-export interface SkillPackage {
+/** 由 `skills/<名称>/SKILL.md` 推导出的 Skill 目录项。 */
+export interface Skill {
   name: string;
   description: string;
   enabled: boolean;
-  files: Record<string, string>;
 }

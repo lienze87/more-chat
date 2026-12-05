@@ -8,6 +8,7 @@ import {
   conversation,
   lastStreamOptions,
   setup,
+  testFiles,
   turnsOf,
 } from '../support/chatEngine';
 
@@ -282,15 +283,10 @@ describe('chatEngine', () => {
     const samplePng =
       'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+aGhsAAAAASUVORK5CYII=';
     const {client, chat, engine, skills, abort} = await setup();
+    testFiles().set('skills/notes/SKILL.md', '# 整理笔记');
+    testFiles().set('skills/notes/example.png', samplePng);
     skills.useSkillsStore.setState({
-      skills: [
-        {
-          name: 'notes',
-          description: '整理笔记',
-          enabled: true,
-          files: {'SKILL.md': '# 整理笔记', 'example.png': samplePng},
-        },
-      ],
+      skills: [{name: 'notes', description: '整理笔记', enabled: true}],
     });
 
     const pending = engine.sendMessage('c1', '请整理笔记');

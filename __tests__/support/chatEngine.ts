@@ -12,6 +12,46 @@ jest.mock('../../src/adapters/api/chatClient', () => ({
   streamChatCompletion: jest.fn(),
 }));
 
+// 文件工具现在按真实路径读写 skills/ 与 workspace/，测试用同一份内存文件系统。
+jest.mock('../../src/adapters/files/fileStorage', () => {
+  const files = new Map<string, string>();
+  (
+    globalThis as typeof globalThis & {morechatTestFiles?: Map<string, string>}
+  ).morechatTestFiles = files;
+  return {
+    fileStorage: {
+      keys: async () => [...files.keys()],
+      read: async (path: string) => files.get(path),
+      write: async (path: string, value: string) => {
+        files.set(path, value);
+      },
+      remove: async (path: string) => {
+        files.delete(path);
+      },
+      rename: async (from: string, to: string, overwrite: boolean) => {
+        const value = files.get(from);
+        if (value === undefined) throw new Error('文件不存在。');
+        if (!overwrite && files.has(to)) throw new Error('文件已存在。');
+        files.set(to, value);
+        files.delete(from);
+      },
+      stat: async (path: string) => {
+        const value = files.get(path);
+        return value === undefined
+          ? undefined
+          : {size: new TextEncoder().encode(value).length};
+      },
+    },
+  };
+});
+
+/** 测试里的应用内文件，键是 workspace/ 或 skills/ 开头的完整路径。 */
+export function testFiles(): Map<string, string> {
+  return (
+    globalThis as typeof globalThis & {morechatTestFiles: Map<string, string>}
+  ).morechatTestFiles;
+}
+
 jest.mock('../../src/adapters/data/conversationLog/storage', () =>
   jest.requireActual('./conversationLogStorage').createLogStorageMock(),
 );

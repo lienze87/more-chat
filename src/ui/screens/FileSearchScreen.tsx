@@ -11,13 +11,14 @@ import type {NativeStackScreenProps} from '@react-navigation/native-stack';
 import {useSafeAreaInsets} from 'react-native-safe-area-context';
 import {describeError} from '../../adapters/api/errors';
 import {FILE_BROWSER_LIMITS} from '../../config/appConfig';
+import {useSkillsStore} from '../../features/extensions/skillsStore';
 import {createWorkspacePort} from '../../features/extensions/workspacePort';
 import {
   groupSearchResults,
   searchGroupLabel,
 } from '../../features/files/searchResults';
 import {
-  searchWorkspace,
+  searchAppFiles,
   type BrowseResult,
   type BrowserEntry,
 } from '../../features/files/workspaceBrowser';
@@ -48,7 +49,15 @@ export function FileSearchScreen({navigation}: Props) {
   const noticeTimer = useRef<ReturnType<typeof setTimeout> | undefined>(
     undefined,
   );
-  const workspace = useMemo(() => createWorkspacePort(), []);
+  const workspace = useMemo(
+    () =>
+      createWorkspacePort(() => useSkillsStore.getState().skills, {
+        onSkillChanged: async () => {
+          await useSkillsStore.getState().refresh();
+        },
+      }),
+    [],
+  );
 
   useEffect(() => {
     const timer = setTimeout(
@@ -81,7 +90,7 @@ export function FileSearchScreen({navigation}: Props) {
   const load = useCallback(() => {
     const needle = debounced.trim();
     return needle
-      ? searchWorkspace(workspace, needle)
+      ? searchAppFiles(workspace, needle)
       : Promise.resolve(EMPTY_RESULT);
   }, [debounced, workspace]);
   const {result, lastValue, reload} = useWorkspaceQuery(load);

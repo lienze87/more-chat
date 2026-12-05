@@ -94,6 +94,8 @@ async function runCompletion(params: {
         enabledWebToolCapabilities(settings).map(capability => capability.tool),
       ),
       web: createWebToolsClient({apiKey, baseUrl: settings.baseUrl}),
+      // 模型在同一个回合里新建或修改 Skill 后，后续读取要能看到最新目录。
+      reloadSkills: () => useSkillsStore.getState().refresh(),
     },
   );
   await chatRun.start({

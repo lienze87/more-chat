@@ -1,70 +1,34 @@
 import {create} from 'zustand';
-import {skillRepository} from '../../adapters/data/repositories/skillRepository';
-import type {SkillPackage} from '../../domain/skills/types';
-
-const installing = new Set<string>();
+import type {Skill} from '../../domain/skills/types';
+import {loadSkills} from './skillCatalog';
 
 interface SkillsState {
-  skills: SkillPackage[];
-  loading: boolean;
-  error: string | null;
+  /** 由 skills/ 下 SKILL.md 推导的目录，供工具提示词与读取权限使用。 */
+  skills: Skill[];
+  /** 启动时加载；失败时保留空目录。 */
   hydrate: () => Promise<void>;
-  install: (skill: SkillPackage) => Promise<void>;
-  toggle: (name: string) => Promise<void>;
-  remove: (name: string) => Promise<void>;
+  /** Skill 文件变化后静默刷新，返回最新目录。 */
+  refresh: () => Promise<Skill[]>;
 }
-
-const byName = (a: SkillPackage, b: SkillPackage) =>
-  a.name.localeCompare(b.name);
 
 export const useSkillsStore = create<SkillsState>()((set, get) => ({
   skills: [],
-  loading: true,
-  error: null,
 
   hydrate: async () => {
-    set({loading: true, error: null});
     try {
-      const skills = await skillRepository.load();
-      set({skills: skills.sort(byName)});
+      set({skills: await loadSkills()});
     } catch {
-      set({error: '无法读取本地 Skill，请重试。'});
-    } finally {
-      set({loading: false});
+      // 读取失败时不阻塞启动；后续写入会再次触发刷新。
     }
   },
 
-  install: async skill => {
-    const {name} = skill;
-    if (get().skills.some(item => item.name === name)) {
-      throw new Error(`已导入 ${name}，请先移除现有 Skill。`);
-    }
-    if (installing.has(name)) {
-      throw new Error(`正在导入 ${name}，请稍候。`);
-    }
-    installing.add(name);
+  refresh: async () => {
     try {
-      await skillRepository.save(skill);
-      set(state => ({skills: [...state.skills, skill].sort(byName)}));
-    } finally {
-      installing.delete(name);
+      const skills = await loadSkills();
+      set({skills});
+      return skills;
+    } catch {
+      return get().skills;
     }
-  },
-
-  toggle: async name => {
-    const skill = get().skills.find(item => item.name === name);
-    if (!skill) {
-      return;
-    }
-    const updated = {...skill, enabled: !skill.enabled};
-    await skillRepository.save(updated);
-    set(state => ({
-      skills: state.skills.map(item => (item.name === name ? updated : item)),
-    }));
-  },
-
-  remove: async name => {
-    await skillRepository.remove(name);
-    set(state => ({skills: state.skills.filter(item => item.name !== name)}));
   },
 }));

@@ -305,10 +305,6 @@ export function ChatScreen({navigation}: Props) {
         setDrawerVisible(false);
         navigation.navigate('Files');
       }}
-      onOpenSkills={() => {
-        setDrawerVisible(false);
-        navigation.navigate('Extensions');
-      }}
       onOpenSettings={openSettings}
     />
   );

@@ -1,6 +1,7 @@
 import {toByteArray} from 'base64-js';
 import {strToU8} from 'fflate';
 import {
+  APP_ROOT,
   FILE_LIMITS,
   SKILLS_ROOT,
   WORKSPACE_ROOT as WORKSPACE,
@@ -10,8 +11,21 @@ import {
   searchFileText,
   type SearchCursor,
 } from './fileSearch';
-import {imageMimeType, isTextPath, localPath, relativePath} from './filePaths';
+import {
+  imageMimeType,
+  isTextPath,
+  localPath,
+  relativePath,
+  skillPathParts,
+} from './filePaths';
 import {FileToolError} from './fileToolError';
+import {
+  SKILL_MANIFEST,
+  SKILL_NAME_RULE,
+  SkillFormatError,
+  isSkillName,
+  parseSkillManifest,
+} from './skillFile';
 
 interface FileStat {
   size: number;
@@ -20,7 +34,8 @@ interface FileStat {
 
 export interface FileToolWorkspace {
   listWorkspacePaths: () => Promise<string[]>;
-  skillPaths: readonly string[];
+  /** skills/ 下的文件路径，按调用方的访问级别过滤。 */
+  listSkillPaths: () => Promise<string[]>;
   read: (path: string) => Promise<string | undefined>;
   write: (path: string, content: string) => Promise<void>;
   remove: (path: string) => Promise<void>;
@@ -59,25 +74,118 @@ function resolveDirectoryPath(path: string): string {
   return path === '.' ? path : resolvePath(path.replace(/\/$/, ''));
 }
 
-function workspaceTextPath(path: string): string {
+function skillNameError(name: string): FileToolError {
+  return new FileToolError(`${SKILL_NAME_RULE}：${name}`);
+}
+
+/** 写入与编辑的目标：workspace/ 和 skills/ 都可写，清单内容在保存前校验。 */
+function writableTextPath(path: string): string {
   const target = textPath(path);
-  if (!target.startsWith(`${WORKSPACE}/`)) {
-    throw new FileToolError('只能写入 workspace/ 下的文件，skills/ 为只读。');
+  const skill = skillPathParts(target);
+  if (skill && !isSkillName(skill.name)) {
+    throw skillNameError(skill.name);
   }
   return target;
 }
 
-function workspaceTarget(path: string, action: string): string {
-  const target = resolvePath(path);
-  if (target === WORKSPACE) {
-    throw new FileToolError('不能操作工作区根目录。');
+interface DeleteTargetInfo {
+  target: string;
+  /** 删除清单文件等于删除整个 Skill，不需要调用方再设置 recursive。 */
+  impliedRecursive: boolean;
+}
+
+/** 删除目标：允许整个 Skill 目录；删除清单文件等于删除整个 Skill。 */
+function deletionTarget(path: string): DeleteTargetInfo {
+  const target = resolvePath(path.replace(/\/$/, ''));
+  if (target === WORKSPACE || target === SKILLS_ROOT) {
+    throw new FileToolError('不能操作根目录（.、workspace/、skills/）。');
   }
-  if (!target.startsWith(`${WORKSPACE}/`)) {
-    throw new FileToolError(
-      `只能${action} workspace/ 下的文件，skills/ 为只读。`,
-    );
+  if (!target.startsWith(`${SKILLS_ROOT}/`)) {
+    if (!target.startsWith(`${WORKSPACE}/`)) {
+      throw new FileToolError('请指定 workspace/ 或 skills/ 下的文件。');
+    }
+    return {target, impliedRecursive: false};
+  }
+  const [name, ...parts] = target.slice(SKILLS_ROOT.length + 1).split('/');
+  if (!isSkillName(name)) {
+    throw skillNameError(name);
+  }
+  return parts.join('/') === SKILL_MANIFEST
+    ? {target: `${SKILLS_ROOT}/${name}`, impliedRecursive: true}
+    : {target, impliedRecursive: false};
+}
+
+/** 移动目标：两个目录区之间互不移动，清单文件本身不能移动或重命名。 */
+function movableTarget(path: string): string {
+  const target = resolvePath(path);
+  if (target === WORKSPACE || target === SKILLS_ROOT) {
+    throw new FileToolError('不能操作根目录（.、workspace/、skills/）。');
+  }
+  if (!target.startsWith(`${SKILLS_ROOT}/`)) {
+    if (!target.startsWith(`${WORKSPACE}/`)) {
+      throw new FileToolError('请指定 workspace/ 或 skills/ 下的文件。');
+    }
+    return target;
+  }
+  const skill = skillPathParts(target);
+  if (!skill) {
+    const name = target.slice(SKILLS_ROOT.length + 1);
+    throw isSkillName(name)
+      ? new FileToolError('暂不支持移动 Skill 目录。')
+      : skillNameError(name);
+  }
+  if (!isSkillName(skill.name)) {
+    throw skillNameError(skill.name);
+  }
+  if (skill.relative === SKILL_MANIFEST) {
+    throw new FileToolError('SKILL.md 是 Skill 的清单文件，不能移动或重命名。');
   }
   return target;
+}
+
+/** 把 Skill 格式错误翻成可以直接展示的工具错误。 */
+function skillFormatError(error: unknown): FileToolError {
+  if (error instanceof SkillFormatError) {
+    return new FileToolError(`Skill 格式无效：${error.message}`);
+  }
+  return new FileToolError('Skill 格式无效，请检查 SKILL.md。', {cause: error});
+}
+
+async function assertSkillManifest(
+  workspace: FileToolWorkspace,
+  name: string,
+): Promise<void> {
+  const path = `${SKILLS_ROOT}/${name}/${SKILL_MANIFEST}`;
+  const content = await readValue(workspace, path);
+  if (content === undefined) {
+    throw new FileToolError(`请先创建 ${path}。`);
+  }
+  try {
+    parseSkillManifest(content, name);
+  } catch (error) {
+    throw skillFormatError(error);
+  }
+}
+
+/** 写 skills/ 之前确认格式：清单直接校验，参考文件要求同一 Skill 已有合法清单。 */
+async function validateSkillWrite(
+  workspace: FileToolWorkspace,
+  path: string,
+  content: string,
+): Promise<void> {
+  const skill = skillPathParts(path);
+  if (!skill) {
+    return;
+  }
+  if (skill.relative === SKILL_MANIFEST) {
+    try {
+      parseSkillManifest(content, skill.name);
+    } catch (error) {
+      throw skillFormatError(error);
+    }
+    return;
+  }
+  await assertSkillManifest(workspace, skill.name);
 }
 
 function textPath(path: string): string {
@@ -107,6 +215,14 @@ async function listWorkspace(workspace: FileToolWorkspace) {
   }
 }
 
+async function listSkills(workspace: FileToolWorkspace) {
+  try {
+    return await workspace.listSkillPaths();
+  } catch (cause) {
+    throw new FileToolError('无法检查 Skill 文件，请重试。', {cause});
+  }
+}
+
 async function readValue(workspace: FileToolWorkspace, path: string) {
   try {
     return await workspace.read(path);
@@ -128,7 +244,7 @@ async function readExistingFile(
   }
   const paths = path.startsWith(`${WORKSPACE}/`)
     ? await listWorkspace(workspace)
-    : workspace.skillPaths;
+    : await listSkills(workspace);
   checkCancellation(signal);
   if (paths.some(file => file.startsWith(`${path}/`))) {
     throw new FileToolError(`目标是目录，无法按文件读取：${path}`);
@@ -141,13 +257,13 @@ export async function listDirectoryChildren(
   workspace: FileToolWorkspace,
 ) {
   const directory = resolveDirectoryPath(path);
-  const prefix = directory === '.' ? '' : `${directory}/`;
+  const prefix = directory === APP_ROOT ? '' : `${directory}/`;
   const paths =
-    directory === '.'
+    directory === APP_ROOT
       ? [`${SKILLS_ROOT}/`, `${WORKSPACE}/`]
       : directory.split('/')[0] === WORKSPACE
         ? await listWorkspace(workspace)
-        : workspace.skillPaths;
+        : await listSkills(workspace);
   const children = new Map<string, 'file' | 'directory'>();
   for (const file of paths) {
     if (file.startsWith(prefix)) {
@@ -155,7 +271,10 @@ export async function listDirectoryChildren(
       children.set(name, rest.length ? 'directory' : 'file');
     }
   }
-  if (!children.size && !['.', WORKSPACE, SKILLS_ROOT].includes(directory)) {
+  if (
+    !children.size &&
+    ![APP_ROOT, WORKSPACE, SKILLS_ROOT].includes(directory)
+  ) {
     throw new FileToolError(`目录不存在：${directory}`);
   }
   return {directory, children: [...children]};
@@ -230,13 +349,14 @@ async function matchingPaths(
   const directory = resolveDirectoryPath(path);
   const root = directory.split('/')[0];
   const matches = matchFilePattern(normalizePath(pattern));
-  const prefix = directory === '.' ? '' : `${directory}/`;
-  const paths =
-    root === SKILLS_ROOT
-      ? workspace.skillPaths
-      : await listWorkspace(workspace);
-  const scoped = directory === '.' ? paths.concat(workspace.skillPaths) : paths;
-  if (!['.', WORKSPACE, SKILLS_ROOT].includes(directory)) {
+  const prefix = directory === APP_ROOT ? '' : `${directory}/`;
+  const scoped =
+    directory === APP_ROOT
+      ? (await listWorkspace(workspace)).concat(await listSkills(workspace))
+      : root === SKILLS_ROOT
+        ? await listSkills(workspace)
+        : await listWorkspace(workspace);
+  if (![APP_ROOT, WORKSPACE, SKILLS_ROOT].includes(directory)) {
     const directoryPrefix = `${directory}/`;
     if (scoped.includes(directory)) {
       throw new FileToolError(`目标是文件，无法作为目录检索：${directory}`);
@@ -282,7 +402,9 @@ async function deletionPaths(
   workspace: FileToolWorkspace,
   target: string,
 ): Promise<string[]> {
-  const paths = await listWorkspace(workspace);
+  const paths = target.startsWith(`${SKILLS_ROOT}/`)
+    ? await listSkills(workspace)
+    : await listWorkspace(workspace);
   return paths
     .filter(file => file === target || file.startsWith(`${target}/`))
     .sort();
@@ -307,9 +429,9 @@ export async function planDeletion(
   {path, recursive}: DeleteTarget,
   workspace: FileToolWorkspace,
 ): Promise<readonly string[]> {
-  const target = workspaceTarget(path.replace(/\/$/, ''), '删除');
+  const {target, impliedRecursive} = deletionTarget(path.replace(/\/$/, ''));
   const affected = await deletionPaths(workspace, target);
-  validateDeletion(target, recursive, affected);
+  validateDeletion(target, recursive || impliedRecursive, affected);
   return affected;
 }
 
@@ -319,11 +441,11 @@ export async function deletePath(
   signal: AbortSignal,
   confirmedPaths?: readonly string[],
 ) {
-  const target = workspaceTarget(path.replace(/\/$/, ''), '删除');
+  const {target, impliedRecursive} = deletionTarget(path.replace(/\/$/, ''));
   return runMutation(signal, async () => {
     const affected = await deletionPaths(workspace, target);
     checkCancellation(signal);
-    validateDeletion(target, recursive, affected);
+    validateDeletion(target, recursive || impliedRecursive, affected);
     if (
       confirmedPaths &&
       (affected.length !== confirmedPaths.length ||
@@ -353,13 +475,19 @@ export async function movePath(
   workspace: FileToolWorkspace,
   signal: AbortSignal,
 ) {
-  const source = workspaceTarget(from, '移动');
-  const target = workspaceTarget(to, '移动到');
+  const source = movableTarget(from);
+  const target = movableTarget(to);
   if (source === target) {
     throw new FileToolError('源路径和目标路径相同。');
   }
+  const skills = source.startsWith(`${SKILLS_ROOT}/`);
+  if (skills !== target.startsWith(`${SKILLS_ROOT}/`)) {
+    throw new FileToolError('不能在工作区与技能目录之间移动文件。');
+  }
   return runMutation(signal, async () => {
-    const paths = await listWorkspace(workspace);
+    const paths = skills
+      ? await listSkills(workspace)
+      : await listWorkspace(workspace);
     checkCancellation(signal);
     if (!paths.includes(source)) {
       if (paths.some(file => file.startsWith(`${source}/`))) {
@@ -378,6 +506,10 @@ export async function movePath(
       throw new FileToolError(
         `目标文件已存在，请设置 overwrite: true：${target}`,
       );
+    }
+    const targetSkill = skillPathParts(target);
+    if (targetSkill) {
+      await assertSkillManifest(workspace, targetSkill.name);
     }
     try {
       await workspace.rename(source, target, overwrite);
@@ -504,7 +636,7 @@ function checkWriteContent(content: string): number {
   return bytes;
 }
 
-// 整个工作区串行写入，因为父子路径也可能互相冲突。
+// 应用内文件串行写入，因为父子路径也可能互相冲突。
 let pendingMutation = Promise.resolve();
 function runMutation<T>(signal: AbortSignal, operation: () => Promise<T>) {
   const run = pendingMutation.then(() => {
@@ -544,10 +676,12 @@ export async function writeTextFile(
   signal: AbortSignal,
   maxBytes = Number.POSITIVE_INFINITY,
 ) {
-  const target = workspaceTextPath(path);
+  const target = writableTextPath(path);
   const bytes = checkWriteContent(content);
   return runMutation(signal, async () => {
-    const paths = await listWorkspace(workspace);
+    const paths = target.startsWith(`${SKILLS_ROOT}/`)
+      ? await listSkills(workspace)
+      : await listWorkspace(workspace);
     checkCancellation(signal);
     if (
       paths.some(
@@ -571,6 +705,8 @@ export async function writeTextFile(
         `本次脚本写入总量将超过 ${FILE_LIMITS.maxWriteBytesPerScript / 1024} KB 上限，请分次执行。`,
       );
     }
+    await validateSkillWrite(workspace, target, content);
+    checkCancellation(signal);
     await saveText(workspace, target, content, signal);
     return {path: target, changed: true, bytes};
   });
@@ -626,7 +762,7 @@ export async function editTextFile(
   workspace: FileToolWorkspace,
   signal: AbortSignal,
 ) {
-  const target = workspaceTextPath(path);
+  const target = writableTextPath(path);
   return runMutation(signal, async () => {
     const original = requireText(
       await readExistingFile(workspace, target, signal),
@@ -637,6 +773,8 @@ export async function editTextFile(
       return {path: target, changed: false, replaced: result.replaced};
     }
     checkWriteContent(result.content);
+    await validateSkillWrite(workspace, target, result.content);
+    checkCancellation(signal);
     await saveText(workspace, target, result.content, signal);
     return {path: target, changed: true, replaced: result.replaced};
   });

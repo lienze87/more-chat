@@ -1,78 +1,64 @@
-import {skillRepository} from '../../src/adapters/data/repositories/skillRepository';
+import type {Skill} from '../../src/domain/skills/types';
+import {loadSkills} from '../../src/features/extensions/skillCatalog';
 import {useSkillsStore} from '../../src/features/extensions/skillsStore';
-import type {SkillPackage} from '../../src/domain/skills/types';
 
-jest.mock('../../src/adapters/data/repositories/skillRepository', () => ({
-  skillRepository: {
-    load: jest.fn(),
-    save: jest.fn(),
-    remove: jest.fn(),
-  },
+jest.mock('../../src/features/extensions/skillCatalog', () => ({
+  loadSkills: jest.fn(),
 }));
 
-const skill = (
-  name: string,
-  overrides: Partial<SkillPackage> = {},
-): SkillPackage => ({
+const skill = (name: string, overrides: Partial<Skill> = {}): Skill => ({
   name,
-  description: `${name} description`,
+  description: `${name} 描述`,
   enabled: true,
-  files: {'SKILL.md': `# ${name}`},
   ...overrides,
 });
 
 describe('useSkillsStore', () => {
   beforeEach(() => {
     jest.clearAllMocks();
-    useSkillsStore.setState({skills: [], loading: false, error: null});
+    useSkillsStore.setState({skills: []});
   });
 
-  it('hydrates and sorts skills by name', async () => {
-    jest
-      .mocked(skillRepository.load)
-      .mockResolvedValue([skill('zeta'), skill('alpha')]);
+  it('hydrates the catalog from loadSkills', async () => {
+    jest.mocked(loadSkills).mockResolvedValue([skill('zeta'), skill('alpha')]);
 
     await useSkillsStore.getState().hydrate();
 
     expect(useSkillsStore.getState().skills.map(item => item.name)).toEqual([
-      'alpha',
       'zeta',
+      'alpha',
     ]);
-    expect(useSkillsStore.getState().loading).toBe(false);
   });
 
-  it('keeps the previous list and reports a load error', async () => {
+  it('keeps the previous catalog when hydration fails', async () => {
     useSkillsStore.setState({skills: [skill('stale')]});
-    jest.mocked(skillRepository.load).mockRejectedValue(new Error('disk'));
+    jest.mocked(loadSkills).mockRejectedValue(new Error('disk'));
 
     await useSkillsStore.getState().hydrate();
 
-    expect(useSkillsStore.getState().error).toContain('无法读取本地 Skill');
     expect(useSkillsStore.getState().skills.map(item => item.name)).toEqual([
       'stale',
     ]);
   });
 
-  it('installs, toggles and removes through the repository', async () => {
-    const notes = skill('notes');
-    await useSkillsStore.getState().install(notes);
+  it('returns the refreshed catalog and keeps the old one on failure', async () => {
+    jest
+      .mocked(loadSkills)
+      .mockResolvedValue([skill('notes', {enabled: false})]);
 
-    expect(skillRepository.save).toHaveBeenCalledWith(notes);
-    expect(useSkillsStore.getState().skills).toEqual([notes]);
+    await expect(useSkillsStore.getState().refresh()).resolves.toEqual([
+      skill('notes', {enabled: false}),
+    ]);
+    expect(useSkillsStore.getState().skills).toEqual([
+      skill('notes', {enabled: false}),
+    ]);
 
-    await expect(useSkillsStore.getState().install(notes)).rejects.toThrow(
-      '已导入 notes',
-    );
-
-    await useSkillsStore.getState().toggle('notes');
-    expect(skillRepository.save).toHaveBeenCalledWith({
-      ...notes,
-      enabled: false,
-    });
-    expect(useSkillsStore.getState().skills[0].enabled).toBe(false);
-
-    await useSkillsStore.getState().remove('notes');
-    expect(skillRepository.remove).toHaveBeenCalledWith('notes');
-    expect(useSkillsStore.getState().skills).toEqual([]);
+    jest.mocked(loadSkills).mockRejectedValue(new Error('disk'));
+    await expect(useSkillsStore.getState().refresh()).resolves.toEqual([
+      skill('notes', {enabled: false}),
+    ]);
+    expect(useSkillsStore.getState().skills).toEqual([
+      skill('notes', {enabled: false}),
+    ]);
   });
 });

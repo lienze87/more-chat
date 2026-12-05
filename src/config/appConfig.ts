@@ -58,6 +58,8 @@ export const JAVASCRIPT_LIMITS = {
 
 export const WORKSPACE_ROOT = 'workspace';
 export const SKILLS_ROOT = 'skills';
+/** 应用内文件根目录；模型工具用 `.` 表示。 */
+export const APP_ROOT = '.';
 
 export const FILE_LIMITS = {
   maxPathBytes: 170,
@@ -111,18 +113,10 @@ export const ASK_USER_LIMITS = {
   timeoutMs: 60_000,
 } as const;
 
-const SKILL_FILE_BYTES = 1024 * 1024;
+/** SKILL.md frontmatter 的格式限制；文件本身就是 Skill 的唯一事实来源。 */
 export const SKILL_LIMITS = {
-  maxFileBytes: SKILL_FILE_BYTES,
-  maxPackageBytes: 4 * SKILL_FILE_BYTES,
-  maxPackageFiles: 256,
-  maxImportBytes: 4 * 1024 * 1024,
   maxNameLength: 64,
   maxDescriptionLength: 1024,
-  // GitHub Contents API 的单目录响应上限。
-  githubMaxDirectoryEntries: 1_000,
-  githubImportTimeoutMs: 45_000,
-  githubDownloadBatchSize: 8,
 } as const;
 
 export const PERSISTENCE_INTERVALS = {

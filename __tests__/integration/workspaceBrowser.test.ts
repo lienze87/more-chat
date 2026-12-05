@@ -7,9 +7,10 @@ import {
 import {FileToolError} from '../../src/features/extensions/fileToolError';
 import {
   browseDirectory,
+  parentDirectory,
   renameFile,
   renameTarget,
-  searchWorkspace,
+  searchAppFiles,
 } from '../../src/features/files/workspaceBrowser';
 import {createTestWorkspace} from '../support/fileWorkspace';
 
@@ -65,6 +66,18 @@ describe('browseDirectory', () => {
     expect(stat).not.toHaveBeenCalledWith(`workspace/f${limit - 1}.md`);
   });
 
+  it('lists the skill and workspace roots at the app root', async () => {
+    const {workspace} = createTestWorkspace({
+      'workspace/a.md': 'a',
+      'skills/notes/SKILL.md': 'b',
+    });
+    const result = await browseDirectory(workspace, '.');
+    expect(result.entries).toEqual([
+      {path: 'skills', name: 'skills', type: 'directory'},
+      {path: 'workspace', name: 'workspace', type: 'directory'},
+    ]);
+  });
+
   it('supports a trailing slash and rejects a missing directory', async () => {
     const {workspace} = createTestWorkspace({'workspace/a.md': 'a'});
     await expect(
@@ -76,41 +89,65 @@ describe('browseDirectory', () => {
   });
 });
 
-describe('searchWorkspace', () => {
-  it('matches relative paths case-insensitively', async () => {
+describe('searchAppFiles', () => {
+  it('matches relative paths case-insensitively across roots', async () => {
     const {workspace} = createTestWorkspace({
       'workspace/reports/Weekly.md': 'a',
       'workspace/reports/notes.txt': 'b',
       'workspace/other.md': 'c',
+      'skills/notes/SKILL.md': 'd',
     });
-    const result = await searchWorkspace(workspace, 'WEEKLY');
+    const result = await searchAppFiles(workspace, 'WEEKLY');
     expect(result.total).toBe(1);
     expect(result.entries[0]).toMatchObject({
       path: 'workspace/reports/Weekly.md',
       kind: 'markdown',
     });
+    const skill = await searchAppFiles(workspace, 'skill.md');
+    expect(skill.entries).toEqual([
+      {
+        path: 'skills/notes/SKILL.md',
+        name: 'SKILL.md',
+        type: 'file',
+        kind: 'markdown',
+      },
+    ]);
   });
 
   it('returns an empty result for a blank query', async () => {
     const {workspace} = createTestWorkspace({'workspace/a.md': 'a'});
-    await expect(searchWorkspace(workspace, '   ')).resolves.toEqual({
+    await expect(searchAppFiles(workspace, '   ')).resolves.toEqual({
       entries: [],
       total: 0,
       truncated: false,
     });
   });
 
-  it('ignores the internal workspace prefix when matching', async () => {
+  it('ignores the internal roots when matching', async () => {
     const {workspace} = createTestWorkspace({
       'workspace/a.md': 'a',
       'workspace/reports/weekly.md': 'b',
+      'skills/notes/SKILL.md': 'c',
     });
-    await expect(
-      searchWorkspace(workspace, 'workspace'),
-    ).resolves.toMatchObject({total: 0});
-    await expect(searchWorkspace(workspace, 'reports')).resolves.toMatchObject({
+    await expect(searchAppFiles(workspace, 'workspace')).resolves.toMatchObject(
+      {total: 0},
+    );
+    await expect(searchAppFiles(workspace, 'reports')).resolves.toMatchObject({
       total: 1,
     });
+    await expect(searchAppFiles(workspace, 'skills')).resolves.toMatchObject({
+      total: 0,
+    });
+  });
+});
+
+describe('parentDirectory', () => {
+  it('stops at the app root for top-level folders', () => {
+    expect(parentDirectory('skills')).toBe('.');
+    expect(parentDirectory('workspace')).toBe('.');
+    expect(parentDirectory('.')).toBe('.');
+    expect(parentDirectory('workspace/reports')).toBe('workspace');
+    expect(parentDirectory('skills/notes/refs')).toBe('skills/notes');
   });
 });
 
