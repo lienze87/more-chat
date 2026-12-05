@@ -394,14 +394,15 @@ export function ChatScreen({navigation}: Props) {
             />
             {!following && !showWelcome ? (
               // 背景与边框放在外层，按压时只让图标变淡，避免浮层变半透明透出消息文字。
+              // 聊天页底色是 surface，浮层用 accentSoft 才能在浅色下与背景分离。
               <View
                 style={[
                   styles.jumpToLatest,
                   {
                     right: theme.spacing.lg,
                     bottom: theme.spacing.md,
-                    backgroundColor: theme.colors.surface,
-                    borderColor: theme.colors.borderStrong,
+                    backgroundColor: theme.colors.accentSoft,
+                    borderColor: theme.colors.accentBorder,
                     borderRadius: theme.radius.pill,
                   },
                 ]}
@@ -409,7 +410,7 @@ export function ChatScreen({navigation}: Props) {
                 <IconButton
                   name="chevronDown"
                   accessibilityLabel="回到最新"
-                  tone="primary"
+                  tone="accent"
                   iconSize={theme.iconSize.lg}
                   onPress={resumeFollowing}
                 />

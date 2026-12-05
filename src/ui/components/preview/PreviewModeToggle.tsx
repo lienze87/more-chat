@@ -44,7 +44,7 @@ export function PreviewModeToggle({
           borderRadius: radius.pill,
           backgroundColor: colors.surface,
           borderColor: colors.border,
-          shadowColor: colors.text,
+          shadowColor: colors.shadow,
           opacity: pressed ? 0.78 : 1,
         },
       ]}
