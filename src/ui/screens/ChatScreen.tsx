@@ -15,18 +15,16 @@ import type {RootStackParamList} from '../navigation/types';
 import {
   clearMessages,
   deleteConversation,
-  regenerateFrom,
-  retryFailedReply,
-  sendMessage,
-  stopStreaming,
-} from '../../features/chat/chatEngine';
-import {
   isConversationBlocked,
   latestConversationId,
+  regenerateFrom,
+  retryFailedReply,
+  RunCommitError,
+  sendMessage,
   sortConversationsByRecency,
+  stopStreaming,
   useChatStore,
-} from '../../features/chat/chatStore';
-import {RunCommitError} from '../../features/chat/chatRun';
+} from '../../features/chat/chatRuntime';
 import {useSettingsStore} from '../../features/settings/settingsStore';
 import {MissingApiKeyError, describeError} from '../../adapters/api/errors';
 import {showAlert} from '../primitives/dialogStore';
@@ -191,7 +189,7 @@ export function ChatScreen({navigation}: Props) {
       if (!text || !conversation || isStreaming) {
         return;
       }
-      // 另一个对话还在流式生成时，chatEngine 会拒绝新请求，这里提前给出提示。
+      // 另一个对话还在流式生成时，chatRuntime 会拒绝新请求，这里提前给出提示。
       const running = useChatStore.getState().streaming;
       if (running && running.conversationId !== conversation.id) {
         showAlert('正在生成回答', '另一个对话仍在生成，请先停止再发送。');

@@ -18,9 +18,9 @@ import {scheduleOnRN} from 'react-native-worklets';
 import {CHAT_LIMITS} from '../../config/appConfig';
 import type {Conversation} from '../../domain/chat/types';
 import {
-  useChatStore,
   sortConversationsByRecency,
-} from '../../features/chat/chatStore';
+  useChatStore,
+} from '../../features/chat/chatRuntime';
 import {exportConversationJournal} from '../../features/chat/exportConversationJournal';
 import {AppText} from '../primitives/AppText';
 import {Divider} from '../primitives/Divider';

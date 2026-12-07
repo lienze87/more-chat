@@ -253,7 +253,10 @@ describe('chatEngine', () => {
     await second;
     expect(
       chat.useChatStore.getState().conversations[0].messages.at(-1),
-    ).toMatchObject({status: 'complete', content: '当前回复'});
+    ).toMatchObject({
+      status: 'complete',
+      content: '当前回复',
+    });
   });
 
   it('ends an unsupported client tool call as a retryable failure', async () => {

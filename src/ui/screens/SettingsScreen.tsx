@@ -9,8 +9,10 @@ import {
   type ThemeMode,
 } from '../../domain/settings/types';
 import {MODEL_PRESETS} from '../../domain/settings/models';
-import {useChatStore} from '../../features/chat/chatStore';
-import {deleteAllConversations} from '../../features/chat/chatEngine';
+import {
+  deleteAllConversations,
+  useChatStore,
+} from '../../features/chat/chatRuntime';
 import {
   flushSettings,
   useSettingsStore,

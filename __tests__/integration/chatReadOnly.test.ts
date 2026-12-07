@@ -20,12 +20,12 @@ function event(position: number, payload: unknown): string {
 
 it('hydrates and finalizes without writing when the page is read-only', async () => {
   let modules!: {
-    store: typeof import('../../src/features/chat/chatStore');
+    store: typeof import('../../src/features/chat/chatRuntime');
     storage: ReturnType<typeof createLogStorageMock>;
   };
   jest.isolateModules(() => {
     modules = {
-      store: jest.requireActual('../../src/features/chat/chatStore'),
+      store: jest.requireActual('../../src/features/chat/chatRuntime'),
       storage: jest.requireMock(
         '../../src/adapters/data/conversationLog/storage',
       ),

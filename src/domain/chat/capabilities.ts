@@ -10,9 +10,7 @@ import type {Settings} from '../settings/types';
 export type WebToolName = 'web_search' | 'web_fetch';
 
 export interface WebToolCapability {
-  /** 客户端 function calling 的工具名。 */
   tool: WebToolName;
-  /** 设置页对应的开关。 */
   setting: 'webSearch' | 'readUrl';
   /** 写入 `<env_info>` 的可用能力名称。 */
   label: string;

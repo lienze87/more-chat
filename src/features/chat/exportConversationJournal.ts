@@ -4,7 +4,7 @@ import {
   CONVERSATION_EVENT_VERSION,
   type ConversationEvent,
 } from '../../domain/chat/conversationEvent';
-import {readConversationFacts} from './chatStore';
+import {readConversationFacts} from './chatRuntime';
 
 function diagnosticEvent(event: ConversationEvent) {
   const {payload, ...envelope} = event;
