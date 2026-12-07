@@ -32,8 +32,9 @@ MoreChat 是使用 TypeScript、React Native 和 Expo 构建的单包应用，An
 
 - 使用 Node.js 与 pnpm 执行仓库脚本。Node.js 最低版本见 `package.json` 的 `engines`，pnpm 版本与 CI 对齐。
 - 文档改动用 `git diff --check` 与 `pnpm exec oxfmt --check <文件>` 验证，并核对新增的相对链接。
-- 测试统一放在 `__tests__`：`unit/` 单元、`integration/` 集成、`e2e/` Maestro Flow。单点行为改动运行 `pnpm test --runInBand <测试文件>`，按类型跑用 `pnpm test:unit` 或 `pnpm test:integration`；跨模块改动按需执行 `pnpm arch`、`pnpm typecheck` 或完整的 `pnpm check`。
+- 测试统一放在 `__tests__`：`unit/` 单元、`integration/` 集成、`e2e/` Maestro Flow、`web/` Playwright。单点行为改动运行 `pnpm test --runInBand <测试文件>`，按类型跑用 `pnpm test:unit` 或 `pnpm test:integration`；跨模块改动按需执行 `pnpm arch`、`pnpm typecheck` 或完整的 `pnpm check`。
 - 端到端测试使用 [Maestro](docs/E2E_TESTING.md)：`pnpm test:e2e` 跑冒烟 Flow，`pnpm test:e2e:live` 会发起真实 DeepSeek 请求。改关键交互时同步补 `testID` 与 `__tests__/e2e/flows`。
+- 浏览器交互用 [Playwright](https://playwright.dev)：`pnpm test:web` 先 `expo export --platform web` 再用 Chromium 驱动静态产物，用于验证只在 Web 成立的交互（弹层点击、搜索状态、导航）。用例放 `__tests__/web/*.spec.ts`，不进 Jest。本机 Playwright 版本为 `1.63.0`，与已缓存的 chromium 1243 对齐；换机器需先执行 `pnpm exec playwright install chromium`。
 - [CI](.github/workflows/ci.yml) 执行 Android 和 Web 的 Expo 导出。改动 Metro、运行时依赖或平台适配时，先在本地导出受影响的平台。需要确认设备行为时执行真机或模拟器验证，并在交付时区分导出与设备实测。
 - `typecheck` 等短检查约 30 秒没有有效进展时，确认进程状态并停止挂起的命令。记录命令和未验证项，继续完成可运行的针对性检查。以退出状态判断已完成检查的结果。
 
