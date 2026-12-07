@@ -85,7 +85,11 @@ describe('presentWebToolCall', () => {
   it('tolerates incomplete or malformed tool data', () => {
     expect(
       presentWebToolCall(call({argumentsText: 'not json', result: 'not json'})),
-    ).toEqual({title: '联网搜索', detail: undefined, sources: []});
+    ).toEqual({
+      title: '联网搜索',
+      detail: undefined,
+      sources: [],
+    });
   });
 });
 
