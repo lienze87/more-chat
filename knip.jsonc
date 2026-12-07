@@ -3,7 +3,14 @@
 
   // Expo 由 app.json 的 main -> index.js -> App.tsx 启动；显式声明入口，
   // 避免 knip 把根组件误判为孤立文件。
-  "entry": ["App.tsx"],
+  // Playwright 的配置、用例与静态服务器只在测试时使用，也不会被 import，
+  // 同样需要声明为入口，否则会被当成无引用文件。
+  "entry": [
+    "App.tsx",
+    "playwright.config.ts",
+    "__tests__/web/**/*.spec.ts",
+    "scripts/serve-web-static.mjs",
+  ],
 
   // 构建产物与原生工程目录均已写入 .gitignore，knip 会自动忽略，无需重复配置。
 
