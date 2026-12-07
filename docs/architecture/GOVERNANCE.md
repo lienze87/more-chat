@@ -68,22 +68,23 @@ App.tsx
 
 ## 单一事实来源
 
-| 关注点                       | 权威位置                                                     | 主要调用方                              |
-| ---------------------------- | ------------------------------------------------------------ | --------------------------------------- |
-| 运行时常量、限额、存储 key   | `src/config/appConfig.ts`                                    | 全仓库                                  |
-| 默认系统提示词               | `src/config/defaultSystemPrompt.ts`                          | `requestBuilder`                        |
-| 消息 / 工具 / 会话模型       | `src/domain/chat/schema.ts`（`types.ts` 为类型重导出入口）   | features、adapters、ui                  |
-| 设置默认值与枚举             | `src/domain/settings/types.ts`、`options.ts`、`normalize.ts` | 设置页、请求构造                        |
-| 模型目录与能力               | `src/domain/settings/models.ts`                              | 设置页、`chatRuntime`、`requestBuilder` |
-| 网页工具能力                 | `src/domain/chat/capabilities.ts`                            | 工具注册、`env_info`                    |
-| 引用编号与 Markdown 标记     | `src/domain/chat/citations.ts`                               | `MarkdownText`、`CitationSources`       |
-| 应用内路径规则               | `src/features/extensions/filePaths.ts`                       | 文件工具、预览、Markdown 链接           |
-| 应用内文件读取               | `src/features/extensions/appFiles.ts`                        | 文件工具、文件预览                      |
-| 客户端工具契约（Zod schema） | `src/features/extensions/toolDefinitions.ts`                 | 工具声明、参数校验、脚本白名单          |
-| 事件契约与结构校验           | `src/domain/chat/conversationEvent.ts`                       | 冷启动重放、诊断导出                    |
-| Skill 格式与目录             | `src/features/extensions/skillFile.ts`、`skillCatalog.ts`    | 文件工具、文件预览、`skillsStore`       |
-| 设计令牌                     | `src/ui/theme/tokens.ts`                                     | 全部 UI                                 |
-| 架构边界                     | `scripts/check-architecture.mjs`                             | `pnpm arch`、CI                         |
+| 关注点                       | 权威位置                                                     | 主要调用方                                 |
+| ---------------------------- | ------------------------------------------------------------ | ------------------------------------------ |
+| 运行时常量、限额、存储 key   | `src/config/appConfig.ts`                                    | 全仓库                                     |
+| 默认系统提示词               | `src/config/defaultSystemPrompt.ts`                          | `requestBuilder`                           |
+| 消息 / 工具 / 会话模型       | `src/domain/chat/schema.ts`（`types.ts` 为类型重导出入口）   | features、adapters、ui                     |
+| 设置默认值与枚举             | `src/domain/settings/types.ts`、`options.ts`、`normalize.ts` | 设置页、请求构造                           |
+| 默认模型与图片能力           | `src/domain/settings/models.ts`                              | 设置页、`chatRuntime`、`requestBuilder`    |
+| 可选模型列表                 | DeepSeek `GET /models`（`adapters/api/modelsClient`）        | 设置页模型选择、`settingsStore.loadModels` |
+| 网页工具能力                 | `src/domain/chat/capabilities.ts`                            | 工具注册、`env_info`                       |
+| 引用编号与 Markdown 标记     | `src/domain/chat/citations.ts`                               | `MarkdownText`、`CitationSources`          |
+| 应用内路径规则               | `src/features/extensions/filePaths.ts`                       | 文件工具、预览、Markdown 链接              |
+| 应用内文件读取               | `src/features/extensions/appFiles.ts`                        | 文件工具、文件预览                         |
+| 客户端工具契约（Zod schema） | `src/features/extensions/toolDefinitions.ts`                 | 工具声明、参数校验、脚本白名单             |
+| 事件契约与结构校验           | `src/domain/chat/conversationEvent.ts`                       | 冷启动重放、事件校验                       |
+| Skill 格式与目录             | `src/features/extensions/skillFile.ts`、`skillCatalog.ts`    | 文件工具、文件预览、`skillsStore`          |
+| 设计令牌                     | `src/ui/theme/tokens.ts`                                     | 全部 UI                                    |
+| 架构边界                     | `scripts/check-architecture.mjs`                             | `pnpm arch`、CI                            |
 
 “唯一来源”指同一语义只有一处定义；展示文案可以派生，但不得各自维护一份规则。
 

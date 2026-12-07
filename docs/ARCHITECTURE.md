@@ -98,7 +98,7 @@ ChatScreen.submit
   共用 [`conversationProjection`](../src/features/chat/conversationProjection.ts) 的
   `applyConversationEvent`；投影保持纯函数，不依赖 store、仓储或运行环境。
 - Android 和 iOS 在应用私有目录保存 JSONL 分段，Web 在 IndexedDB 保存同样的分段。
-  会话级顺序和中断清理由日志仓储处理。平台布局、事件契约和诊断导出见
+  会话级顺序和中断清理由日志仓储处理。平台布局与事件契约见
   [对话事件日志](DIAGNOSTICS.md)。
 - AsyncStorage 存放设置。Skill 是 `skills/<名称>/SKILL.md` 与同目录参考文件的真实
   文件键，`skillCatalog` 扫描清单生成目录；文件工具与文件页共用 `workspacePort`。
