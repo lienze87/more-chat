@@ -15,24 +15,17 @@ import {ApiError} from './errors';
 const SEARCH_ENDPOINT = '/tools/search';
 const FETCH_ENDPOINT = '/tools/fetch';
 
+const textOrEmpty = z
+  .string()
+  .nullish()
+  .transform(value => value ?? '');
+
 const searchItemSchema = z.looseObject({
-  title: z
-    .string()
-    .nullish()
-    .transform(value => value ?? ''),
+  title: textOrEmpty,
   url: z.string(),
-  snippet: z
-    .string()
-    .nullish()
-    .transform(value => value ?? ''),
-  summary: z
-    .string()
-    .nullish()
-    .transform(value => value ?? ''),
-  content: z
-    .string()
-    .nullish()
-    .transform(value => value ?? ''),
+  snippet: textOrEmpty,
+  summary: textOrEmpty,
+  content: textOrEmpty,
   site_name: z.string().nullish(),
   site_icon: z.string().nullish(),
   date: z.string().nullish(),
@@ -45,14 +38,8 @@ const searchResponseSchema = z.looseObject({
 });
 
 const fetchResponseSchema = z.looseObject({
-  title: z
-    .string()
-    .nullish()
-    .transform(value => value ?? ''),
-  content: z
-    .string()
-    .nullish()
-    .transform(value => value ?? ''),
+  title: textOrEmpty,
+  content: textOrEmpty,
 });
 
 export type WebSearchResponse = z.infer<typeof searchResponseSchema>;
@@ -178,7 +165,9 @@ async function postJson(
     if (!response.ok) {
       throw new ApiError(
         toolErrorMessage(response.status, parseErrorMessage(text), kind),
-        {status: response.status},
+        {
+          status: response.status,
+        },
       );
     }
     try {
