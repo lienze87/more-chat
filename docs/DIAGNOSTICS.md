@@ -1,8 +1,8 @@
 # 对话事件日志
 
 会话 raw event JSONL 是 MoreChat 对话的唯一持久化来源。聊天记录、DeepSeek
-对话历史、中断恢复和诊断导出都使用已提交事件。每个会话的日志包含正文、思考和工具
-内容，存放在应用本地。对话菜单里的诊断导出只包含运行元数据。
+对话历史与中断恢复都使用已提交事件。每个会话的日志包含正文、思考和工具内容，
+存放在应用本地。
 
 ## 事件与存储
 
@@ -58,25 +58,12 @@
 清空（原生删除会话目录，Web 清空 IndexedDB store），避免逐文件删除只完成一半留下
 无根日志。
 
-## 导出运行轨迹
-
-从会话抽屉的「更多操作」选择「导出诊断日志」。导出的首行为
-`journal.export.conversation`，其余行是该会话的运行、模型和工具元数据，以及
-读取问题 `journal.issue`。导出包含 ID、状态、耗时、用量和错误码（ID 与错误码在
-写入前会归一化为短字符串），正文、标题、思考内容、工具参数或结果及用户可见错误原文
-留在本地会话日志中。
-
-```jsonl
-{"type":"journal.export.conversation","schemaVersion":1,"conversationId":"conv_ab12","exportedAt":1764300000000,"appVersion":"0.4.0","events":1}
-{"schemaVersion":1,"conversationId":"conv_ab12","position":2,"occurredAt":1764290000100,"payload":{"type":"run.started","runId":"run_ab12","assistantId":"msg_ab12","operation":"send","model":"deepseek-flash","appVersion":"0.4.0","platform":"android"}}
-{"type":"journal.issue","position":3,"reason":"uncommitted"}
-```
+## 读取问题
 
 读取问题的 `reason` 包括 `missing`、`uncommitted`、`invalid`、`order`、`version` 和
 `lifecycle`，依次表示分段不可读、尾部未提交、事件无效、位置或归属不一致、
 `schemaVersion` 不支持及生命周期冲突；问题会尽量带上 `segment` 和 `line` 便于定位，
 `lifecycle` 可能没有分段信息。
-诊断导出为只读操作。
 
 ## 验证
 
