@@ -202,44 +202,37 @@ export const MarkdownText = memo(function MarkdownText({
 
 function createStyles(theme: Theme) {
   const {colors, spacing: s, radius: r} = theme;
+  const code = {
+    backgroundColor: colors.codeBackground,
+    color: colors.codeText,
+    fontFamily: 'monospace',
+    fontSize: 13,
+    borderColor: colors.border,
+    borderWidth: 1,
+    borderRadius: r.md,
+    padding: s.md,
+    marginVertical: s.sm,
+  };
+  const heading = {
+    color: colors.text,
+    fontWeight: '700' as const,
+    marginTop: s.md,
+    marginBottom: s.sm,
+  };
   return {
-    body: {
-      color: colors.text,
-      ...theme.typography.body,
-    },
-    paragraph: {
-      marginTop: 0,
-      marginBottom: s.sm,
-    },
-    heading1: {
-      color: colors.text,
-      fontSize: 21,
-      lineHeight: 28,
-      fontWeight: '700' as const,
-      marginTop: s.md,
-      marginBottom: s.sm,
-    },
-    heading2: {
-      color: colors.text,
-      fontSize: 18,
-      lineHeight: 25,
-      fontWeight: '700' as const,
-      marginTop: s.md,
-      marginBottom: s.xs,
-    },
+    body: {color: colors.text, ...theme.typography.body},
+    paragraph: {marginTop: 0, marginBottom: s.sm},
+    heading1: {...heading, fontSize: 21, lineHeight: 28},
+    heading2: {...heading, fontSize: 18, lineHeight: 25, marginBottom: s.xs},
     heading3: {
-      color: colors.text,
+      ...heading,
       fontSize: 16,
       lineHeight: 23,
       fontWeight: '600' as const,
       marginTop: s.sm,
       marginBottom: s.xs,
     },
-    heading4: {
-      color: colors.text,
-      fontSize: 15,
-      fontWeight: '600' as const,
-    },
+    heading4: {color: colors.text, fontSize: 15, fontWeight: '600' as const},
     heading5: {
       color: colors.textSecondary,
       fontSize: 14,
@@ -250,16 +243,9 @@ function createStyles(theme: Theme) {
       fontSize: 13,
       fontWeight: '600' as const,
     },
-    strong: {
-      fontWeight: '700' as const,
-      color: colors.text,
-    },
-    em: {
-      fontStyle: 'italic' as const,
-    },
-    link: {
-      color: colors.citation,
-    },
+    strong: {fontWeight: '700' as const, color: colors.text},
+    em: {fontStyle: 'italic' as const},
+    link: {color: colors.citation},
     blockquote: {
       backgroundColor: colors.surfaceMuted,
       borderLeftColor: colors.accent,
@@ -278,75 +264,24 @@ function createStyles(theme: Theme) {
       paddingHorizontal: 5,
       paddingVertical: 1,
     },
-    code_block: {
-      backgroundColor: colors.codeBackground,
-      color: colors.codeText,
-      fontFamily: 'monospace',
-      fontSize: 13,
-      borderColor: colors.border,
-      borderWidth: 1,
-      borderRadius: r.md,
-      padding: s.md,
-      marginVertical: s.sm,
-    },
-    fence: {
-      backgroundColor: colors.codeBackground,
-      color: colors.codeText,
-      fontFamily: 'monospace',
-      fontSize: 13,
-      borderColor: colors.border,
-      borderWidth: 1,
-      borderRadius: r.md,
-      padding: s.md,
-      marginVertical: s.sm,
-    },
-    bullet_list: {
-      marginVertical: s.xs,
-    },
-    ordered_list: {
-      marginVertical: s.xs,
-    },
-    list_item: {
-      marginBottom: s.xs,
-    },
-    bullet_list_icon: {
-      color: colors.textSecondary,
-      marginRight: s.xs,
-    },
-    ordered_list_icon: {
-      color: colors.textSecondary,
-      marginRight: s.xs,
-    },
+    code_block: code,
+    fence: code,
+    bullet_list: {marginVertical: s.xs},
+    ordered_list: {marginVertical: s.xs},
+    list_item: {marginBottom: s.xs},
+    bullet_list_icon: {color: colors.textSecondary, marginRight: s.xs},
+    ordered_list_icon: {color: colors.textSecondary, marginRight: s.xs},
     table: {
       borderColor: colors.border,
       borderWidth: 1,
       borderRadius: r.sm,
       marginVertical: s.sm,
     },
-    thead: {
-      backgroundColor: colors.surfaceMuted,
-    },
-    th: {
-      color: colors.text,
-      fontWeight: '600' as const,
-      padding: s.sm,
-    },
-    td: {
-      color: colors.text,
-      padding: s.sm,
-    },
-    tr: {
-      borderBottomColor: colors.border,
-      borderBottomWidth: 1,
-    },
-    hr: {
-      backgroundColor: colors.border,
-      height: 1,
-      marginVertical: s.md,
-    },
-    image: {
-      borderRadius: r.md,
-    },
+    thead: {backgroundColor: colors.surfaceMuted},
+    th: {color: colors.text, fontWeight: '600' as const, padding: s.sm},
+    td: {color: colors.text, padding: s.sm},
+    tr: {borderBottomColor: colors.border, borderBottomWidth: 1},
+    hr: {backgroundColor: colors.border, height: 1, marginVertical: s.md},
+    image: {borderRadius: r.md},
   };
 }
-/** Markdown 正文渲染：字号、颜色、代码块样式全部来自主题令牌。 */

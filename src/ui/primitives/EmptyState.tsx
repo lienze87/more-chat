@@ -7,14 +7,12 @@ import {Button} from './Button';
 export interface EmptyStateProps {
   title: string;
   description?: string;
-  /** 自定义插画（例如品牌 Logo 或 `theme.iconSize.hero` 尺寸的图标）。 */
   artwork?: React.ReactNode;
   action?: {label: string; onPress: () => void};
-  /** 占满父容器并垂直居中，用于整页 / 整列表为空的状态。 */
   fill?: boolean;
 }
 
-/** 空状态：会话列表为空、对话尚未开始等场景共用。 */
+/** 空状态：会话列表、文件页与预览共用。 */
 export function EmptyState({
   title,
   description,
@@ -22,9 +20,7 @@ export function EmptyState({
   action,
   fill = false,
 }: EmptyStateProps) {
-  const theme = useTheme();
-  const {spacing} = theme;
-
+  const {spacing} = useTheme();
   return (
     <View
       style={[
@@ -67,10 +63,6 @@ const styles = StyleSheet.create({
     justifyContent: 'center',
     paddingHorizontal: 32,
   },
-  fill: {
-    flex: 1,
-  },
-  description: {
-    maxWidth: 320,
-  },
+  fill: {flex: 1},
+  description: {maxWidth: 320},
 });
