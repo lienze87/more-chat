@@ -174,11 +174,7 @@ export function FilesScreen({navigation}: Props) {
     },
     [navigation],
   );
-  const {busy, notice, openMore} = useWorkspaceFileActions({
-    workspace,
-    reload,
-    openEntry,
-  });
+  const {busy, notice, openMore} = useWorkspaceFileActions({workspace, reload});
 
   const title = view.kind === 'search' ? '搜索' : directoryLabel(view.path);
 
