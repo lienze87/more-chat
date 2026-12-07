@@ -128,7 +128,11 @@ it('serializes checks and writes across competing path updates', async () => {
   expect(files.get(path)).toBe('first');
   await expect(
     writeTextFile({path, content: 'first', overwrite: true}, workspace, signal),
-  ).resolves.toEqual({path, changed: false, bytes: 5});
+  ).resolves.toEqual({
+    path,
+    changed: false,
+    bytes: 5,
+  });
   expect(workspace.write).toHaveBeenCalledTimes(1);
 });
 
@@ -141,7 +145,10 @@ it('deletes files and recursive directories only inside workspace', async () => 
   });
   await expect(
     deletePath({path: 'workspace/a.md', recursive: false}, workspace, signal),
-  ).resolves.toEqual({deleted: ['workspace/a.md'], count: 1});
+  ).resolves.toEqual({
+    deleted: ['workspace/a.md'],
+    count: 1,
+  });
   await expect(
     deletePath({path: 'workspace/dir', recursive: false}, workspace, signal),
   ).rejects.toThrow('recursive');
@@ -253,13 +260,20 @@ it('uses explicit roots for files and directories', async () => {
   });
   await expect(
     readTextFile({path: 'workspace/notes.md', offset: 0}, workspace, signal),
-  ).resolves.toEqual({content: '笔记', next_offset: null});
+  ).resolves.toEqual({
+    content: '笔记',
+    next_offset: null,
+  });
   await expect(
     listDirectory({path: 'workspace/dir/', offset: 0}, workspace),
-  ).resolves.toMatchObject({entries: [{name: 'a.md', type: 'file', size: 1}]});
+  ).resolves.toMatchObject({
+    entries: [{name: 'a.md', type: 'file', size: 1}],
+  });
   await expect(
     findFiles({path: '.', pattern: '**/a.md', offset: 0}, workspace),
-  ).resolves.toMatchObject({paths: ['workspace/dir/a.md']});
+  ).resolves.toMatchObject({
+    paths: ['workspace/dir/a.md'],
+  });
 
   await writeTextFile(
     {path: 'workspace/洛神赋.md', content: '# 洛神赋', overwrite: false},
@@ -302,7 +316,10 @@ it('uses explicit roots for files and directories', async () => {
       workspace,
       signal,
     ),
-  ).resolves.toEqual({deleted: ['workspace/drafts/洛神赋.md'], count: 1});
+  ).resolves.toEqual({
+    deleted: ['workspace/drafts/洛神赋.md'],
+    count: 1,
+  });
   await expect(
     writeTextFile(
       {path: 'skills/notes/SKILL.md', content: 'x', overwrite: true},
@@ -475,7 +492,11 @@ it('replaces all matches and reports the replaced count', async () => {
       workspace,
       signal,
     ),
-  ).resolves.toEqual({path, changed: true, replaced: 2});
+  ).resolves.toEqual({
+    path,
+    changed: true,
+    replaced: 2,
+  });
   expect(files.get(path)).toBe('x\nb\nx\n');
   await expect(
     editTextFile(

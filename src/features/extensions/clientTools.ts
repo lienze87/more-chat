@@ -156,7 +156,10 @@ export function createClientTools(
       const message = error instanceof Error ? error.message : '脚本执行失败。';
       throw new FileToolError(
         `${message} 已保存的文件：${savedPaths.join('、')}`,
-        {cause: error, savedPaths},
+        {
+          cause: error,
+          savedPaths,
+        },
       );
     }
   }

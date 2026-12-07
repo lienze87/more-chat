@@ -48,27 +48,16 @@ interface PathPattern {
   pattern: string;
 }
 
-function normalizePath(path: string): string {
+function wrapPath(path: string, resolve: (path: string) => string): string {
   try {
-    return relativePath(path);
+    return resolve(path);
   } catch (error) {
-    if (error instanceof Error) {
-      throw new FileToolError(error.message);
-    }
-    throw error;
+    throw error instanceof Error ? new FileToolError(error.message) : error;
   }
 }
 
-function resolvePath(path: string): string {
-  try {
-    return localPath(path);
-  } catch (error) {
-    if (error instanceof Error) {
-      throw new FileToolError(error.message);
-    }
-    throw error;
-  }
-}
+const normalizePath = (path: string) => wrapPath(path, relativePath);
+const resolvePath = (path: string) => wrapPath(path, localPath);
 
 function resolveDirectoryPath(path: string): string {
   return path === APP_ROOT ? path : resolvePath(path.replace(/\/$/, ''));
@@ -213,23 +202,24 @@ function checkCancellation(signal: AbortSignal): void {
   }
 }
 
-/** 工作区文件列表；列表失败统一转成可展示的工具错误。 */
-export async function listWorkspaceFiles(workspace: FileToolWorkspace) {
+async function listPaths(
+  read: () => Promise<string[]>,
+  message: string,
+): Promise<string[]> {
   try {
-    return await workspace.listWorkspacePaths();
+    return await read();
   } catch (cause) {
-    throw new FileToolError('无法检查工作区文件，请重试。', {cause});
+    throw new FileToolError(message, {cause});
   }
 }
 
+/** 工作区文件列表；列表失败统一转成可展示的工具错误。 */
+export const listWorkspaceFiles = (workspace: FileToolWorkspace) =>
+  listPaths(workspace.listWorkspacePaths, '无法检查工作区文件，请重试。');
+
 /** Skill 文件列表；可见范围由端口决定。 */
-export async function listSkillFiles(workspace: FileToolWorkspace) {
-  try {
-    return await workspace.listSkillPaths();
-  } catch (cause) {
-    throw new FileToolError('无法检查 Skill 文件，请重试。', {cause});
-  }
-}
+export const listSkillFiles = (workspace: FileToolWorkspace) =>
+  listPaths(workspace.listSkillPaths, '无法检查 Skill 文件，请重试。');
 
 /** 按路径所属目录区取文件列表：workspace/ 与 skills/ 互不可见。 */
 function pathsUnder(workspace: FileToolWorkspace, path: string) {
@@ -433,27 +423,32 @@ function validateDeletion(
   }
 }
 
-export async function planDeletion(
+async function deletionPlan(
   {path, recursive}: DeleteTarget,
   workspace: FileToolWorkspace,
-): Promise<readonly string[]> {
+) {
   const {target, impliedRecursive} = deletionTarget(path.replace(/\/$/, ''));
   const affected = await deletionPaths(workspace, target);
   validateDeletion(target, recursive || impliedRecursive, affected);
-  return affected;
+  return {target, affected};
+}
+
+export async function planDeletion(
+  args: DeleteTarget,
+  workspace: FileToolWorkspace,
+): Promise<readonly string[]> {
+  return (await deletionPlan(args, workspace)).affected;
 }
 
 export async function deletePath(
-  {path, recursive}: DeleteTarget,
+  args: DeleteTarget,
   workspace: FileToolWorkspace,
   signal: AbortSignal,
   confirmedPaths?: readonly string[],
 ) {
-  const {target, impliedRecursive} = deletionTarget(path.replace(/\/$/, ''));
   return runMutation(signal, async () => {
-    const affected = await deletionPaths(workspace, target);
+    const {affected} = await deletionPlan(args, workspace);
     checkCancellation(signal);
-    validateDeletion(target, recursive || impliedRecursive, affected);
     if (
       confirmedPaths &&
       (affected.length !== confirmedPaths.length ||
@@ -469,7 +464,9 @@ export async function deletePath(
       } catch (cause) {
         throw new FileToolError(
           `删除文件失败：${file}。已删除：${deleted.length ? deleted.join('、') : '无'}`,
-          {cause},
+          {
+            cause,
+          },
         );
       }
       deleted.push(file);

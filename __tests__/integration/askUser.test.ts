@@ -287,7 +287,11 @@ describe('ask_user', () => {
       parseAskUserResult(
         JSON.stringify({question: '选一个', selected: ['A'], custom: null}),
       ),
-    ).toEqual({question: '选一个', selected: ['A'], custom: null});
+    ).toEqual({
+      question: '选一个',
+      selected: ['A'],
+      custom: null,
+    });
     expect(parseAskUserResult('')).toBeNull();
     expect(parseAskUserResult('{}')).toBeNull();
     expect(
