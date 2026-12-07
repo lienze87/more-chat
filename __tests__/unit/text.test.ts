@@ -20,8 +20,14 @@ describe('title helpers', () => {
     expect(fallbackTitle('   ')).toBe('新对话');
   });
 
-  it('collapses whitespace and truncates long titles', () => {
+  it('collapses whitespace and truncates long previews', () => {
     expect(truncate('  a  \n b  ', 10)).toBe('a b');
     expect(truncate('x'.repeat(40), 10)).toBe(`${'x'.repeat(10)}…`);
+  });
+
+  it('keeps the full title (up to the input limit) without an ellipsis', () => {
+    const title = fallbackTitle('x'.repeat(120));
+    expect(title).toBe('x'.repeat(60));
+    expect(title).not.toContain('…');
   });
 });

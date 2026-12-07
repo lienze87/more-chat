@@ -1,3 +1,5 @@
+import {CHAT_LIMITS} from '../config/appConfig';
+
 export function truncate(text: string, maxLength: number): string {
   const normalized = text.replace(/\s+/g, ' ').trim();
   if (normalized.length <= maxLength) {
@@ -51,7 +53,10 @@ export function formatDuration(durationMs: number): string {
   return seconds === 0 ? `${minutes} 分钟` : `${minutes} 分 ${seconds} 秒`;
 }
 
+/** 首轮消息的兜底标题：折叠空白后按标题上限截断，不补省略号（省略交给展示层）。 */
 export function fallbackTitle(text: string): string {
-  const title = truncate(text, 24);
-  return title || '新对话';
+  const normalized = text.replace(/\s+/g, ' ').trim();
+  return (
+    normalized.slice(0, CHAT_LIMITS.maxTitleInputLength).trimEnd() || '新对话'
+  );
 }

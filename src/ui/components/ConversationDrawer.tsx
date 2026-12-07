@@ -21,7 +21,11 @@ import {
   sortConversationsByRecency,
   useChatStore,
 } from '../../features/chat/chatRuntime';
-import {formatRelativeTime, stripMarkdown} from '../../utils/text';
+import {
+  fallbackTitle,
+  formatRelativeTime,
+  stripMarkdown,
+} from '../../utils/text';
 import {AppText} from '../primitives/AppText';
 import {Divider} from '../primitives/Divider';
 import {openActionMenu, openPrompt} from '../primitives/dialogStore';
@@ -124,6 +128,14 @@ export function ConversationDrawer({
   }));
 
   const openConversationMenu = (conversation: Conversation) => {
+    // 兜底标题是截断结果：重命名时用首条消息重建，避免输入框带旧数据的省略号。
+    const firstUserMessage = conversation.messages.find(
+      message => message.role === 'user',
+    )?.content;
+    const renameSeed =
+      conversation.titleSource === 'fallback' && firstUserMessage
+        ? fallbackTitle(firstUserMessage)
+        : conversation.title;
     openActionMenu(conversation.title, [
       {
         text: '重命名',
@@ -132,7 +144,7 @@ export function ConversationDrawer({
             title: '重命名对话',
             prompt: {
               label: '对话标题',
-              initialValue: conversation.title,
+              initialValue: renameSeed,
               placeholder: '输入对话标题',
               maxLength: CHAT_LIMITS.maxTitleInputLength,
               onSubmit: value => onRename(conversation.id, value),
