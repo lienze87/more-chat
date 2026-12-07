@@ -1,9 +1,13 @@
 import {create} from 'zustand';
+import type {IconName} from './Icon';
 
 export interface DialogButton {
   text: string;
   style?: 'default' | 'cancel' | 'destructive';
   onPress?: () => void;
+  icon?: IconName;
+  selected?: boolean;
+  disabled?: boolean;
 }
 
 export interface DialogPrompt {
