@@ -11,7 +11,7 @@
 ```text
 L5  app/            组装：Provider、导航、启动引导
 L5  ui/             展示：screens（页面）、components（消息/思考/工具）、primitives（设计系统）、navigation（路由契约）
-L4  features/       状态与编排：chatStore、chatEngine、chatRun、conversationProjection、streamReducer、settingsStore
+L4  features/       状态与编排：chatRuntime、chatRun、streamReducer、settingsStore
 L2  adapters/       实现：api（请求构造、SSE 传输/解析、错误翻译）、data（设置与会话日志仓储）、files、js、platform（ID、剪贴板、运行平台）
 L0  domain/         纯逻辑：消息模型、客户端工具参数、引用编号、latest_reminder
 L0  config/         常量与默认系统提示词：存储 key、超时、长度上限
@@ -56,7 +56,7 @@ AssistantMessage {
 
 `segments` 保留模型输出的真实顺序：思考 → 搜索 → 思考 → 阅读网页 → 回答。UI 把相邻 thinking 合并为可折叠块，网页工具（`web_search` / `web_fetch`）渲染为带来源的卡片并参与过程折叠，其他客户端工具渲染为通用卡片，text 渲染为 Markdown。
 
-消息模型和事件契约分别在 [`schema.ts`](../src/domain/chat/schema.ts) 和 [`conversationEvent.ts`](../src/domain/chat/conversationEvent.ts) 用 Zod 定义；投影在 [`conversationProjection.ts`](../src/features/chat/conversationProjection.ts) 把已提交事件归并为消息。写入和冷启动读取使用同一事件契约。
+消息模型和事件契约分别在 [`schema.ts`](../src/domain/chat/schema.ts) 和 [`conversationEvent.ts`](../src/domain/chat/conversationEvent.ts) 用 Zod 定义；[`conversationProjection.ts`](../src/features/chat/conversationProjection.ts) 的 `applyConversationEvent` 把已提交事件归并为消息。写入和冷启动读取使用同一事件契约。
 
 `ask_user` 调用会暂停运行，等待用户选择或自定义回答后再继续；自定义输入框聚焦期间暂停计时，失焦、离开页面或应用退到后台时恢复剩余计时，60 秒内未确认则按“未选择”返回并继续运行。
 
@@ -66,8 +66,8 @@ AssistantMessage {
 
 ```text
 ChatScreen.submit
-  └─ chatEngine.sendMessage
-       └─ chatRun.start
+  └─ chatRuntime.sendMessage
+       └─ chatRun.executeChatRun
             ├─ 提交 run.started → 归并用户消息与助手占位
             ├─ 提交 conversation.title.updated（首轮兜底标题）
             ├─ 提交 model.started → 发起 DeepSeek 请求
@@ -78,9 +78,9 @@ ChatScreen.submit
             └─ 提交 run.ended → 归并终态、释放运行
 ```
 
-`chatRun` 管理当前运行、流式缓冲和取消。发送、流式归并和工具回传等操作都通过
-会话队列提交事件。主动停止会取消请求，清空或删除会话先等待运行收尾。已结束运行的
-迟到回调会被忽略。
+`chatRuntime` 管理当前运行与取消，`chatRun` 负责单次执行的流式缓冲和工具回传。
+发送、流式归并和工具回传等操作都通过会话队列提交事件。主动停止会取消请求，清空或
+删除会话先等待运行收尾。已结束运行的迟到回调会被忽略。
 
 设计要点：
 
@@ -94,8 +94,9 @@ ChatScreen.submit
 
 - 每个会话的 raw event JSONL 是消息、标题、模型历史、中断恢复和诊断的持久化来源；
   标题通过独立的 `conversation.title.updated` 事件写入并在投影时直接回显。
-  [`chatStore`](../src/features/chat/chatStore.ts) 保存内存投影，实时提交和冷启动重放
-  共用 [`applyConversationEvent`](../src/features/chat/conversationProjection.ts)。
+  [`chatRuntime`](../src/features/chat/chatRuntime.ts) 保存内存投影，实时提交和冷启动重放
+  共用 [`conversationProjection`](../src/features/chat/conversationProjection.ts) 的
+  `applyConversationEvent`；投影保持纯函数，不依赖 store、仓储或运行环境。
 - Android 和 iOS 在应用私有目录保存 JSONL 分段，Web 在 IndexedDB 保存同样的分段。
   会话级顺序和中断清理由日志仓储处理。平台布局、事件契约和诊断导出见
   [对话事件日志](DIAGNOSTICS.md)。
@@ -113,18 +114,18 @@ ChatScreen.submit
 
 ## 扩展点
 
-| 需求                           | 改动位置                                                                                                                                                         |
-| ------------------------------ | ---------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| 文件上传 / 图片                | 扩展 `api/types.ts` 的消息 content 类型 + `requestBuilder` + Composer                                                                                            |
-| 文件浏览 / 预览                | `features/files/workspaceBrowser` + `FilesScreen` / `FileSearchScreen` / `FilePreviewScreen`；HTML 隔离边界见 ADR-0017                                           |
-| Skill 文件                     | `features/extensions/skillFile`（格式校验）+ `skillCatalog`（目录扫描）+ `workspacePort` / `fileOperations`（读写）；见 ADR-0019                                 |
-| 点击文件                       | `MarkdownText` 的 `onOpenPath` 和 `filePaths` 中的应用内路径校验                                                                                                 |
-| 运行中向用户提问               | `features/extensions/askUser` 的提问队列 + `ask_user` 工具定义 + `AskUserCard`                                                                                   |
-| 语音输入 / TTS                 | 新增 `api/audio` + Composer 麦克风按钮                                                                                                                           |
-| 客户端工具（function calling） | `features/extensions/clientTools` 生成每轮工具快照，`toolDefinitions` 定义 Zod schema；供模型声明、直接调用和脚本子调用共用                                      |
-| 联网搜索 / 网页读取            | `adapters/api/webTools` 直连 DeepSeek Search / Fetch API + `toolDefinitions` 的 `web_search` / `web_fetch` + `WebToolCard`；受设置页开关控制，不进入 `code_exec` |
-| 会话分片存储                   | `adapters/data/conversationLog` 的仓储与平台适配                                                                                                                 |
-| 凭据存储                       | `credentialsRepository.ts`（原生）和 `credentialsRepository.web.ts`                                                                                              |
+| 需求                           | 改动位置                                                                                                                                                      |
+| ------------------------------ | ------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| 文件上传 / 图片                | 扩展 `api/types.ts` 的消息 content 类型 + `requestBuilder` + Composer                                                                                         |
+| 文件浏览 / 预览                | `features/files/workspaceBrowser` + `FilesScreen`（目录浏览与文件名搜索共用一套视图）/ `FilePreviewScreen`；HTML 隔离边界见 ADR-0017                          |
+| Skill 文件                     | `features/extensions/skillFile`（格式校验）+ `skillCatalog`（目录扫描）+ `workspacePort` / `fileOperations`（读写）；见 ADR-0019                              |
+| 点击文件                       | `MarkdownText` 的 `onOpenPath` 和 `filePaths` 中的应用内路径校验                                                                                              |
+| 运行中向用户提问               | `features/extensions/askUser` 的提问队列 + `ask_user` 工具定义 + `AskUserCard`                                                                                |
+| 语音输入 / TTS                 | 新增 `api/audio` + Composer 麦克风按钮                                                                                                                        |
+| 客户端工具（function calling） | `features/extensions/clientTools` 生成每轮工具快照，`toolDefinitions` 定义 Zod schema；供模型声明、直接调用和脚本子调用共用                                   |
+| 联网搜索 / 网页读取            | `adapters/api/webTools` 直连 DeepSeek Search / Fetch API + `toolDefinitions` 的 `web_search` / `web_fetch` + `ToolCard`；受设置页开关控制，不进入 `code_exec` |
+| 会话分片存储                   | `adapters/data/conversationLog` 的仓储与平台适配                                                                                                              |
+| 凭据存储                       | `credentialsRepository.ts`（原生）和 `credentialsRepository.web.ts`                                                                                           |
 
 [`code_exec` 设计与维护说明](CODE_EXEC.md)记录脚本接口、宿主工具桥接、各平台的执行后端及验证方式。
 

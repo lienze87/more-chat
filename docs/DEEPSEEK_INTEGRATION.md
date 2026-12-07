@@ -98,8 +98,8 @@
 - 两者**不是** `code_exec` 可调用的脚本工具：脚本只能调用文件工具等
   `programmatic` 工具，工具说明也会明确提示这一点。
 - 工具结果以普通 `tool` 消息回传，下一轮按客户端工具规则回放。
-- 网页工具卡片由 `WebToolCard` 展示查询词、网页标题与来源列表；过程摘要由
-  `presentWebToolProcess` 生成。
+- 网页工具卡片由 `ToolCard` 展示查询词、网页标题与来源列表（与其它客户端工具共用同一张卡片）；
+  过程摘要由 `presentWebToolProcess` 生成。
 
 ## 客户端工具（function calling）
 
