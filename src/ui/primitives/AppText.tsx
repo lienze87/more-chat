@@ -20,43 +20,29 @@ export type TextTone =
   | 'citation'
   | 'userBubble';
 
+const toneColor = {
+  primary: 'text',
+  secondary: 'textSecondary',
+  tertiary: 'textTertiary',
+  accent: 'accent',
+  danger: 'danger',
+  warning: 'warning',
+  citation: 'citation',
+  userBubble: 'userBubbleText',
+} as const satisfies Record<TextTone, keyof ThemeColors>;
+
 export function textToneColor(colors: ThemeColors, tone: TextTone): string {
-  switch (tone) {
-    case 'accent':
-      return colors.accent;
-    case 'danger':
-      return colors.danger;
-    case 'warning':
-      return colors.warning;
-    case 'citation':
-      return colors.citation;
-    case 'userBubble':
-      return colors.userBubbleText;
-    case 'secondary':
-      return colors.textSecondary;
-    case 'tertiary':
-      return colors.textTertiary;
-    case 'primary':
-    default:
-      return colors.text;
-  }
+  return colors[toneColor[tone]];
 }
 
 export interface AppTextProps extends TextProps {
-  /** 字号阶梯，对应 `theme.typography`。 */
   variant?: TextVariant;
-  /** 语义色，避免在页面里逐个指定颜色。 */
   tone?: TextTone;
   align?: TextStyle['textAlign'];
   style?: StyleProp<TextStyle>;
 }
 
-/**
- * 统一文本组件：字号、行高、颜色全部来自设计令牌。
- *
- * 页面不写 `fontSize: 12.5` 这类临时值；需要强调时选 `title`，正文选
- * `body`，辅助信息选 `footnote` / `caption`，标签选 `label`。
- */
+/** 统一文本组件：字号、行高、颜色全部来自设计令牌。 */
 export function AppText({
   variant = 'body',
   tone = 'primary',
