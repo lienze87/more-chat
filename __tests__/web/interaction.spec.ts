@@ -43,33 +43,49 @@ test('文件页搜索：空关键词显示输入提示，输入后才进入搜�
   await expect(page.getByText('没有找到文件')).toHaveCount(0);
 });
 
-test('设置页模型菜单：遮罩与菜单项都可点按，选中项写回设置', async ({page}) => {
+test('设置页模型选择：内联单选列表写回设置，自定义名称可保存', async ({
+  page,
+}) => {
+  // 模型列表来自 GET /models，这里用假响应，避免测试依赖真实网络与额度。
+  await page.route('**/models', route =>
+    route.fulfill({
+      status: 200,
+      contentType: 'application/json',
+      body: JSON.stringify({
+        object: 'list',
+        data: [{id: 'deepseek-flash'}, {id: 'deepseek-v4-pro'}],
+      }),
+    }),
+  );
+
   await openDrawer(page);
   await page.getByTestId('drawer-settings').click();
+
+  // 没有 API Key 时不会请求接口；先保存一个假 Key 让列表能拉到。
+  await page.getByTestId('settings-api-key').fill('sk-test');
+  await page.getByLabel('保存 API Key').click();
 
   const row = page.getByTestId('settings-model');
   await expect(row).toContainText('deepseek-flash');
 
   await row.click();
-  const dialogTitle = page.getByText('选择用于对话的模型');
-  await expect(dialogTitle).toBeVisible();
-  // 选中语义由 DialogButton.selected 渲染成 aria-selected。
-  const selected = page.locator('[aria-selected="true"]');
-  await expect(selected).toHaveCount(1);
-  await expect(selected).toContainText('deepseek-flash');
+  // 选择器改成页面内展开，不再弹对话框。
+  await expect(page.getByText('选择用于对话的模型')).toHaveCount(0);
+  const flash = page.getByRole('radio', {name: 'deepseek-flash'});
+  const pro = page.getByRole('radio', {name: 'deepseek-v4-pro'});
+  await expect(flash).toBeVisible();
+  await expect(flash).toHaveAttribute('aria-checked', 'true');
 
-  // 点遮罩关闭：验证弹层容器没有被 pointer-events 挡住。
-  await page.mouse.click(4, 4);
-  await expect(dialogTitle).toHaveCount(0);
-
-  await row.click();
-  await expect(dialogTitle).toBeVisible();
-  await page.getByText('取消', {exact: true}).click();
-  await expect(dialogTitle).toHaveCount(0);
-
-  await row.click();
-  await expect(dialogTitle).toBeVisible();
-  await page.getByText('deepseek-v4-pro', {exact: true}).click();
-  await expect(dialogTitle).toHaveCount(0);
+  await pro.click();
+  await expect(pro).toHaveAttribute('aria-checked', 'true');
+  await expect(flash).toHaveAttribute('aria-checked', 'false');
   await expect(row).toContainText('deepseek-v4-pro');
+
+  await page.getByTestId('settings-model-custom').fill('my-model');
+  await page.getByRole('button', {name: '保存', exact: true}).click();
+  await expect(row).toContainText('my-model');
+  await expect(page.getByRole('radio', {name: 'my-model'})).toBeVisible();
+
+  await row.click();
+  await expect(page.getByRole('radio', {name: 'my-model'})).toHaveCount(0);
 });
