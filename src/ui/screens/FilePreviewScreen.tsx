@@ -21,20 +21,24 @@ import {
   type PreviewKind,
 } from '../../features/files/fileKinds';
 import type {RootStackParamList} from '../navigation/types';
-import {CodeBlock} from '../components/preview/CodeBlock';
 import {HtmlPreview} from '../components/preview/HtmlPreview';
-import {ImagePreview} from '../components/preview/ImagePreview';
-import {JsonPreview} from '../components/preview/JsonPreview';
-import {MarkdownPreview} from '../components/preview/MarkdownPreview';
-import {PreviewModeToggle} from '../components/preview/PreviewModeToggle';
-import {TextPreview} from '../components/preview/TextPreview';
-import {YamlPreview} from '../components/preview/YamlPreview';
+import {
+  CodeBlock,
+  ImagePreview,
+  JsonPreview,
+  MarkdownPreview,
+  PreviewModeToggle,
+  YamlPreview,
+} from '../components/preview/Preview';
 import {useWorkspaceQuery} from '../hooks/useWorkspaceQuery';
 import {AppText} from '../primitives/AppText';
-import {ActionSheet, type ActionSheetAction} from '../primitives/ActionSheet';
 import {EmptyState} from '../primitives/EmptyState';
 import {IconButton} from '../primitives/IconButton';
-import {showAlert} from '../primitives/dialogStore';
+import {
+  openActionMenu,
+  showAlert,
+  type DialogButton,
+} from '../primitives/dialogStore';
 import {ContentColumn, PageHeader, Screen} from '../primitives/Screen';
 import {useTheme} from '../theme/ThemeProvider';
 
@@ -74,6 +78,12 @@ function inspectSkillManifest(
 
 const exportLabel = Platform.OS === 'web' ? '下载文件' : '分享文件';
 
+function copy(text: string) {
+  void copyText(text).catch(error =>
+    showAlert('复制失败', describeError(error)),
+  );
+}
+
 export function FilePreviewScreen({navigation, route}: Props) {
   const {path} = route.params;
   const name = path.slice(path.lastIndexOf('/') + 1);
@@ -81,7 +91,6 @@ export function FilePreviewScreen({navigation, route}: Props) {
   const {bottom} = useSafeAreaInsets();
   const [exporting, setExporting] = useState(false);
   const [textMode, setTextMode] = useState(false);
-  const [sheetVisible, setSheetVisible] = useState(false);
   const [reloadToken, setReloadToken] = useState(0);
 
   const load = useCallback(async () => {
@@ -134,54 +143,37 @@ export function FilePreviewScreen({navigation, route}: Props) {
   );
 
   const copyContent = () => {
-    if (!payload) {
-      return;
-    }
-    void copyText(payload.content).catch(error =>
-      showAlert('复制失败', describeError(error)),
-    );
+    if (payload) copy(payload.content);
   };
+  const copyPath = () => copy(path);
 
-  const copyPath = () => {
-    void copyText(path).catch(error =>
-      showAlert('复制失败', describeError(error)),
-    );
-  };
-
-  const actions: ActionSheetAction[] = [];
-  if (payload) {
-    actions.push({
-      key: 'share',
-      label: exportLabel,
-      icon: Platform.OS === 'web' ? 'download' : 'share',
-      onPress: () => {
-        void shareFile();
+  const openActions = () => {
+    if (!payload) return;
+    const actions: DialogButton[] = [
+      {
+        text: exportLabel,
+        icon: Platform.OS === 'web' ? 'download' : 'share',
+        disabled: exporting,
+        onPress: () => {
+          void shareFile();
+        },
       },
-      disabled: exporting,
-    });
-    if (payload.kind !== 'image') {
-      actions.push({
-        key: 'copy-content',
-        label: '复制内容',
-        icon: 'copy',
-        onPress: copyContent,
-      });
-    }
-    actions.push({
-      key: 'copy-path',
-      label: '复制路径',
-      icon: 'link',
-      onPress: copyPath,
-    });
-    if (payload.kind === 'html' && !textMode) {
-      actions.push({
-        key: 'reload',
-        label: '重新加载',
-        icon: 'refresh',
-        onPress: () => setReloadToken(value => value + 1),
-      });
-    }
-  }
+      ...(payload.kind === 'image'
+        ? []
+        : [{text: '复制内容', icon: 'copy' as const, onPress: copyContent}]),
+      {text: '复制路径', icon: 'link', onPress: copyPath},
+      ...(payload.kind === 'html' && !textMode
+        ? [
+            {
+              text: '重新加载',
+              icon: 'refresh' as const,
+              onPress: () => setReloadToken(value => value + 1),
+            },
+          ]
+        : []),
+    ];
+    openActionMenu('文件操作', actions, {message: path});
+  };
 
   const canToggle =
     payload !== undefined &&
@@ -217,13 +209,13 @@ export function FilePreviewScreen({navigation, route}: Props) {
         );
       case 'markdown':
         return textMode ? (
-          <TextPreview content={data.content} />
+          <CodeBlock content={data.content} />
         ) : (
           <MarkdownPreview content={data.content} onOpenPath={openFile} />
         );
       case 'json':
         return textMode ? (
-          <TextPreview content={data.content} />
+          <CodeBlock content={data.content} />
         ) : (
           <JsonPreview content={data.content} />
         );
@@ -237,7 +229,7 @@ export function FilePreviewScreen({navigation, route}: Props) {
       case 'text':
       case 'html':
       default:
-        return <TextPreview content={data.content} />;
+        return <CodeBlock content={data.content} />;
     }
   };
 
@@ -315,7 +307,7 @@ export function FilePreviewScreen({navigation, route}: Props) {
             name="more"
             accessibilityLabel="文件操作"
             disabled={!payload}
-            onPress={() => setSheetVisible(true)}
+            onPress={openActions}
           />
         }
       />
@@ -343,13 +335,6 @@ export function FilePreviewScreen({navigation, route}: Props) {
       {canToggle ? (
         <PreviewModeToggle textMode={textMode} onChange={setTextMode} />
       ) : null}
-      <ActionSheet
-        visible={sheetVisible}
-        title="文件操作"
-        description={path}
-        actions={actions}
-        onClose={() => setSheetVisible(false)}
-      />
     </Screen>
   );
 }
