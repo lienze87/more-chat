@@ -1,5 +1,12 @@
-import React, {useState} from 'react';
-import {Platform, ScrollView, StyleSheet, View} from 'react-native';
+import React, {useRef, useState} from 'react';
+import {
+  Platform,
+  ScrollView,
+  StyleSheet,
+  View,
+  type KeyboardTypeOptions,
+  type TextInputProps,
+} from 'react-native';
 import {useSafeAreaInsets} from 'react-native-safe-area-context';
 import type {NativeStackScreenProps} from '@react-navigation/native-stack';
 import type {RootStackParamList} from '../navigation/types';
@@ -20,35 +27,26 @@ import {
 import {describeError} from '../../adapters/api/errors';
 import {APP_VERSION} from '../../config/appConfig';
 import {openExternalUrl} from '../../adapters/platform/linking';
-import {openPrompt, showAlert} from '../primitives/dialogStore';
-import {DropdownMenu} from '../primitives/DropdownMenu';
-import {
-  ActionRow,
-  Divider,
-  Section,
-  SegmentedControl,
-  SettingsTextField,
-  SettingRow,
-  SwitchRow,
-} from '../components/Settings';
+import {openActionMenu, openPrompt, showAlert} from '../primitives/dialogStore';
 import {AppText} from '../primitives/AppText';
 import {Button} from '../primitives/Button';
-import {Reveal} from '../primitives/Disclosure';
+import {Card} from '../primitives/Card';
+import {Divider} from '../primitives/Divider';
+import {Icon} from '../primitives/Icon';
 import {IconButton} from '../primitives/IconButton';
-import {ContentColumn, PageHeader, Screen} from '../primitives/Screen';
+import {ListRow} from '../primitives/ListRow';
+import {Reveal} from '../primitives/Disclosure';
+import {Screen, PageHeader, ContentColumn} from '../primitives/Screen';
+import {SegmentedControl} from '../primitives/SegmentedControl';
 import {TextField} from '../primitives/TextField';
+import {Toggle} from '../primitives/Toggle';
 import {useSyncedDraft} from '../hooks/useSyncedDraft';
 import {useTheme} from '../theme/ThemeProvider';
 
 type Props = NativeStackScreenProps<RootStackParamList, 'Settings'>;
 
-const openDocs = () => {
-  openExternalUrl(
-    'https://api-docs.deepseek.com/zh-cn/guides/build_a_chatbot/',
-  );
-};
+const docsUrl = 'https://api-docs.deepseek.com/zh-cn/guides/build_a_chatbot/';
 
-/** 设置页：接口、对话能力、用户信息、提示词、外观、数据、关于。 */
 export function SettingsScreen({navigation}: Props) {
   const theme = useTheme();
   const insets = useSafeAreaInsets();
@@ -60,34 +58,28 @@ export function SettingsScreen({navigation}: Props) {
   const updateSettings = useSettingsStore(state => state.updateSettings);
   const resetSettings = useSettingsStore(state => state.resetSettings);
   const conversationCount = useChatStore(state => state.conversations.length);
-
   const [keyDraft, setKeyDraft] = useSyncedDraft(apiKey);
   const [revealKey, setRevealKey] = useState(false);
 
+  const web = Platform.OS === 'web';
   const keyChanged = keyDraft.trim() !== apiKey;
   const canSaveKey = !savingApiKey && (keyChanged || !!apiKeyError);
-
-  const commitKey = () => {
-    if (canSaveKey) {
-      void setApiKey(keyDraft);
-    }
-  };
-  const saveTextSetting = (key: 'location' | 'systemPrompt', value: string) => {
-    updateSettings({[key]: value});
-    void flushSettings().catch(() => undefined);
-  };
-  const web = Platform.OS === 'web';
-  const savedKeyStatus = apiKey
-    ? web
-      ? '当前页面已配置'
-      : '已保存'
-    : '尚未配置';
   const keyStatus = savingApiKey
     ? '正在保存…'
     : keyChanged
       ? '尚未保存'
-      : savedKeyStatus;
-
+      : apiKey
+        ? web
+          ? '当前页面已配置'
+          : '已保存'
+        : '尚未配置';
+  const commitKey = () => {
+    if (canSaveKey) void setApiKey(keyDraft);
+  };
+  const saveText = (key: 'location' | 'systemPrompt', value: string) => {
+    updateSettings({[key]: value});
+    void flushSettings().catch(() => undefined);
+  };
   const editModel = () =>
     openPrompt({
       title: '自定义模型',
@@ -98,8 +90,20 @@ export function SettingsScreen({navigation}: Props) {
         onSubmit: model => updateSettings({model}),
       },
     });
-
-  const confirmClearAll = () => {
+  const chooseModel = () =>
+    openActionMenu(
+      '模型',
+      [
+        ...MODEL_PRESETS.map(preset => ({
+          text: preset.label,
+          selected: preset.value === settings.model,
+          onPress: () => updateSettings({model: preset.value}),
+        })),
+        {text: '自定义模型', icon: 'code', onPress: editModel},
+      ],
+      {message: '选择用于对话的模型'},
+    );
+  const confirmClearAll = () =>
     showAlert(
       '清空全部对话',
       `将删除 ${conversationCount} 个对话，操作无法恢复。`,
@@ -108,26 +112,22 @@ export function SettingsScreen({navigation}: Props) {
         {
           text: '清空',
           style: 'destructive',
-          onPress: () => {
+          onPress: () =>
             void deleteAllConversations().catch(error =>
               showAlert('清空对话失败', describeError(error)),
-            );
-          },
+            ),
         },
       ],
     );
-  };
-
-  const confirmReset = () => {
+  const confirmReset = () =>
     showAlert(
       '恢复默认设置',
       '仅重置模型、附加提示词与界面设置，不会删除 API Key 和对话记录。',
       [
         {text: '取消', style: 'cancel'},
-        {text: '恢复', style: 'destructive', onPress: () => resetSettings()},
+        {text: '恢复', style: 'destructive', onPress: resetSettings},
       ],
     );
-  };
 
   return (
     <Screen edges={['top']}>
@@ -170,12 +170,12 @@ export function SettingsScreen({navigation}: Props) {
                 secureTextEntry={!revealKey}
                 placeholder="sk-..."
               />
-              <View style={styles.inlineRow}>
+              <View style={styles.row}>
                 <AppText
                   variant="footnote"
                   tone="tertiary"
                   accessibilityLiveRegion="polite"
-                  style={styles.keyStatus}
+                  style={styles.flex}
                 >
                   {keyStatus}
                 </AppText>
@@ -206,25 +206,19 @@ export function SettingsScreen({navigation}: Props) {
                 </AppText>
               ) : null}
             </View>
-            <Divider />
-            <SettingsTextField
+            <Divider inset={16} />
+            <TextSetting
               label="Base URL"
               value={settings.baseUrl}
               keyboardType="url"
               onCommit={value => updateSettings({baseUrl: value})}
             />
-            <Divider />
-            <DropdownMenu
+            <Divider inset={16} />
+            <ListRow
               label="模型"
               value={settings.model}
-              selection={{
-                value: settings.model,
-                options: MODEL_PRESETS,
-                onChange: model => updateSettings({model}),
-              }}
-              actions={[
-                {label: '自定义模型', icon: 'code', onSelect: editModel},
-              ]}
+              testID="settings-model"
+              onPress={chooseModel}
             />
           </Section>
 
@@ -240,8 +234,8 @@ export function SettingsScreen({navigation}: Props) {
             />
             {settings.thinking ? (
               <Reveal>
-                <Divider />
-                <ControlBlock label="推理强度">
+                <Divider inset={16} />
+                <Control label="推理强度">
                   <SegmentedControl<ReasoningEffort>
                     options={[
                       {label: '低', value: 'low'},
@@ -251,10 +245,10 @@ export function SettingsScreen({navigation}: Props) {
                     value={settings.reasoningEffort}
                     onChange={value => updateSettings({reasoningEffort: value})}
                   />
-                </ControlBlock>
+                </Control>
               </Reveal>
             ) : null}
-            <Divider />
+            <Divider inset={16} />
             <SwitchRow
               label="联网搜索"
               description="直接调用 DeepSeek Search API 获取搜索结果与摘要"
@@ -262,7 +256,7 @@ export function SettingsScreen({navigation}: Props) {
               value={settings.webSearch}
               onValueChange={value => updateSettings({webSearch: value})}
             />
-            <Divider />
+            <Divider inset={16} />
             <SwitchRow
               label="阅读链接"
               description="直接调用 DeepSeek Fetch API 读取网页正文"
@@ -270,8 +264,8 @@ export function SettingsScreen({navigation}: Props) {
               value={settings.readUrl}
               onValueChange={value => updateSettings({readUrl: value})}
             />
-            <Divider />
-            <ControlBlock label="内容安全">
+            <Divider inset={16} />
+            <Control label="内容安全">
               <SegmentedControl<SafetyLevel>
                 options={[
                   {label: '基础风控', value: 'high'},
@@ -280,8 +274,8 @@ export function SettingsScreen({navigation}: Props) {
                 value={settings.safetyLevel}
                 onChange={value => updateSettings({safetyLevel: value})}
               />
-            </ControlBlock>
-            <Divider />
+            </Control>
+            <Divider inset={16} />
             <SwitchRow
               label="自动生成标题"
               description="首轮对话后由模型生成简短标题"
@@ -294,7 +288,7 @@ export function SettingsScreen({navigation}: Props) {
             title="用户信息"
             footer="随每条消息以 latest_reminder 发送，帮助模型结合日期、语言与所在地回答。"
           >
-            <ControlBlock label="语言">
+            <Control label="语言">
               <SegmentedControl<'中文' | 'English'>
                 options={[
                   {label: '中文', value: '中文'},
@@ -303,13 +297,13 @@ export function SettingsScreen({navigation}: Props) {
                 value={settings.language}
                 onChange={value => updateSettings({language: value})}
               />
-            </ControlBlock>
-            <Divider />
-            <SettingsTextField
+            </Control>
+            <Divider inset={16} />
+            <TextSetting
               label="所在地"
               value={settings.location}
               placeholder="例如：上海（可留空）"
-              onCommit={value => saveTextSetting('location', value)}
+              onCommit={value => saveText('location', value)}
               submitOnly
               description={
                 web
@@ -323,12 +317,12 @@ export function SettingsScreen({navigation}: Props) {
             title="附加提示词"
             footer="内置系统提示词始终随请求发送；这里的内容会追加在它后面，适合补充风格、领域或回答格式要求。"
           >
-            <SettingsTextField
+            <TextSetting
               label="附加内容"
               value={settings.systemPrompt}
               multiline
               placeholder="例如：回答时先给结论，再展开说明。"
-              onCommit={value => saveTextSetting('systemPrompt', value)}
+              onCommit={value => saveText('systemPrompt', value)}
               submitOnly
               description={
                 web
@@ -339,7 +333,7 @@ export function SettingsScreen({navigation}: Props) {
           </Section>
 
           <Section title="外观">
-            <ControlBlock label="主题">
+            <Control label="主题">
               <SegmentedControl<ThemeMode>
                 options={[
                   {label: '跟随系统', value: 'system'},
@@ -349,7 +343,7 @@ export function SettingsScreen({navigation}: Props) {
                 value={settings.themeMode}
                 onChange={value => updateSettings({themeMode: value})}
               />
-            </ControlBlock>
+            </Control>
           </Section>
 
           <Section title="数据">
@@ -358,16 +352,19 @@ export function SettingsScreen({navigation}: Props) {
               onPress={confirmClearAll}
               destructive
             />
-            <Divider />
+            <Divider inset={16} />
             <ActionRow label="恢复默认设置" onPress={confirmReset} />
           </Section>
 
           <Section title="关于">
-            <SettingRow label="版本" value={APP_VERSION} />
-            <Divider />
-            <ActionRow label="DeepSeek Chatbot 构建指南" onPress={openDocs} />
-            <Divider />
-            <SettingRow
+            <ListRow label="版本" value={APP_VERSION} />
+            <Divider inset={16} />
+            <ActionRow
+              label="DeepSeek Chatbot 构建指南"
+              onPress={() => openExternalUrl(docsUrl)}
+            />
+            <Divider inset={16} />
+            <ListRow
               label="数据存储"
               description="对话事件与设置均保存在本机"
             />
@@ -378,21 +375,99 @@ export function SettingsScreen({navigation}: Props) {
   );
 }
 
-/** 标签 + 控件的组合块（分段控件、预设等）。 */
-function ControlBlock({
+function Section({
+  title,
+  footer,
+  children,
+}: {
+  title: string;
+  footer?: string;
+  children: React.ReactNode;
+}) {
+  const {spacing} = useTheme();
+  return (
+    <View style={{gap: spacing.sm}}>
+      <AppText
+        variant="overline"
+        tone="tertiary"
+        style={{marginLeft: spacing.xs, letterSpacing: 0}}
+      >
+        {title.toUpperCase()}
+      </AppText>
+      <Card padding="none">{children}</Card>
+      {footer ? (
+        <AppText
+          variant="footnote"
+          tone="tertiary"
+          style={{marginHorizontal: spacing.xs}}
+        >
+          {footer}
+        </AppText>
+      ) : null}
+    </View>
+  );
+}
+
+function SwitchRow({
+  label,
+  description,
+  value,
+  onValueChange,
+  testID,
+}: {
+  label: string;
+  description?: string;
+  value: boolean;
+  onValueChange: (value: boolean) => void;
+  testID?: string;
+}) {
+  return (
+    <ListRow
+      label={label}
+      description={description}
+      testID={testID}
+      accessibilityRole="switch"
+      accessibilityState={{checked: value}}
+      onPress={() => onValueChange(!value)}
+      right={<Toggle value={value} />}
+    />
+  );
+}
+
+function ActionRow({
+  label,
+  onPress,
+  destructive,
+}: {
+  label: string;
+  onPress: () => void;
+  destructive?: boolean;
+}) {
+  const {iconSize} = useTheme();
+  return (
+    <ListRow
+      label={label}
+      onPress={onPress}
+      destructive={destructive}
+      right={<Icon name="chevronRight" size={iconSize.sm} tone="tertiary" />}
+    />
+  );
+}
+
+function Control({
   label,
   children,
 }: {
   label: string;
   children: React.ReactNode;
 }) {
-  const theme = useTheme();
+  const {spacing} = useTheme();
   return (
     <View
       style={{
-        paddingHorizontal: theme.spacing.lg,
-        paddingVertical: theme.spacing.md,
-        gap: theme.spacing.sm,
+        paddingHorizontal: spacing.lg,
+        paddingVertical: spacing.md,
+        gap: spacing.sm,
       }}
     >
       <AppText variant="label">{label}</AppText>
@@ -401,12 +476,78 @@ function ControlBlock({
   );
 }
 
+function TextSetting({
+  label,
+  value,
+  onCommit,
+  submitOnly = false,
+  multiline,
+  keyboardType,
+  placeholder,
+  description,
+}: {
+  label: string;
+  value: string;
+  onCommit: (value: string) => void;
+  submitOnly?: boolean;
+  multiline?: boolean;
+  keyboardType?: KeyboardTypeOptions;
+  placeholder?: string;
+  description?: string;
+}) {
+  const {spacing} = useTheme();
+  const [draft, setDraft] = useSyncedDraft(value);
+  const showNewline = submitOnly && multiline && Platform.OS !== 'web';
+  const cursor = useRef<TextInputProps['selection']>(undefined);
+  const [selection, setSelection] = useState<TextInputProps['selection']>();
+  const insertNewline = () => {
+    const {start, end} = cursor.current ?? {
+      start: draft.length,
+      end: draft.length,
+    };
+    const next = Math.min(start, draft.length) + 1;
+    setDraft(`${draft.slice(0, start)}\n${draft.slice(end)}`);
+    cursor.current = {start: next, end: next};
+    setSelection(cursor.current);
+  };
+  return (
+    <View style={{padding: spacing.lg, gap: spacing.sm, minHeight: 52}}>
+      <TextField
+        label={label}
+        description={description}
+        value={draft}
+        onChangeText={setDraft}
+        onBlur={submitOnly ? undefined : () => onCommit(draft)}
+        onSubmitEditing={event => onCommit(event.nativeEvent.text)}
+        submitOnReturn={submitOnly}
+        selection={selection}
+        onSelectionChange={
+          showNewline
+            ? event => {
+                cursor.current = event.nativeEvent.selection;
+                setSelection(undefined);
+              }
+            : undefined
+        }
+        accessory={
+          showNewline ? (
+            <Button
+              label="换行"
+              size="sm"
+              variant="soft"
+              onPress={insertNewline}
+            />
+          ) : undefined
+        }
+        multiline={multiline}
+        keyboardType={keyboardType}
+        placeholder={placeholder}
+      />
+    </View>
+  );
+}
+
 const styles = StyleSheet.create({
-  inlineRow: {
-    flexDirection: 'row',
-    alignItems: 'center',
-  },
-  keyStatus: {
-    flex: 1,
-  },
+  row: {flexDirection: 'row', alignItems: 'center'},
+  flex: {flex: 1},
 });

@@ -19,6 +19,7 @@ export type ButtonVariant =
   | 'primary'
   | 'secondary'
   | 'soft'
+  | 'danger'
   | 'dangerSoft'
   | 'plain';
 
@@ -118,6 +119,12 @@ function buttonPalette(variant: ButtonVariant, colors: ThemeColors) {
       return {
         background: colors.accentSoft,
         foreground: colors.accent,
+        border: null,
+      };
+    case 'danger':
+      return {
+        background: colors.danger,
+        foreground: colors.onAccent,
         border: null,
       };
     case 'dangerSoft':
