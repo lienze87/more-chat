@@ -1,50 +1,31 @@
+import {z} from 'zod';
 import {DEFAULT_SETTINGS, type Settings} from './types';
 import {
-  isOneOf,
   REMINDER_LANGUAGES,
   REASONING_EFFORTS,
   SAFETY_LEVELS,
   THEME_MODES,
 } from './options';
 
-const isRecord = (value: unknown): value is Record<string, unknown> =>
-  typeof value === 'object' && value !== null;
-
-const asString = (value: unknown, fallback: string): string =>
-  typeof value === 'string' ? value : fallback;
-
-const asBool = (value: unknown, fallback: boolean): boolean =>
-  typeof value === 'boolean' ? value : fallback;
+const nonBlank = z.string().trim().min(1);
+const settingsSchema = z.object({
+  baseUrl: nonBlank.catch(DEFAULT_SETTINGS.baseUrl),
+  model: nonBlank.catch(DEFAULT_SETTINGS.model),
+  systemPrompt: z.string().catch(DEFAULT_SETTINGS.systemPrompt),
+  thinking: z.boolean().catch(DEFAULT_SETTINGS.thinking),
+  reasoningEffort: z
+    .enum(REASONING_EFFORTS)
+    .catch(DEFAULT_SETTINGS.reasoningEffort),
+  webSearch: z.boolean().catch(DEFAULT_SETTINGS.webSearch),
+  readUrl: z.boolean().catch(DEFAULT_SETTINGS.readUrl),
+  safetyLevel: z.enum(SAFETY_LEVELS).catch(DEFAULT_SETTINGS.safetyLevel),
+  autoTitle: z.boolean().catch(DEFAULT_SETTINGS.autoTitle),
+  language: z.enum(REMINDER_LANGUAGES).catch(DEFAULT_SETTINGS.language),
+  location: z.string().catch(DEFAULT_SETTINGS.location),
+  themeMode: z.enum(THEME_MODES).catch(DEFAULT_SETTINGS.themeMode),
+});
 
 export function normalizeSettings(raw: unknown): Settings {
-  if (!isRecord(raw)) {
-    return {...DEFAULT_SETTINGS};
-  }
-
-  return {
-    baseUrl:
-      asString(raw.baseUrl, DEFAULT_SETTINGS.baseUrl).trim() ||
-      DEFAULT_SETTINGS.baseUrl,
-    model:
-      asString(raw.model, DEFAULT_SETTINGS.model).trim() ||
-      DEFAULT_SETTINGS.model,
-    systemPrompt: asString(raw.systemPrompt, DEFAULT_SETTINGS.systemPrompt),
-    thinking: asBool(raw.thinking, DEFAULT_SETTINGS.thinking),
-    reasoningEffort: isOneOf(REASONING_EFFORTS, raw.reasoningEffort)
-      ? raw.reasoningEffort
-      : DEFAULT_SETTINGS.reasoningEffort,
-    webSearch: asBool(raw.webSearch, DEFAULT_SETTINGS.webSearch),
-    readUrl: asBool(raw.readUrl, DEFAULT_SETTINGS.readUrl),
-    safetyLevel: isOneOf(SAFETY_LEVELS, raw.safetyLevel)
-      ? raw.safetyLevel
-      : DEFAULT_SETTINGS.safetyLevel,
-    autoTitle: asBool(raw.autoTitle, DEFAULT_SETTINGS.autoTitle),
-    language: isOneOf(REMINDER_LANGUAGES, raw.language)
-      ? raw.language
-      : DEFAULT_SETTINGS.language,
-    location: asString(raw.location, DEFAULT_SETTINGS.location),
-    themeMode: isOneOf(THEME_MODES, raw.themeMode)
-      ? raw.themeMode
-      : DEFAULT_SETTINGS.themeMode,
-  };
+  const result = settingsSchema.safeParse(raw);
+  return result.success ? result.data : {...DEFAULT_SETTINGS};
 }

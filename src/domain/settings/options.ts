@@ -15,11 +15,3 @@ export type ThemeMode = (typeof THEME_MODES)[number];
 
 export const REMINDER_LANGUAGES = ['中文', 'English'] as const;
 export type ReminderLanguage = (typeof REMINDER_LANGUAGES)[number];
-
-/** 运行时校验：只接受枚举数组里声明过的字符串。 */
-export function isOneOf<T extends string>(
-  values: readonly T[],
-  value: unknown,
-): value is T {
-  return typeof value === 'string' && values.includes(value as T);
-}
