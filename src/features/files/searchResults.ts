@@ -2,7 +2,6 @@ import {SKILLS_ROOT, WORKSPACE_ROOT} from '../../config/appConfig';
 import type {BrowserEntry} from './workspaceBrowser';
 
 export interface SearchGroup {
-  /** 文件所在目录的完整路径；应用根目录为空串。 */
   directory: string;
   entries: BrowserEntry[];
 }

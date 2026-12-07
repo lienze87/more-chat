@@ -1,4 +1,5 @@
-import {useCallback, useRef, useState} from 'react';
+import {useCallback, useEffect, useRef, useState} from 'react';
+import {FILE_BROWSER_LIMITS} from '../../config/appConfig';
 import {Platform} from 'react-native';
 import {describeError} from '../../adapters/api/errors';
 import {exportFile} from '../../adapters/files/exportFile';
@@ -28,26 +29,23 @@ export interface WorkspaceFileActionsOptions {
   workspace: FileToolWorkspace;
   reload: () => void;
   openEntry: (entry: BrowserEntry) => void;
-  notify: (message: string) => void;
 }
 
 // Web 端没有系统分享，exportFile 实际触发浏览器下载。
 const shareLabel = Platform.OS === 'web' ? '下载文件' : '分享文件';
 const shareFailedLabel = Platform.OS === 'web' ? '下载失败' : '分享失败';
 
-/**
- * 文件条目共用的操作菜单：打开、分享、复制路径、重命名和删除。
- *
- * 文件页与搜索结果页共用这一份实现，保证串行 mutation、错误提示和删除确认
- * 只维护一处；页面只决定“打开”是进入目录还是打开预览。
- */
+/** 文件条目的操作菜单：打开、分享、复制路径、重命名和删除。 */
 export function useWorkspaceFileActions({
   workspace,
   reload,
   openEntry,
-  notify,
 }: WorkspaceFileActionsOptions) {
   const [busy, setBusy] = useState(false);
+  const [notice, setNotice] = useState<string>();
+  const noticeTimer = useRef<ReturnType<typeof setTimeout>>(undefined);
+  useEffect(() => () => clearTimeout(noticeTimer.current), []);
+
   const busyRef = useRef(false);
 
   const perform = useCallback(
@@ -72,14 +70,19 @@ export function useWorkspaceFileActions({
     [reload],
   );
 
-  const copyEntryPath = useCallback(
-    (entry: BrowserEntry) => {
-      void copyText(entry.path)
-        .then(() => notify('已复制路径'))
-        .catch(error => showAlert('复制失败', describeError(error)));
-    },
-    [notify],
-  );
+  const copyEntryPath = useCallback(async (entry: BrowserEntry) => {
+    try {
+      await copyText(entry.path);
+      clearTimeout(noticeTimer.current);
+      setNotice('已复制路径');
+      noticeTimer.current = setTimeout(
+        () => setNotice(undefined),
+        FILE_BROWSER_LIMITS.noticeMs,
+      );
+    } catch (error) {
+      showAlert('复制失败', describeError(error));
+    }
+  }, []);
 
   const shareEntry = useCallback(
     (entry: BrowserEntry) => {
@@ -208,5 +211,5 @@ export function useWorkspaceFileActions({
     [copyEntryPath, openEntry, removeEntry, renameEntry, shareEntry],
   );
 
-  return {busy, openMore};
+  return {busy, notice, openMore};
 }

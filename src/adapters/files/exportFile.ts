@@ -5,7 +5,6 @@ import {FILE_EXPORT_TIMING} from '../../config/appConfig';
 import {createId} from '../platform/ids';
 import type {ExportFileOptions} from './exportFile.types';
 
-/** 把应用内文件写成缓存副本并交给系统分享。 */
 export async function exportFile({
   name,
   content,
