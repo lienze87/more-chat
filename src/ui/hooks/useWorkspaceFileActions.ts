@@ -28,18 +28,16 @@ import {
 export interface WorkspaceFileActionsOptions {
   workspace: FileToolWorkspace;
   reload: () => void;
-  openEntry: (entry: BrowserEntry) => void;
 }
 
 // Web 端没有系统分享，exportFile 实际触发浏览器下载。
 const shareLabel = Platform.OS === 'web' ? '下载文件' : '分享文件';
 const shareFailedLabel = Platform.OS === 'web' ? '下载失败' : '分享失败';
 
-/** 文件条目的操作菜单：打开、分享、复制路径、重命名和删除。 */
+/** 文件条目的操作菜单；打开文件或目录走行本身的点按。 */
 export function useWorkspaceFileActions({
   workspace,
   reload,
-  openEntry,
 }: WorkspaceFileActionsOptions) {
   const [busy, setBusy] = useState(false);
   const [notice, setNotice] = useState<string>();
@@ -192,7 +190,6 @@ export function useWorkspaceFileActions({
   const openMore = useCallback(
     (entry: BrowserEntry) => {
       const actions: DialogButton[] = [
-        {text: '打开', onPress: () => openEntry(entry)},
         ...(entry.type === 'file'
           ? [{text: shareLabel, onPress: () => shareEntry(entry)}]
           : []),
@@ -208,7 +205,7 @@ export function useWorkspaceFileActions({
       ];
       openActionMenu(entry.name, actions);
     },
-    [copyEntryPath, openEntry, removeEntry, renameEntry, shareEntry],
+    [copyEntryPath, removeEntry, renameEntry, shareEntry],
   );
 
   return {busy, notice, openMore};
