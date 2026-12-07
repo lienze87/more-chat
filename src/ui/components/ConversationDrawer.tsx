@@ -21,11 +21,10 @@ import {
   sortConversationsByRecency,
   useChatStore,
 } from '../../features/chat/chatRuntime';
-import {exportConversationJournal} from '../../features/chat/exportConversationJournal';
 import {formatRelativeTime, stripMarkdown} from '../../utils/text';
 import {AppText} from '../primitives/AppText';
 import {Divider} from '../primitives/Divider';
-import {openActionMenu, openPrompt, showAlert} from '../primitives/dialogStore';
+import {openActionMenu, openPrompt} from '../primitives/dialogStore';
 import {Icon} from '../primitives/Icon';
 import {IconButton} from '../primitives/IconButton';
 import {webPointer} from '../primitives/interaction';
@@ -58,18 +57,6 @@ function confirm(
       tone: 'danger',
     },
   );
-}
-
-async function exportConversationDiagnostics(
-  conversationId: string,
-): Promise<void> {
-  try {
-    if (!(await exportConversationJournal(conversationId))) {
-      showAlert('暂无诊断日志', '该对话还没有可导出的运行记录。');
-    }
-  } catch {
-    showAlert('诊断日志导出失败', '请稍后重试。');
-  }
 }
 
 /**
@@ -151,12 +138,6 @@ export function ConversationDrawer({
               onSubmit: value => onRename(conversation.id, value),
             },
           }),
-      },
-      {
-        text: '导出诊断日志',
-        onPress: () => {
-          void exportConversationDiagnostics(conversation.id);
-        },
       },
       {
         text: '清空消息',

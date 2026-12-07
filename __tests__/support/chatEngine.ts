@@ -70,7 +70,6 @@ interface Modules {
   settings: SettingsModule;
   errors: ErrorsModule;
   storage: ReturnType<typeof createLogStorageMock>;
-  diagnostics: typeof import('../../src/features/chat/exportConversationJournal');
   skills: typeof import('../../src/features/extensions/skillsStore');
 }
 
@@ -93,9 +92,6 @@ function loadModules(): Modules {
     );
     modules.storage = jest.requireMock(
       '../../src/adapters/data/conversationLog/storage',
-    );
-    modules.diagnostics = jest.requireActual(
-      '../../src/features/chat/exportConversationJournal',
     );
     modules.skills = jest.requireActual(
       '../../src/features/extensions/skillsStore',

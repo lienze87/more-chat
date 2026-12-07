@@ -7,7 +7,6 @@ import {
   useChatStore,
 } from '../../src/features/chat/chatRuntime';
 import {buildApiMessages} from '../../src/adapters/api/requestBuilder';
-import {buildConversationDiagnostics} from '../../src/features/chat/exportConversationJournal';
 import type {ConversationEventInput} from '../../src/domain/chat/conversationEvent';
 import type {createLogStorageMock} from '../support/conversationLogStorage';
 
@@ -171,7 +170,7 @@ it('rebuilds the same messages and thinking time from JSONL', async () => {
   expect((await readConversationFacts(id)).issues).toEqual([]);
 });
 
-it('recovers a torn tool tail exactly once and quotes no private payload in diagnostics', async () => {
+it('recovers a torn tool tail exactly once', async () => {
   const {id} = await startTool();
   const name = [...files.keys()][0];
   files.set(name, files.get(name) + '{"half":');
@@ -183,11 +182,9 @@ it('recovers a torn tool tail exactly once and quotes no private payload in diag
       {id: 'call', status: 'failed', error: '工具调用已中断，执行结果未知。'},
     ],
   });
-  const exported = await buildConversationDiagnostics(id);
-  expect(exported).toContain('"outcome":"unknown"');
-  expect(exported).toContain('"outcome":"interrupted"');
-  expect(exported).toContain('"reason":"uncommitted"');
-  expect(exported).not.toContain(secret);
+  expect((await readConversationFacts(id)).issues).toMatchObject([
+    {reason: 'uncommitted'},
+  ]);
   const written = logStorage.append.mock.calls.length;
   await store().hydrate();
   expect(store().conversations[0]).toEqual(restored);
