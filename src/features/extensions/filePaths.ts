@@ -43,9 +43,7 @@ export function imageMimeType(path: string): string | undefined {
 }
 
 export interface SkillFilePath {
-  /** Skill 名称，对应 `skills/<名称>/`。 */
   name: string;
-  /** Skill 包内的相对路径。 */
   relative: string;
 }
 

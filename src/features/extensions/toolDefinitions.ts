@@ -78,78 +78,65 @@ const pattern = stringParam
     '相对于 path 的文件路径模式。* 匹配一段内任意字符，? 匹配一个字符，独立的 ** 匹配任意层级。默认 **。',
   );
 
-const listDirectorySchema = z.strictObject({path: directory, offset});
-
-async function executeListDirectory(
-  args: z.output<typeof listDirectorySchema>,
-  {workspace}: ClientToolContext,
-): Promise<ClientToolResult> {
-  return {text: JSON.stringify(await listDirectory(args, workspace))};
+function workspaceTool<Schema extends z.ZodType>(spec: {
+  description: string;
+  parameters: Schema;
+  operation: (
+    args: z.output<Schema>,
+    workspace: FileToolWorkspace,
+    signal: AbortSignal,
+  ) => Promise<unknown>;
+  programmatic?: boolean;
+}) {
+  return {
+    description: spec.description,
+    parameters: spec.parameters,
+    execute: async (
+      args: z.output<Schema>,
+      {workspace, signal}: ClientToolContext,
+    ) => ({
+      text: JSON.stringify(await spec.operation(args, workspace, signal)),
+    }),
+    programmatic: spec.programmatic,
+  } satisfies ClientToolDefinition<Schema>;
 }
 
-const listDirectoryDefinition = {
+const listDirectoryDefinition = workspaceTool({
   description: `列出目录的直接子项，返回 {entries, total, next_offset}。path 默认是应用内根目录（.）。文件项含 size（字节）和 mtime（ISO 时间，Web 端无 mtime）。每页最多 ${FILE_LIMITS.directoryPageItems} 项。`,
-  parameters: listDirectorySchema,
-  execute: executeListDirectory,
+  parameters: z.strictObject({path: directory, offset}),
+  operation: listDirectory,
   programmatic: true,
-} satisfies ClientToolDefinition<typeof listDirectorySchema>;
-
-const findFilesSchema = z.strictObject({path: directory, pattern, offset});
-
-async function executeFindFiles(
-  args: z.output<typeof findFilesSchema>,
-  {workspace}: ClientToolContext,
-): Promise<ClientToolResult> {
-  return {text: JSON.stringify(await findFiles(args, workspace))};
-}
-
-const findFilesDefinition = {
-  description: `递归查找匹配路径模式的本地文件，返回 {paths, total, next_offset}，每页最多 ${FILE_LIMITS.directoryPageItems} 项。path 默认是应用内根目录（.）。目录不存在时报错。`,
-  parameters: findFilesSchema,
-  execute: executeFindFiles,
-  programmatic: true,
-} satisfies ClientToolDefinition<typeof findFilesSchema>;
-
-const deletePathSchema = z.strictObject({
-  path: pathParam,
-  recursive: z.boolean().default(false),
 });
 
-async function executeDeletePath(
-  args: z.output<typeof deletePathSchema>,
-  {workspace, signal}: ClientToolContext,
-): Promise<ClientToolResult> {
-  return {text: JSON.stringify(await deletePath(args, workspace, signal))};
-}
+const findFilesDefinition = workspaceTool({
+  description: `递归查找匹配路径模式的本地文件，返回 {paths, total, next_offset}，每页最多 ${FILE_LIMITS.directoryPageItems} 项。path 默认是应用内根目录（.）。目录不存在时报错。`,
+  parameters: z.strictObject({path: directory, pattern, offset}),
+  operation: findFiles,
+  programmatic: true,
+});
 
-const deletePathDefinition = {
+const deletePathDefinition = workspaceTool({
   description:
     '删除 workspace/ 或 skills/ 下的文件或目录，返回 {deleted, count}。删除目录需设置 recursive: true；删除 skills/<名称>/SKILL.md 会连同参考文件删除整个 Skill，无需 recursive。',
-  parameters: deletePathSchema,
-  execute: executeDeletePath,
+  parameters: z.strictObject({
+    path: pathParam,
+    recursive: z.boolean().default(false),
+  }),
+  operation: deletePath,
   programmatic: true,
-} satisfies ClientToolDefinition<typeof deletePathSchema>;
-
-const movePathSchema = z.strictObject({
-  from: pathParam,
-  to: pathParam,
-  overwrite: z.boolean().default(false),
 });
 
-async function executeMovePath(
-  args: z.output<typeof movePathSchema>,
-  {workspace, signal}: ClientToolContext,
-): Promise<ClientToolResult> {
-  return {text: JSON.stringify(await movePath(args, workspace, signal))};
-}
-
-const movePathDefinition = {
+const movePathDefinition = workspaceTool({
   description:
     '移动或重命名 workspace/ 或 skills/ 下的文本文件，返回 {from, to}。目标已存在需设置 overwrite；不能在工作区与技能目录之间移动，SKILL.md 本身不能移动。',
-  parameters: movePathSchema,
-  execute: executeMovePath,
+  parameters: z.strictObject({
+    from: pathParam,
+    to: pathParam,
+    overwrite: z.boolean().default(false),
+  }),
+  operation: movePath,
   programmatic: true,
-} satisfies ClientToolDefinition<typeof movePathSchema>;
+});
 
 const cursorError = '请使用上一次搜索返回的 next_cursor。';
 const queryError = `必须是 1 到 ${FILE_SEARCH_LIMITS.maxQueryLength} 字符的单行文本。`;
@@ -163,62 +150,44 @@ const cursor = z
   )
   .default({file: 0, line: 0, offset: 0})
   .describe('原样传入上一次同参数搜索的 next_cursor，首次省略');
-const searchTextSchema = z.strictObject({
-  path: directory,
-  pattern,
-  query: stringParam
-    .min(1, queryError)
-    .max(FILE_SEARCH_LIMITS.maxQueryLength, queryError)
-    .regex(/^[^\r\n]*$/, queryError)
-    .describe('要匹配的单行文本'),
-  case_sensitive: z
-    .boolean()
-    .default(true)
-    .describe('默认区分大小写；false 时忽略大小写'),
-  cursor,
-});
-
-async function executeSearchText(
-  args: z.output<typeof searchTextSchema>,
-  {workspace, signal}: ClientToolContext,
-): Promise<ClientToolResult> {
-  return {text: JSON.stringify(await searchText(args, workspace, signal))};
-}
-
-const searchTextDefinition = {
+const searchTextDefinition = workspaceTool({
   description:
     '递归搜索 UTF-8 文本文件中的字面量，默认区分大小写（case_sensitive: false 可忽略）。path 默认是应用内根目录（.）。返回 {matches: [{path, line, text}], next_cursor}。即使本页没有命中，只要 next_cursor 非 null 就可继续。',
-  parameters: searchTextSchema,
-  execute: executeSearchText,
+  parameters: z.strictObject({
+    path: directory,
+    pattern,
+    query: stringParam
+      .min(1, queryError)
+      .max(FILE_SEARCH_LIMITS.maxQueryLength, queryError)
+      .regex(/^[^\r\n]*$/, queryError)
+      .describe('要匹配的单行文本'),
+    case_sensitive: z
+      .boolean()
+      .default(true)
+      .describe('默认区分大小写；false 时忽略大小写'),
+    cursor,
+  }),
+  operation: searchText,
   programmatic: true,
-} satisfies ClientToolDefinition<typeof searchTextSchema>;
-
-const readFileSchema = z.strictObject({
-  path: skillPathParam,
-  offset,
-  tail_lines: z
-    .int({error: '必须是正整数。'})
-    .min(1, {error: '必须是正整数。'})
-    .max(FILE_LIMITS.maxTailLines)
-    .optional()
-    .describe(
-      `读取末尾 N 行（1 到 ${FILE_LIMITS.maxTailLines}），优先于 offset；返回 start_line/end_line`,
-    ),
 });
 
-async function executeReadFile(
-  args: z.output<typeof readFileSchema>,
-  {workspace, signal}: ClientToolContext,
-): Promise<ClientToolResult> {
-  return {text: JSON.stringify(await readTextFile(args, workspace, signal))};
-}
-
-const readFileDefinition = {
+const readFileDefinition = workspaceTool({
   description: `按 UTF-16 字符偏移分页读取 UTF-8 文本，每页最多 ${FILE_LIMITS.textPageChars} 字符；也可用 tail_lines 读取末尾 N 行。请使用 workspace/ 或 skills/<名称>/ 开头的完整路径。`,
-  parameters: readFileSchema,
-  execute: executeReadFile,
+  parameters: z.strictObject({
+    path: skillPathParam,
+    offset,
+    tail_lines: z
+      .int({error: '必须是正整数。'})
+      .min(1, {error: '必须是正整数。'})
+      .max(FILE_LIMITS.maxTailLines)
+      .optional()
+      .describe(
+        `读取末尾 N 行（1 到 ${FILE_LIMITS.maxTailLines}），优先于 offset；返回 start_line/end_line`,
+      ),
+  }),
+  operation: readTextFile,
   programmatic: true,
-} satisfies ClientToolDefinition<typeof readFileSchema>;
+});
 
 function writeMessage({path, changed}: {path: string; changed: boolean}) {
   return changed ? `已保存 ${path}` : `文件内容未发生变化：${path}`;
@@ -267,28 +236,17 @@ const writeFileDefinition = {
   inputLimit: WRITE_TOOL_INPUT_LIMIT,
 } satisfies ClientToolDefinition<typeof writeFileSchema>;
 
-const editFileSchema = z.strictObject({
-  path: pathParam,
-  old_text: stringParam.min(1, '不能为空。'),
-  new_text: stringParam,
-  all: z.boolean().default(false),
-});
-
-async function executeEditFile(
-  args: z.output<typeof editFileSchema>,
-  {workspace, signal}: ClientToolContext,
-): Promise<ClientToolResult> {
-  return {
-    text: JSON.stringify(await editTextFile(args, workspace, signal)),
-  };
-}
-
-const editFileDefinition = {
+const editFileDefinition = workspaceTool({
   description:
     '在 workspace/ 或 skills/ 的 UTF-8 文本文件中替换 old_text，返回 {path, changed, replaced}。默认要求唯一匹配；all: true 替换全部；修改 SKILL.md 后会重新校验 Skill 格式。',
-  parameters: editFileSchema,
-  execute: executeEditFile,
-} satisfies ClientToolDefinition<typeof editFileSchema>;
+  parameters: z.strictObject({
+    path: pathParam,
+    old_text: stringParam.min(1, '不能为空。'),
+    new_text: stringParam,
+    all: z.boolean().default(false),
+  }),
+  operation: editTextFile,
+});
 
 const readImageSchema = z.strictObject({path: skillPathParam});
 

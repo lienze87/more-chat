@@ -30,7 +30,6 @@ export interface AskUserResult {
   timedOut?: boolean;
 }
 
-/** 界面展示倒计时所需的提问状态。 */
 export interface AskUserPending extends AskUserPrompt {
   callId: string;
   /** 绝对截止时间，界面用它与当前时间计算剩余秒数。 */
@@ -50,7 +49,6 @@ interface PendingAskUser extends AskUserPending {
 }
 
 interface AskUserState {
-  /** 正在等待用户回答的提问，按工具调用 id 索引。 */
   pending: Record<string, PendingAskUser>;
   submit: (callId: string, answer: AskUserAnswer) => void;
   cancel: (callId: string) => void;
@@ -131,87 +129,66 @@ export function requestUserAnswer(
 ): Promise<AskUserAnswer> {
   return new Promise((resolve, reject) => {
     let settled = false;
-    let timeout: ReturnType<typeof setTimeout> | undefined;
-    const finish = (answer: AskUserAnswer) => {
-      if (settled) {
-        return;
-      }
-      settled = true;
-      if (timeout !== undefined) {
-        clearTimeout(timeout);
-      }
-      signal.removeEventListener('abort', onAbort);
-      resolve(answer);
-    };
-    const fail = (error: Error) => {
-      if (settled) {
-        return;
-      }
-      settled = true;
-      if (timeout !== undefined) {
-        clearTimeout(timeout);
-      }
-      signal.removeEventListener('abort', onAbort);
-      reject(error);
-    };
-    const onAbort = () => useAskUserStore.getState().cancel(callId);
-
-    if (signal.aborted) {
-      fail(new Error('提问已取消。'));
-      return;
-    }
-
+    let timer: ReturnType<typeof setTimeout> | undefined;
     let expiresAt = Date.now() + timeoutMs;
     let remainingMs = timeoutMs;
     let paused = false;
 
-    const updatePending = (
+    const onAbort = () => useAskUserStore.getState().cancel(callId);
+    const clear = () => {
+      if (timer !== undefined) {
+        clearTimeout(timer);
+        timer = undefined;
+      }
+    };
+    const settle = (work: () => void) => {
+      if (settled) return;
+      settled = true;
+      clear();
+      signal.removeEventListener('abort', onAbort);
+      work();
+    };
+    const finish = (answer: AskUserAnswer) => settle(() => resolve(answer));
+    const fail = (error: Error) => settle(() => reject(error));
+    const schedule = (ms: number) => {
+      clear();
+      timer = setTimeout(() => useAskUserStore.getState().expire(callId), ms);
+    };
+    const update = (
       patch: Partial<
         Pick<AskUserPending, 'expiresAt' | 'paused' | 'remainingMs'>
       >,
-    ) => {
+    ) =>
       useAskUserStore.setState(state => {
         const current = state.pending[callId];
-        if (!current) {
-          return state;
-        }
-        return {
-          pending: {
-            ...state.pending,
-            [callId]: {...current, ...patch},
-          },
-        };
+        return current
+          ? {pending: {...state.pending, [callId]: {...current, ...patch}}}
+          : state;
       });
-    };
 
     const pause = () => {
-      if (settled || paused) {
-        return;
-      }
+      if (settled || paused) return;
       paused = true;
       remainingMs = Math.max(0, expiresAt - Date.now());
-      if (timeout !== undefined) {
-        clearTimeout(timeout);
-        timeout = undefined;
-      }
-      updatePending({paused: true, remainingMs});
+      clear();
+      update({paused: true, remainingMs});
     };
-
     const resume = () => {
-      if (settled || !paused) {
-        return;
-      }
+      if (settled || !paused) return;
       paused = false;
       if (remainingMs <= 0) {
         useAskUserStore.getState().expire(callId);
         return;
       }
       expiresAt = Date.now() + remainingMs;
-      updatePending({paused: false, expiresAt, remainingMs});
-      timeout = setTimeout(() => {
-        useAskUserStore.getState().expire(callId);
-      }, remainingMs);
+      update({paused: false, expiresAt, remainingMs});
+      schedule(remainingMs);
     };
+
+    if (signal.aborted) {
+      fail(new Error('提问已取消。'));
+      return;
+    }
 
     useAskUserStore.setState(state => ({
       pending: {
@@ -231,9 +208,7 @@ export function requestUserAnswer(
       },
     }));
     signal.addEventListener('abort', onAbort, {once: true});
-    timeout = setTimeout(() => {
-      useAskUserStore.getState().expire(callId);
-    }, timeoutMs);
+    schedule(timeoutMs);
   });
 }
 
@@ -283,7 +258,6 @@ export function toAskUserPrompt({
   return {...prompt, multiSelect: multi_select};
 }
 
-/** 从完整有效的工具参数还原提问卡片。 */
 export function parseAskUserPrompt(
   call: Pick<ClientToolCall, 'argumentsText'>,
 ): AskUserPrompt | null {

@@ -88,7 +88,9 @@ it('discovers a skill from files and refreshes the catalog after edits', async (
   ).resolves.toMatchObject({imageUrl: `data:image/png;base64,${samplePng}`});
   await expect(
     execute(call('write_file', {path, content: '{}', overwrite: true}), signal),
-  ).resolves.toEqual({text: `已保存 ${path}`});
+  ).resolves.toEqual({
+    text: `已保存 ${path}`,
+  });
 
   // 直接编辑 SKILL.md 停用 Skill，目录检索与系统提示随后都会隐藏它。
   await execute(
@@ -107,7 +109,9 @@ it('discovers a skill from files and refreshes the catalog after edits', async (
   // 文件仍是普通文件，可以直接读取和改回 enabled。
   await expect(
     execute(call('read_file', {path: 'skills/notes/SKILL.md'}), signal),
-  ).resolves.toMatchObject({text: expect.stringContaining('enabled: false')});
+  ).resolves.toMatchObject({
+    text: expect.stringContaining('enabled: false'),
+  });
   await execute(
     call('edit_file', {
       path: 'skills/notes/SKILL.md',
@@ -176,13 +180,17 @@ it('creates a skill through file tools and exposes it immediately', async () => 
   ]);
   await expect(
     execute(call('read_file', {path: 'skills/ideas/SKILL.md'}), signal),
-  ).resolves.toMatchObject({text: expect.stringContaining('# 灵感')});
+  ).resolves.toMatchObject({
+    text: expect.stringContaining('# 灵感'),
+  });
   await expect(
     execute(
       call('write_file', {path: 'skills/ideas/notes.md', content: 'x'}),
       signal,
     ),
-  ).resolves.toEqual({text: '已保存 skills/ideas/notes.md'});
+  ).resolves.toEqual({
+    text: '已保存 skills/ideas/notes.md',
+  });
 });
 
 it('lists and safely creates, reads and edits workspace files', async () => {
@@ -217,7 +225,9 @@ it('requires explicit paths in direct tool and script calls', async () => {
   ).rejects.toThrow('应用内路径');
   await expect(
     execute(call('write_file', {path, content: '# 洛神赋'}), signal),
-  ).resolves.toEqual({text: `已保存 ${path}`});
+  ).resolves.toEqual({
+    text: `已保存 ${path}`,
+  });
   expect(await fileStorage.read(path)).toBe('# 洛神赋');
   await expect(
     execute(
