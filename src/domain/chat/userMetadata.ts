@@ -37,9 +37,7 @@ const pad = (value: number): string => String(value).padStart(2, '0');
 
 /** Local calendar date in YYYY-MM-DD, independent of the device timezone offset. */
 export function formatLocalDate(date: Date): string {
-  return `${date.getFullYear()}-${pad(date.getMonth() + 1)}-${pad(
-    date.getDate(),
-  )}`;
+  return `${date.getFullYear()}-${pad(date.getMonth() + 1)}-${pad(date.getDate())}`;
 }
 
 export function formatWeekday(date: Date, language: ReminderLanguage): string {
@@ -107,7 +105,6 @@ export function buildEnvInfo({
   ].join('\n');
 }
 
-/** 使用发送时固化的环境快照构建用户消息正文。 */
 export function composeUserContent(content: string, envInfo: string): string {
   return `${envInfo.trim()}\n\n<user_query>\n${content}\n</user_query>`;
 }

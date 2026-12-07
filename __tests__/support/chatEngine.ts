@@ -56,8 +56,8 @@ jest.mock('../../src/adapters/data/conversationLog/storage', () =>
   jest.requireActual('./conversationLogStorage').createLogStorageMock(),
 );
 
-type EngineModule = typeof import('../../src/features/chat/chatEngine');
-type StoreModule = typeof import('../../src/features/chat/chatStore');
+type RuntimeModule = typeof import('../../src/features/chat/chatRuntime');
+type StoreModule = RuntimeModule;
 type SettingsModule =
   typeof import('../../src/features/settings/settingsStore');
 type ClientModule = {streamChatCompletion: jest.Mock};
@@ -65,7 +65,7 @@ type ErrorsModule = typeof import('../../src/adapters/api/errors');
 
 interface Modules {
   client: ClientModule;
-  engine: EngineModule;
+  engine: RuntimeModule;
   chat: StoreModule;
   settings: SettingsModule;
   errors: ErrorsModule;
@@ -81,12 +81,10 @@ function loadModules(): Modules {
     modules.client = jest.requireMock<ClientModule>(
       '../../src/adapters/api/chatClient',
     );
-    modules.engine = jest.requireActual<EngineModule>(
-      '../../src/features/chat/chatEngine',
+    modules.engine = jest.requireActual<RuntimeModule>(
+      '../../src/features/chat/chatRuntime',
     );
-    modules.chat = jest.requireActual<StoreModule>(
-      '../../src/features/chat/chatStore',
-    );
+    modules.chat = modules.engine;
     modules.settings = jest.requireActual<SettingsModule>(
       '../../src/features/settings/settingsStore',
     );

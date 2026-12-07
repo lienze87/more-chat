@@ -5,7 +5,7 @@ import {
   removeAllConversationData,
   removeConversationHistory,
   useChatStore,
-} from '../../src/features/chat/chatStore';
+} from '../../src/features/chat/chatRuntime';
 import {buildApiMessages} from '../../src/adapters/api/requestBuilder';
 import {buildConversationDiagnostics} from '../../src/features/chat/exportConversationJournal';
 import type {ConversationEventInput} from '../../src/domain/chat/conversationEvent';

@@ -10,9 +10,9 @@ import {
 } from '@react-navigation/native';
 import {
   ensureLaunchConversation,
+  flushChatStream,
   useChatStore,
-} from '../features/chat/chatStore';
-import {flushChatStream} from '../features/chat/chatEngine';
+} from '../features/chat/chatRuntime';
 import {
   flushSettings,
   useSettingsStore,
