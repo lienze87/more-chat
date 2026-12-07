@@ -17,35 +17,30 @@ export function stripMarkdown(text: string): string {
     .trim();
 }
 
+const MINUTE = 60_000;
+const HOUR = 60 * MINUTE;
+const DAY = 24 * HOUR;
+
+/** 一周内的相对时间；超过一周返回 undefined，由调用方决定日期格式。 */
+export function relativeTimeLabel(diffMs: number): string | undefined {
+  if (diffMs < MINUTE) return '刚刚';
+  if (diffMs < HOUR) return `${Math.floor(diffMs / MINUTE)} 分钟前`;
+  if (diffMs < DAY) return `${Math.floor(diffMs / HOUR)} 小时前`;
+  if (diffMs < 2 * DAY) return '昨天';
+  if (diffMs < 7 * DAY) return `${Math.floor(diffMs / DAY)} 天前`;
+  return undefined;
+}
+
 export function formatRelativeTime(
   timestamp: number,
   now: number = Date.now(),
 ): string {
-  const diff = Math.max(0, now - timestamp);
-  const minute = 60 * 1000;
-  const hour = 60 * minute;
-  const day = 24 * hour;
-
-  if (diff < minute) {
-    return '刚刚';
-  }
-  if (diff < hour) {
-    return `${Math.floor(diff / minute)} 分钟前`;
-  }
-  if (diff < day) {
-    return `${Math.floor(diff / hour)} 小时前`;
-  }
-  if (diff < 2 * day) {
-    return '昨天';
-  }
-  if (diff < 7 * day) {
-    return `${Math.floor(diff / day)} 天前`;
-  }
+  const label = relativeTimeLabel(Math.max(0, now - timestamp));
+  if (label) return label;
   const date = new Date(timestamp);
   return `${date.getMonth() + 1}月${date.getDate()}日`;
 }
 
-/** 思考耗时：不足一分钟只说秒数，超过一分钟补上分钟。 */
 export function formatDuration(durationMs: number): string {
   const totalSeconds = Math.max(1, Math.round(durationMs / 1000));
   if (totalSeconds < 60) {
