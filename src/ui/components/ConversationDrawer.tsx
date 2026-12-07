@@ -22,6 +22,7 @@ import {
   useChatStore,
 } from '../../features/chat/chatRuntime';
 import {exportConversationJournal} from '../../features/chat/exportConversationJournal';
+import {formatRelativeTime, stripMarkdown} from '../../utils/text';
 import {AppText} from '../primitives/AppText';
 import {Divider} from '../primitives/Divider';
 import {openActionMenu, openPrompt, showAlert} from '../primitives/dialogStore';
@@ -30,7 +31,6 @@ import {IconButton} from '../primitives/IconButton';
 import {webPointer} from '../primitives/interaction';
 import {useTheme} from '../theme/ThemeProvider';
 import {motion} from '../theme/tokens';
-import {ConversationRow} from './ConversationRow';
 
 interface ConversationDrawerProps {
   visible: boolean;
@@ -42,6 +42,22 @@ interface ConversationDrawerProps {
   onClearMessages: (conversationId: string) => void;
   onOpenFiles: () => void;
   onOpenSettings: () => void;
+}
+
+function confirm(
+  title: string,
+  message: string,
+  label: string,
+  action: () => void,
+) {
+  openActionMenu(
+    title,
+    [{text: label, style: 'destructive', onPress: action}],
+    {
+      message,
+      tone: 'danger',
+    },
+  );
 }
 
 async function exportConversationDiagnostics(
@@ -145,38 +161,22 @@ export function ConversationDrawer({
       {
         text: '清空消息',
         onPress: () =>
-          openActionMenu(
+          confirm(
             '清空消息',
-            [
-              {
-                text: '清空',
-                style: 'destructive',
-                onPress: () => onClearMessages(conversation.id),
-              },
-            ],
-            {
-              message: `将清空「${conversation.title}」的全部消息，无法恢复。`,
-              tone: 'danger',
-            },
+            `将清空「${conversation.title}」的全部消息，无法恢复。`,
+            '清空',
+            () => onClearMessages(conversation.id),
           ),
       },
       {
         text: '删除对话',
         style: 'destructive',
         onPress: () =>
-          openActionMenu(
+          confirm(
             '删除对话',
-            [
-              {
-                text: '删除',
-                style: 'destructive',
-                onPress: () => onDelete(conversation.id),
-              },
-            ],
-            {
-              message: `将永久删除「${conversation.title}」，无法恢复。`,
-              tone: 'danger',
-            },
+            `将永久删除「${conversation.title}」，无法恢复。`,
+            '删除',
+            () => onDelete(conversation.id),
           ),
       },
     ]);
@@ -260,14 +260,86 @@ export function ConversationDrawer({
               </AppText>
             </View>
           }
-          renderItem={({item}) => (
-            <ConversationRow
-              conversation={item}
-              active={item.id === activeId}
-              onPress={() => onSelect(item.id)}
-              onOpenMenu={() => openConversationMenu(item)}
-            />
-          )}
+          renderItem={({item}) => {
+            const last = item.messages[item.messages.length - 1];
+            const preview = last
+              ? last.role === 'user'
+                ? stripMarkdown(last.content)
+                : last.status === 'streaming'
+                  ? '正在生成回答…'
+                  : stripMarkdown(last.content) || undefined
+              : undefined;
+            const active = item.id === activeId;
+            return (
+              <View
+                style={[
+                  styles.row,
+                  {
+                    marginHorizontal: spacing.sm,
+                    marginBottom: spacing.xxs,
+                    borderRadius: theme.radius.md,
+                    backgroundColor: active ? colors.accentSoft : 'transparent',
+                  },
+                ]}
+              >
+                <Pressable
+                  accessibilityRole="button"
+                  accessibilityLabel={`对话：${item.title}`}
+                  accessibilityState={{selected: active}}
+                  delayLongPress={350}
+                  onPress={() => onSelect(item.id)}
+                  onLongPress={() => openConversationMenu(item)}
+                  style={({pressed}) => [
+                    styles.select,
+                    webPointer,
+                    {
+                      backgroundColor: pressed
+                        ? colors.surfaceMuted
+                        : 'transparent',
+                      borderRadius: theme.radius.md,
+                      minHeight: theme.controlSize.touch,
+                      paddingHorizontal: spacing.md,
+                      paddingVertical: spacing.sm,
+                      gap: spacing.xxs,
+                    },
+                  ]}
+                >
+                  <View style={[styles.titleRow, {gap: spacing.sm}]}>
+                    <AppText
+                      variant="label"
+                      numberOfLines={1}
+                      style={[
+                        styles.title,
+                        active ? {color: colors.accent} : null,
+                      ]}
+                    >
+                      {item.title}
+                    </AppText>
+                    {preview ? (
+                      <AppText variant="caption" tone="tertiary">
+                        {formatRelativeTime(item.updatedAt)}
+                      </AppText>
+                    ) : null}
+                  </View>
+                  {preview ? (
+                    <AppText
+                      variant="caption"
+                      tone="tertiary"
+                      numberOfLines={1}
+                    >
+                      {preview}
+                    </AppText>
+                  ) : null}
+                </Pressable>
+                <IconButton
+                  name="more"
+                  size="sm"
+                  accessibilityLabel={`更多操作：${item.title}`}
+                  onPress={() => openConversationMenu(item)}
+                />
+              </View>
+            );
+          }}
         />
 
         <Divider />
@@ -367,4 +439,8 @@ const styles = StyleSheet.create({
   footerLabel: {
     flex: 1,
   },
+  row: {flexDirection: 'row', alignItems: 'center'},
+  select: {flex: 1, justifyContent: 'center'},
+  titleRow: {flexDirection: 'row', alignItems: 'center'},
+  title: {flex: 1},
 });

@@ -31,9 +31,8 @@ import {showAlert} from '../primitives/dialogStore';
 import {AssistantMessageView} from '../components/AssistantMessageView';
 import {ChatComposer} from '../components/ChatComposer';
 import {ConversationDrawer} from '../components/ConversationDrawer';
-import {ChatWelcome} from '../components/ChatWelcome';
 import {Logo} from '../components/Logo';
-import {UserMessageBubble} from '../components/UserMessageBubble';
+import {AppText} from '../primitives/AppText';
 import {Button} from '../primitives/Button';
 import {EmptyState} from '../primitives/EmptyState';
 import {IconButton} from '../primitives/IconButton';
@@ -121,13 +120,19 @@ export function ChatScreen({navigation}: Props) {
     [resetFollowing],
   );
 
+  const createAndSelect = useCallback(async () => {
+    try {
+      setActiveId((await createConversation()).id);
+    } catch (error) {
+      showAlert('新建对话失败', describeError(error));
+    }
+  }, [createConversation]);
+
   const startNewConversation = useCallback(async () => {
     Keyboard.dismiss();
     setDrawerVisible(false);
     setInput('');
     resetFollowing();
-    // 当前已经是可写的空白新对话时直接复用；损坏或暂不可写的会话不复用，
-    // 否则“新建对话”会被提前返回，用户会停在一条无法发送的会话上。
     if (
       conversation &&
       conversation.messages.length === 0 &&
@@ -135,12 +140,8 @@ export function ChatScreen({navigation}: Props) {
     ) {
       return;
     }
-    try {
-      setActiveId((await createConversation()).id);
-    } catch (error) {
-      showAlert('新建对话失败', describeError(error));
-    }
-  }, [conversation, createConversation, resetFollowing]);
+    await createAndSelect();
+  }, [conversation, createAndSelect, resetFollowing]);
 
   const removeConversation = useCallback(
     async (conversationId: string) => {
@@ -161,19 +162,10 @@ export function ChatScreen({navigation}: Props) {
         setActiveId(next.id);
         return;
       }
-      try {
-        setActiveId((await createConversation()).id);
-      } catch (error) {
-        showAlert('新建对话失败', describeError(error));
-      }
+      await createAndSelect();
     },
-    [activeId, createConversation, resetFollowing],
+    [activeId, createAndSelect, resetFollowing],
   );
-
-  const openSettings = useCallback(() => {
-    setDrawerVisible(false);
-    navigation.navigate('Settings');
-  }, [navigation]);
 
   const openFile = useCallback(
     (path: string) => {
@@ -307,7 +299,10 @@ export function ChatScreen({navigation}: Props) {
         setDrawerVisible(false);
         navigation.navigate('Files');
       }}
-      onOpenSettings={openSettings}
+      onOpenSettings={() => {
+        setDrawerVisible(false);
+        navigation.navigate('Settings');
+      }}
     />
   );
 
@@ -358,7 +353,18 @@ export function ChatScreen({navigation}: Props) {
                 },
                 showWelcome ? styles.listContentWelcome : null,
               ]}
-              ListEmptyComponent={<ChatWelcome />}
+              ListEmptyComponent={
+                <View style={styles.welcome}>
+                  <Logo size={32} />
+                  <AppText
+                    variant="body"
+                    tone="secondary"
+                    style={{marginTop: theme.spacing.xl}}
+                  >
+                    今天想从哪里开始？
+                  </AppText>
+                </View>
+              }
               keyboardShouldPersistTaps="handled"
               keyboardDismissMode="on-drag"
               onContentSizeChange={scrollToBottom}
@@ -372,7 +378,22 @@ export function ChatScreen({navigation}: Props) {
               showsVerticalScrollIndicator={false}
               renderItem={({item}) => {
                 if (item.role === 'user') {
-                  return <UserMessageBubble content={item.content} />;
+                  return (
+                    <View style={styles.userRow}>
+                      <View
+                        style={{
+                          maxWidth: '86%',
+                          backgroundColor: theme.colors.userBubble,
+                          borderRadius: theme.radius.lg,
+                          borderBottomRightRadius: theme.radius.xs,
+                          paddingHorizontal: theme.spacing.lg,
+                          paddingVertical: theme.spacing.md,
+                        }}
+                      >
+                        <AppText tone="userBubble">{item.content}</AppText>
+                      </View>
+                    </View>
+                  );
                 }
                 return (
                   <View style={{marginBottom: theme.spacing.lg}}>
@@ -470,5 +491,12 @@ const styles = StyleSheet.create({
   emptyWrap: {
     flex: 1,
     justifyContent: 'center',
+  },
+  welcome: {
+    alignItems: 'center',
+  },
+  userRow: {
+    alignItems: 'flex-end',
+    marginBottom: 16,
   },
 });

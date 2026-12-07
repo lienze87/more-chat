@@ -12,12 +12,10 @@ import {showAlert} from '../primitives/dialogStore';
 import {IconButton} from '../primitives/IconButton';
 import {AskUserCard} from './AskUserCard';
 import {CitationSources} from './CitationSources';
-import {ClientToolCard} from './ClientToolCard';
 import {MarkdownText} from './MarkdownText';
 import {ThinkingBlock} from './ThinkingBlock';
+import {ToolCard} from './ToolCard';
 import {ToolProcessDisclosure} from './ToolProcessDisclosure';
-import {WebToolCard} from './WebToolCard';
-import {TypingIndicator} from './TypingIndicator';
 import {
   groupToolProcess,
   toBlocks,
@@ -40,7 +38,7 @@ function renderProcessStep(
   flush = false,
 ) {
   return step.kind === 'web_tool' ? (
-    <WebToolCard
+    <ToolCard
       key={`web-tool-${step.call.id}-${index}`}
       call={step.call}
       flush={flush}
@@ -139,7 +137,7 @@ export function AssistantMessageView({
               call={block.call}
             />
           ) : (
-            <ClientToolCard
+            <ToolCard
               key={`client-tool-${block.call.id}-${index}`}
               call={block.call}
               onOpenFile={onOpenFile}
@@ -156,7 +154,19 @@ export function AssistantMessageView({
         );
       })}
 
-      {isEmpty ? <TypingIndicator /> : null}
+      {isEmpty ? (
+        <View
+          style={[
+            styles.inlineStatus,
+            {gap: spacing.sm, paddingVertical: spacing.xs},
+          ]}
+        >
+          <ActivityIndicator size="small" color={colors.accent} />
+          <AppText variant="body" tone="secondary">
+            正在生成…
+          </AppText>
+        </View>
+      ) : null}
 
       {message.status === 'streaming' && isStreaming && !isEmpty ? (
         <View style={[styles.inlineStatus, {gap: 6, marginTop: spacing.xs}]}>
