@@ -18,6 +18,12 @@ export const DEFAULT_REFUSAL_MESSAGE =
 
 export const NETWORK_TIMEOUT_MS = 300_000;
 
+/** 设置页从 `/models` 拉取可选模型时的超时与展示上限。 */
+export const MODEL_CATALOG_LIMITS = {
+  timeoutMs: 15_000,
+  maxModels: 50,
+} as const;
+
 /** 客户端直连 DeepSeek Search / Fetch 工具 API 的限制与超时。 */
 export const WEB_TOOL_LIMITS = {
   maxQueryLength: 128,

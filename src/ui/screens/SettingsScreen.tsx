@@ -1,6 +1,7 @@
-import React, {useRef, useState} from 'react';
+import React, {useMemo, useRef, useState} from 'react';
 import {
   Platform,
+  Pressable,
   ScrollView,
   StyleSheet,
   View,
@@ -15,7 +16,6 @@ import {
   type SafetyLevel,
   type ThemeMode,
 } from '../../domain/settings/types';
-import {MODEL_PRESETS} from '../../domain/settings/models';
 import {
   deleteAllConversations,
   useChatStore,
@@ -27,7 +27,7 @@ import {
 import {describeError} from '../../adapters/api/errors';
 import {APP_VERSION} from '../../config/appConfig';
 import {openExternalUrl} from '../../adapters/platform/linking';
-import {openActionMenu, openPrompt, showAlert} from '../primitives/dialogStore';
+import {showAlert} from '../primitives/dialogStore';
 import {AppText} from '../primitives/AppText';
 import {Button} from '../primitives/Button';
 import {Card} from '../primitives/Card';
@@ -35,11 +35,12 @@ import {Divider} from '../primitives/Divider';
 import {Icon} from '../primitives/Icon';
 import {IconButton} from '../primitives/IconButton';
 import {ListRow} from '../primitives/ListRow';
-import {Reveal} from '../primitives/Disclosure';
+import {DisclosureChevron, Reveal} from '../primitives/Disclosure';
 import {Screen, PageHeader, ContentColumn} from '../primitives/Screen';
 import {SegmentedControl} from '../primitives/SegmentedControl';
 import {TextField} from '../primitives/TextField';
 import {Toggle} from '../primitives/Toggle';
+import {webPointer} from '../primitives/interaction';
 import {useSyncedDraft} from '../hooks/useSyncedDraft';
 import {useTheme} from '../theme/ThemeProvider';
 
@@ -54,6 +55,8 @@ export function SettingsScreen({navigation}: Props) {
   const apiKey = useSettingsStore(state => state.apiKey);
   const apiKeyError = useSettingsStore(state => state.apiKeyError);
   const savingApiKey = useSettingsStore(state => state.savingApiKey);
+  const modelsLoading = useSettingsStore(state => state.modelsLoading);
+  const loadModels = useSettingsStore(state => state.loadModels);
   const setApiKey = useSettingsStore(state => state.setApiKey);
   const updateSettings = useSettingsStore(state => state.updateSettings);
   const resetSettings = useSettingsStore(state => state.resetSettings);
@@ -80,29 +83,36 @@ export function SettingsScreen({navigation}: Props) {
     updateSettings({[key]: value});
     void flushSettings().catch(() => undefined);
   };
-  const editModel = () =>
-    openPrompt({
-      title: '自定义模型',
-      prompt: {
-        label: '模型名称',
-        initialValue: settings.model,
-        submitText: '保存',
-        onSubmit: model => updateSettings({model}),
-      },
-    });
-  const chooseModel = () =>
-    openActionMenu(
-      '模型',
-      [
-        ...MODEL_PRESETS.map(preset => ({
-          text: preset.label,
-          selected: preset.value === settings.model,
-          onPress: () => updateSettings({model: preset.value}),
-        })),
-        {text: '自定义模型', icon: 'code', onPress: editModel},
-      ],
-      {message: '选择用于对话的模型'},
-    );
+  const [modelExpanded, setModelExpanded] = useState(false);
+  const [modelsError, setModelsError] = useState<string>();
+  const [modelInputError, setModelInputError] = useState<string>();
+  const [modelDraft, setModelDraft] = useSyncedDraft(settings.model);
+  const availableModels = useSettingsStore(state => state.availableModels);
+  const modelOptions = useMemo(
+    () =>
+      availableModels.includes(settings.model)
+        ? availableModels
+        : [settings.model, ...availableModels],
+    [availableModels, settings.model],
+  );
+  const fetchModels = () => {
+    setModelsError(undefined);
+    void loadModels().catch(error => setModelsError(describeError(error)));
+  };
+  const toggleModels = () => {
+    const next = !modelExpanded;
+    setModelExpanded(next);
+    if (next) fetchModels();
+  };
+  const commitModelDraft = () => {
+    const next = modelDraft.trim();
+    if (!next) {
+      setModelInputError('请输入模型名称');
+      return;
+    }
+    setModelInputError(undefined);
+    updateSettings({model: next});
+  };
   const confirmClearAll = () =>
     showAlert(
       '清空全部对话',
@@ -218,8 +228,93 @@ export function SettingsScreen({navigation}: Props) {
               label="模型"
               value={settings.model}
               testID="settings-model"
-              onPress={chooseModel}
+              accessibilityState={{expanded: modelExpanded}}
+              right={<DisclosureChevron expanded={modelExpanded} />}
+              onPress={toggleModels}
             />
+            {modelExpanded ? (
+              <Reveal>
+                <Divider inset={16} />
+                <View
+                  accessibilityRole="radiogroup"
+                  style={{paddingVertical: theme.spacing.sm}}
+                >
+                  {modelOptions.map(model => (
+                    <ModelOption
+                      key={model}
+                      name={model}
+                      selected={model === settings.model}
+                      onPress={() => updateSettings({model})}
+                    />
+                  ))}
+                </View>
+                {modelsLoading ? (
+                  <AppText
+                    variant="footnote"
+                    tone="tertiary"
+                    accessibilityLiveRegion="polite"
+                    style={styles.modelStatus}
+                  >
+                    正在获取模型列表…
+                  </AppText>
+                ) : null}
+                {modelsError ? (
+                  <View style={[styles.row, styles.modelStatus]}>
+                    <AppText
+                      variant="footnote"
+                      tone="danger"
+                      style={styles.flex}
+                    >
+                      {modelsError}
+                    </AppText>
+                    <Button
+                      label="重试"
+                      variant="plain"
+                      size="sm"
+                      onPress={fetchModels}
+                    />
+                  </View>
+                ) : null}
+                <Divider inset={16} />
+                <View style={styles.customModel}>
+                  <TextField
+                    label="自定义模型"
+                    testID="settings-model-custom"
+                    value={modelDraft}
+                    onChangeText={value => {
+                      setModelDraft(value);
+                      setModelInputError(undefined);
+                    }}
+                    onSubmitEditing={commitModelDraft}
+                    placeholder="输入模型名称"
+                  />
+                  {modelInputError ? (
+                    <AppText
+                      variant="footnote"
+                      tone="danger"
+                      accessibilityLiveRegion="polite"
+                    >
+                      {modelInputError}
+                    </AppText>
+                  ) : null}
+                  <View style={styles.row}>
+                    <AppText
+                      variant="footnote"
+                      tone="tertiary"
+                      style={styles.flex}
+                    >
+                      接口未列出的模型也可以直接填写，保存后用于下一次对话。
+                    </AppText>
+                    <Button
+                      label="保存"
+                      variant="plain"
+                      size="sm"
+                      onPress={commitModelDraft}
+                    />
+                  </View>
+                </View>
+              </Reveal>
+            ) : null}
           </Section>
 
           <Section
@@ -372,6 +467,60 @@ export function SettingsScreen({navigation}: Props) {
         </ContentColumn>
       </ScrollView>
     </Screen>
+  );
+}
+
+function ModelOption({
+  name,
+  selected,
+  onPress,
+}: {
+  name: string;
+  selected: boolean;
+  onPress: () => void;
+}) {
+  const theme = useTheme();
+  const {colors, spacing} = theme;
+  return (
+    <Pressable
+      accessibilityRole="radio"
+      accessibilityLabel={name}
+      accessibilityState={{checked: selected}}
+      aria-checked={selected}
+      onPress={onPress}
+      style={({pressed}) => [
+        styles.optionRow,
+        webPointer,
+        {
+          gap: spacing.md,
+          minHeight: theme.controlSize.touch,
+          paddingHorizontal: spacing.lg,
+          paddingVertical: spacing.sm,
+          opacity: pressed ? 0.6 : 1,
+        },
+      ]}
+    >
+      <View
+        style={[
+          styles.radio,
+          {borderColor: selected ? colors.accent : colors.border},
+        ]}
+      >
+        {selected ? (
+          <View style={[styles.radioDot, {backgroundColor: colors.accent}]} />
+        ) : null}
+      </View>
+      <AppText
+        variant="body"
+        style={{
+          flex: 1,
+          color: selected ? colors.accent : colors.text,
+          fontWeight: selected ? '600' : '400',
+        }}
+      >
+        {name}
+      </AppText>
+    </Pressable>
   );
 }
 
@@ -550,4 +699,16 @@ function TextSetting({
 const styles = StyleSheet.create({
   row: {flexDirection: 'row', alignItems: 'center'},
   flex: {flex: 1},
+  modelStatus: {paddingHorizontal: 16, paddingVertical: 8},
+  customModel: {paddingHorizontal: 16, paddingVertical: 12, gap: 8},
+  optionRow: {flexDirection: 'row', alignItems: 'center'},
+  radio: {
+    width: 20,
+    height: 20,
+    borderRadius: 10,
+    borderWidth: 2,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  radioDot: {width: 10, height: 10, borderRadius: 5},
 });
