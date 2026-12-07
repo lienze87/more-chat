@@ -35,7 +35,7 @@ export interface StreamChatHandle {
 
 /**
  * provider 返回的 code / request id 属于不可信数据；统一转成短字符串，
- * 避免非字符串值让事件校验失败，也避免长文本进入诊断导出。
+ * 避免非字符串值让事件校验失败，也避免长文本进入事件日志。
  */
 function diagnosticId(value: unknown): string | undefined {
   if (typeof value !== 'string' && typeof value !== 'number') {

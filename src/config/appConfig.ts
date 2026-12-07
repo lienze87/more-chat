@@ -131,7 +131,6 @@ export const FILE_EXPORT_TIMING = {
 
 export const CONVERSATION_LOG = {
   segmentBytes: 128 * 1024,
-  exportName: 'morechat-diagnostics.jsonl',
   storageName: 'morechat-conversations',
   maxPendingChunks: 1024,
 } as const;
