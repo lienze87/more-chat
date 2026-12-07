@@ -22,7 +22,7 @@ import {Icon} from '../primitives/Icon';
 import {TextField} from '../primitives/TextField';
 import {webPointer} from '../primitives/interaction';
 import {useTheme} from '../theme/ThemeProvider';
-import {ClientToolCard} from './ClientToolCard';
+import {ToolCard} from './ToolCard';
 
 interface AskUserCardProps {
   call: ClientToolCall;
@@ -168,7 +168,7 @@ export function AskUserCard({call}: AskUserCardProps) {
   }, [call.id]);
 
   if (!prompt) {
-    return <ClientToolCard call={call} />;
+    return <ToolCard call={call} />;
   }
 
   const answer = (value: AskUserAnswer) => {
@@ -187,66 +187,57 @@ export function AskUserCard({call}: AskUserCardProps) {
     );
 
   if (result) {
-    if (result.timedOut) {
-      return (
-        <Card
-          variant="accent"
-          style={[styles.card, {gap: spacing.xs}]}
-          accessibilityLabel="问题等待超时"
-        >
-          <View style={[styles.header, {gap: spacing.xs}]}>
-            <Icon name="timer" size={theme.iconSize.sm} tone="accent" />
-            <AppText variant="label" tone="accent">
-              {prompt.header ?? '等待超时'}
-            </AppText>
-          </View>
-          <AppText variant="body">{prompt.question}</AppText>
-          <AppText variant="footnote" tone="secondary">
-            {`用户未在 ${ASK_USER_LIMITS.timeoutMs / 1000} 秒内选择，已自动继续。`}
-          </AppText>
-        </Card>
-      );
-    }
+    const timedOut = result.timedOut === true;
     return (
       <Card
         variant="accent"
         style={[styles.card, {gap: spacing.sm}]}
-        accessibilityLabel="已回答的问题"
+        accessibilityLabel={timedOut ? '问题等待超时' : '已回答的问题'}
       >
         <View style={[styles.header, {gap: spacing.xs}]}>
-          <Icon name="checkmarkCircle" size={theme.iconSize.sm} tone="accent" />
+          <Icon
+            name={timedOut ? 'timer' : 'checkmarkCircle'}
+            size={theme.iconSize.sm}
+            tone="accent"
+          />
           <AppText variant="label" tone="accent">
-            {prompt.header ?? '你的选择'}
+            {prompt.header ?? (timedOut ? '等待超时' : '你的选择')}
           </AppText>
         </View>
         <AppText variant="body">{prompt.question}</AppText>
-        <View style={{gap: spacing.xs}}>
-          {result.selected.map(label => (
-            <View
-              key={label}
-              style={[
-                styles.answerPill,
-                {
-                  borderColor: colors.accentBorder,
-                  backgroundColor: colors.surface,
-                  borderRadius: theme.radius.md,
-                  paddingHorizontal: spacing.md,
-                  paddingVertical: spacing.sm,
-                },
-              ]}
-            >
-              <Icon name="checkmark" size={12} tone="accent" />
-              <AppText variant="footnote" style={styles.answerText}>
-                {label}
+        {timedOut ? (
+          <AppText variant="footnote" tone="secondary">
+            {`用户未在 ${ASK_USER_LIMITS.timeoutMs / 1000} 秒内选择，已自动继续。`}
+          </AppText>
+        ) : (
+          <View style={{gap: spacing.xs}}>
+            {result.selected.map(label => (
+              <View
+                key={label}
+                style={[
+                  styles.answerPill,
+                  {
+                    borderColor: colors.accentBorder,
+                    backgroundColor: colors.surface,
+                    borderRadius: theme.radius.md,
+                    paddingHorizontal: spacing.md,
+                    paddingVertical: spacing.sm,
+                  },
+                ]}
+              >
+                <Icon name="checkmark" size={12} tone="accent" />
+                <AppText variant="footnote" style={styles.answerText}>
+                  {label}
+                </AppText>
+              </View>
+            ))}
+            {result.custom ? (
+              <AppText variant="footnote" tone="secondary">
+                自定义回答：{result.custom}
               </AppText>
-            </View>
-          ))}
-          {result.custom ? (
-            <AppText variant="footnote" tone="secondary">
-              自定义回答：{result.custom}
-            </AppText>
-          ) : null}
-        </View>
+            ) : null}
+          </View>
+        )}
       </Card>
     );
   }
@@ -266,7 +257,7 @@ export function AskUserCard({call}: AskUserCardProps) {
 
   if (call.status === 'completed') {
     // 回答已经结束但结果无法解析时退回通用工具卡片。
-    return <ClientToolCard call={call} />;
+    return <ToolCard call={call} />;
   }
 
   const waiting = !pending;

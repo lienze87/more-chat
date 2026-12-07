@@ -1,0 +1,196 @@
+import React from 'react';
+import {ActivityIndicator, Pressable, StyleSheet, View} from 'react-native';
+import type {ClientToolCall} from '../../domain/chat/types';
+import {openExternalUrl} from '../../adapters/platform/linking';
+import {
+  parseToolArguments,
+  summarizeParsedArguments,
+} from '../../domain/chat/toolCall';
+import {pathFromToolArguments} from '../../features/extensions/filePaths';
+import {hostOf} from '../../utils/url';
+import {useTheme} from '../theme/ThemeProvider';
+import {AppText} from '../primitives/AppText';
+import {Card} from '../primitives/Card';
+import {Icon} from '../primitives/Icon';
+import {webPointer} from '../primitives/interaction';
+import {isWebTool, presentWebToolCall} from './webToolPresentation';
+
+export interface ToolCardProps {
+  call: ClientToolCall;
+  onOpenFile?: (path: string) => void;
+  /** 由外层折叠容器提供底色与分割线时使用。 */
+  flush?: boolean;
+}
+
+/** 客户端工具与网页工具共用一张卡片：框架、状态、路径和来源展示一致。 */
+export function ToolCard({call, onOpenFile, flush = false}: ToolCardProps) {
+  const theme = useTheme();
+  const {colors, spacing} = theme;
+  const web = isWebTool(call.name);
+  const failed = call.status === 'failed';
+  const running = call.status === 'running';
+  const parsed = parseToolArguments(call);
+  const args = parsed
+    ? summarizeParsedArguments(parsed)
+    : call.argumentsText.trim();
+  const path = parsed ? pathFromToolArguments(parsed) : null;
+  const webPresentation = web ? presentWebToolCall(call) : undefined;
+
+  const body = (
+    <>
+      <View style={styles.header}>
+        <Icon
+          name={web ? 'globe' : 'tool'}
+          size={theme.iconSize.sm}
+          tone="accent"
+        />
+        <AppText variant="label" numberOfLines={2} style={styles.title}>
+          {web ? webPresentation?.title : call.name || '工具调用'}
+        </AppText>
+        {running ? (
+          <ActivityIndicator size="small" color={colors.accent} />
+        ) : (
+          <AppText variant="caption" tone={failed ? 'danger' : 'tertiary'}>
+            {failed ? '失败' : '已完成'}
+          </AppText>
+        )}
+      </View>
+
+      {web ? (
+        <>
+          {webPresentation?.detail ? (
+            <AppText variant="caption" tone="secondary" numberOfLines={2}>
+              {webPresentation.detail}
+            </AppText>
+          ) : null}
+          {failed && call.error ? (
+            <AppText variant="caption" tone="danger" numberOfLines={3}>
+              {call.error}
+            </AppText>
+          ) : null}
+          {webPresentation?.sources.length ? (
+            <View style={[styles.sources, {borderTopColor: colors.border}]}>
+              {webPresentation.sources.slice(0, 4).map(source => (
+                <Pressable
+                  key={source.url}
+                  accessibilityRole="link"
+                  accessibilityLabel={source.title || source.url}
+                  onPress={() => openExternalUrl(source.url)}
+                  style={({pressed}) => [
+                    styles.sourceRow,
+                    webPointer,
+                    {
+                      minHeight: theme.controlSize.touch,
+                      opacity: pressed ? 0.6 : 1,
+                    },
+                  ]}
+                >
+                  <View
+                    style={[styles.dot, {backgroundColor: colors.accent}]}
+                  />
+                  <AppText
+                    variant="caption"
+                    tone="secondary"
+                    numberOfLines={2}
+                    style={styles.flex}
+                  >
+                    {source.title || source.url}
+                  </AppText>
+                  <AppText
+                    variant="caption"
+                    tone="tertiary"
+                    numberOfLines={1}
+                    style={styles.site}
+                  >
+                    {source.siteName || hostOf(source.url)}
+                  </AppText>
+                </Pressable>
+              ))}
+            </View>
+          ) : null}
+        </>
+      ) : (
+        <>
+          {args ? (
+            <AppText variant="caption" tone="secondary" numberOfLines={2}>
+              {args}
+            </AppText>
+          ) : null}
+          {path && onOpenFile ? (
+            <Pressable
+              accessibilityRole="link"
+              accessibilityLabel={`打开文件 ${path}`}
+              onPress={() => onOpenFile(path)}
+              style={({pressed}) => [
+                styles.pathRow,
+                webPointer,
+                {
+                  minHeight: theme.controlSize.touch,
+                  gap: spacing.xs,
+                  opacity: pressed ? 0.65 : 1,
+                },
+              ]}
+            >
+              <Icon name="document" size={theme.iconSize.sm} tone="accent" />
+              <AppText
+                variant="footnote"
+                tone="accent"
+                numberOfLines={1}
+                style={styles.flex}
+              >
+                {path}
+              </AppText>
+              <Icon
+                name="chevronRight"
+                size={theme.iconSize.sm}
+                tone="tertiary"
+              />
+            </Pressable>
+          ) : null}
+          {failed ? (
+            call.error ? (
+              <AppText variant="caption" tone="danger" numberOfLines={3}>
+                {call.error}
+              </AppText>
+            ) : null
+          ) : call.result ? (
+            <AppText variant="caption" tone="tertiary" numberOfLines={4}>
+              {call.result}
+            </AppText>
+          ) : null}
+        </>
+      )}
+    </>
+  );
+
+  const content = (
+    <View style={[styles.container, {gap: spacing.xs}]}>{body}</View>
+  );
+  const testID = `${web ? 'web' : 'client'}-tool-${call.name}`;
+  return flush ? (
+    <View testID={testID}>{content}</View>
+  ) : (
+    <Card variant="muted" testID={testID} style={styles.card}>
+      {content}
+    </Card>
+  );
+}
+
+const styles = StyleSheet.create({
+  container: {paddingHorizontal: 12, paddingVertical: 8},
+  card: {marginBottom: 10},
+  header: {flexDirection: 'row', alignItems: 'center', gap: 6},
+  title: {flex: 1},
+  flex: {flex: 1},
+  site: {maxWidth: 90},
+  sources: {
+    borderTopWidth: StyleSheet.hairlineWidth,
+    borderTopColor: 'transparent',
+    gap: 4,
+    paddingTop: 8,
+    marginTop: 8,
+  },
+  sourceRow: {flexDirection: 'row', alignItems: 'center', gap: 6},
+  dot: {width: 4, height: 4, borderRadius: 2},
+  pathRow: {flexDirection: 'row', alignItems: 'center'},
+});

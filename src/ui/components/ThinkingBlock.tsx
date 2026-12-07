@@ -1,12 +1,9 @@
-import React from 'react';
-import {Pressable, StyleSheet, View} from 'react-native';
-import {useTheme} from '../theme/ThemeProvider';
-import {AppText} from '../primitives/AppText';
-import {Card} from '../primitives/Card';
-import {DisclosureChevron, Reveal} from '../primitives/Disclosure';
-import {Icon} from '../primitives/Icon';
-import {webPointer} from '../primitives/interaction';
+import React, {useEffect, useState} from 'react';
+import {View} from 'react-native';
 import {formatDuration} from '../../utils/text';
+import {AppText} from '../primitives/AppText';
+import {useTheme} from '../theme/ThemeProvider';
+import {CollapsibleCard} from './CollapsibleCard';
 
 interface ThinkingBlockProps {
   text: string;
@@ -27,16 +24,10 @@ export function ThinkingBlock({
   endedAt,
   flush = false,
 }: ThinkingBlockProps) {
-  const theme = useTheme();
-  const {spacing} = theme;
-  const [expanded, setExpanded] = React.useState(false);
-
-  // 流式期间每秒刷新一次，让「用时」跟着走；结束后改用 endedAt。
-  const [now, setNow] = React.useState(() => Date.now());
-  React.useEffect(() => {
-    if (!streaming) {
-      return;
-    }
+  const {spacing} = useTheme();
+  const [now, setNow] = useState(() => Date.now());
+  useEffect(() => {
+    if (!streaming) return;
     const timer = setInterval(() => setNow(Date.now()), 1000);
     return () => clearInterval(timer);
   }, [streaming]);
@@ -45,69 +36,18 @@ export function ThinkingBlock({
     0,
     (streaming ? now : (endedAt ?? now)) - startedAt,
   );
-  const showDuration = streaming || endedAt !== undefined;
-  const label = streaming ? '正在思考' : '已思考';
-  const duration = showDuration ? `（用时 ${formatDuration(elapsedMs)}）` : '';
-
-  const body = (
-    <>
-      <Pressable
-        accessibilityRole="button"
-        accessibilityLabel={expanded ? '收起思考过程' : '展开思考过程'}
-        accessibilityState={{expanded}}
-        onPress={() => setExpanded(value => !value)}
-        style={({pressed}) => [
-          styles.header,
-          webPointer,
-          {
-            paddingHorizontal: spacing.md,
-            paddingVertical: spacing.sm,
-            minHeight: theme.controlSize.touch,
-            opacity: pressed ? 0.7 : 1,
-          },
-        ]}
-      >
-        <Icon name="spark" size={theme.iconSize.sm} tone="accent" />
-        <AppText variant="label" tone="secondary" style={styles.label}>
-          {`${label}${duration}`}
-        </AppText>
-        <DisclosureChevron expanded={expanded} />
-      </Pressable>
-      {expanded ? (
-        <Reveal>
-          <View
-            style={{paddingHorizontal: spacing.md, paddingBottom: spacing.md}}
-          >
-            <AppText variant="footnote" tone="secondary">
-              {text}
-            </AppText>
-          </View>
-        </Reveal>
-      ) : null}
-    </>
-  );
-
-  if (flush) {
-    return <View>{body}</View>;
-  }
-
+  const label = `${streaming ? '正在思考' : '已思考'}${
+    streaming || endedAt !== undefined
+      ? `（用时 ${formatDuration(elapsedMs)}）`
+      : ''
+  }`;
   return (
-    <Card variant="muted" padding="none" style={styles.container}>
-      {body}
-    </Card>
+    <CollapsibleCard icon="spark" label={label} flush={flush}>
+      <View style={{paddingHorizontal: spacing.md, paddingBottom: spacing.md}}>
+        <AppText variant="footnote" tone="secondary">
+          {text}
+        </AppText>
+      </View>
+    </CollapsibleCard>
   );
 }
-
-const styles = StyleSheet.create({
-  container: {
-    marginBottom: 10,
-  },
-  header: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 6,
-  },
-  label: {
-    flex: 1,
-  },
-});
