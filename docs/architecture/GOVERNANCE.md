@@ -50,39 +50,40 @@ App.tsx
 
 ## 状态所有权
 
-| 状态                     | 权威位置                          | 持久化                                       | 备注                                                                 |
-| ------------------------ | --------------------------------- | -------------------------------------------- | -------------------------------------------------------------------- |
-| 会话列表、消息、标题     | `features/chat/chatStore`         | 会话 raw event JSONL                         | 提交后更新内存投影，重放后按已提交事实恢复中断                       |
-| 当前运行、流式缓冲、取消 | `features/chat/chatRun`           | 无                                           | `chatStore.streaming` 是给 React 的镜像，两者只由 `chatRun` 同步写入 |
-| 设置                     | `features/settings/settingsStore` | AsyncStorage `settings`                      | 写入前统一 `normalizeSettings`                                       |
-| API Key                  | `features/settings/settingsStore` | SecureStore（原生）/ 页面内存（Web）         | 不在 AsyncStorage 中                                                 |
-| Skill 列表               | `features/extensions/skillsStore` | `skillCatalog` → `fileStorage` 的 `skills/*` | `SKILL.md` 是唯一事实来源，写入后刷新                                |
-| 待回答的 `ask_user`      | `features/extensions/askUser`     | 无                                           | 冷启动按已提交事件补记中断终态                                       |
-| 对话框队列               | `ui/primitives/dialogStore`       | 无                                           | 全局 `DialogHost` 渲染                                               |
-| 主题                     | `ui/theme/ThemeProvider`          | 设置持久化                                   | `ThemeMode` 由 domain 定义                                           |
-| 页面临时状态             | 各 screen                         | 无                                           | 选中会话、输入草稿、滚动跟随、键盘 inset                             |
+| 状态                 | 权威位置                          | 持久化                                       | 备注                                                           |
+| -------------------- | --------------------------------- | -------------------------------------------- | -------------------------------------------------------------- |
+| 会话列表、消息、标题 | `features/chat/chatRuntime`       | 会话 raw event JSONL                         | 提交后更新内存投影，重放后按已提交事实恢复中断                 |
+| 当前运行与取消       | `features/chat/chatRuntime`       | 无                                           | `streaming` 是给 React 的镜像，运行句柄只由 `chatRuntime` 持有 |
+| 单次运行的流式缓冲   | `features/chat/chatRun`           | 无                                           | 每次运行独立缓冲，按批次提交 `model.delta_batch`               |
+| 设置                 | `features/settings/settingsStore` | AsyncStorage `settings`                      | 写入前统一 `normalizeSettings`                                 |
+| API Key              | `features/settings/settingsStore` | SecureStore（原生）/ 页面内存（Web）         | 不在 AsyncStorage 中                                           |
+| Skill 列表           | `features/extensions/skillsStore` | `skillCatalog` → `fileStorage` 的 `skills/*` | `SKILL.md` 是唯一事实来源，写入后刷新                          |
+| 待回答的 `ask_user`  | `features/extensions/askUser`     | 无                                           | 冷启动按已提交事件补记中断终态                                 |
+| 对话框队列           | `ui/primitives/dialogStore`       | 无                                           | 全局 `DialogHost` 渲染                                         |
+| 主题                 | `ui/theme/ThemeProvider`          | 设置持久化                                   | `ThemeMode` 由 domain 定义                                     |
+| 页面临时状态         | 各 screen                         | 无                                           | 选中会话、输入草稿、滚动跟随、键盘 inset                       |
 
-共享可变状态只允许出现在 store 内；模块级变量仅用于进程级单例（`chatRun`、
+共享可变状态只允许出现在 store 内；模块级变量仅用于进程级单例（`chatRuntime`、
 `pendingMutation`、QuickJS engine），并在测试里通过模块隔离重置。
 
 ## 单一事实来源
 
-| 关注点                       | 权威位置                                                     | 主要调用方                             |
-| ---------------------------- | ------------------------------------------------------------ | -------------------------------------- |
-| 运行时常量、限额、存储 key   | `src/config/appConfig.ts`                                    | 全仓库                                 |
-| 默认系统提示词               | `src/config/defaultSystemPrompt.ts`                          | `requestBuilder`                       |
-| 消息 / 工具 / 会话模型       | `src/domain/chat/schema.ts`（`types.ts` 为类型重导出入口）   | features、adapters、ui                 |
-| 设置默认值与枚举             | `src/domain/settings/types.ts`、`options.ts`、`normalize.ts` | 设置页、请求构造                       |
-| 模型目录与能力               | `src/domain/settings/models.ts`                              | 设置页、`chatEngine`、`requestBuilder` |
-| 网页工具能力                 | `src/domain/chat/capabilities.ts`                            | 工具注册、`env_info`                   |
-| 引用编号与 Markdown 标记     | `src/domain/chat/citations.ts`                               | `MarkdownText`、`CitationSources`      |
-| 应用内路径规则               | `src/features/extensions/filePaths.ts`                       | 文件工具、预览、Markdown 链接          |
-| 应用内文件读取               | `src/features/extensions/appFiles.ts`                        | 文件工具、文件预览                     |
-| 客户端工具契约（Zod schema） | `src/features/extensions/toolDefinitions.ts`                 | 工具声明、参数校验、脚本白名单         |
-| 事件契约与结构校验           | `src/domain/chat/conversationEvent.ts`                       | 冷启动重放、诊断导出                   |
-| Skill 格式与目录             | `src/features/extensions/skillFile.ts`、`skillCatalog.ts`    | 文件工具、文件预览、`skillsStore`      |
-| 设计令牌                     | `src/ui/theme/tokens.ts`                                     | 全部 UI                                |
-| 架构边界                     | `scripts/check-architecture.mjs`                             | `pnpm arch`、CI                        |
+| 关注点                       | 权威位置                                                     | 主要调用方                              |
+| ---------------------------- | ------------------------------------------------------------ | --------------------------------------- |
+| 运行时常量、限额、存储 key   | `src/config/appConfig.ts`                                    | 全仓库                                  |
+| 默认系统提示词               | `src/config/defaultSystemPrompt.ts`                          | `requestBuilder`                        |
+| 消息 / 工具 / 会话模型       | `src/domain/chat/schema.ts`（`types.ts` 为类型重导出入口）   | features、adapters、ui                  |
+| 设置默认值与枚举             | `src/domain/settings/types.ts`、`options.ts`、`normalize.ts` | 设置页、请求构造                        |
+| 模型目录与能力               | `src/domain/settings/models.ts`                              | 设置页、`chatRuntime`、`requestBuilder` |
+| 网页工具能力                 | `src/domain/chat/capabilities.ts`                            | 工具注册、`env_info`                    |
+| 引用编号与 Markdown 标记     | `src/domain/chat/citations.ts`                               | `MarkdownText`、`CitationSources`       |
+| 应用内路径规则               | `src/features/extensions/filePaths.ts`                       | 文件工具、预览、Markdown 链接           |
+| 应用内文件读取               | `src/features/extensions/appFiles.ts`                        | 文件工具、文件预览                      |
+| 客户端工具契约（Zod schema） | `src/features/extensions/toolDefinitions.ts`                 | 工具声明、参数校验、脚本白名单          |
+| 事件契约与结构校验           | `src/domain/chat/conversationEvent.ts`                       | 冷启动重放、诊断导出                    |
+| Skill 格式与目录             | `src/features/extensions/skillFile.ts`、`skillCatalog.ts`    | 文件工具、文件预览、`skillsStore`       |
+| 设计令牌                     | `src/ui/theme/tokens.ts`                                     | 全部 UI                                 |
+| 架构边界                     | `scripts/check-architecture.mjs`                             | `pnpm arch`、CI                         |
 
 “唯一来源”指同一语义只有一处定义；展示文案可以派生，但不得各自维护一份规则。
 

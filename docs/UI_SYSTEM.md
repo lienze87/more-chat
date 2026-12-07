@@ -71,16 +71,15 @@ export const ICONS = {
 | `Toggle`                                  | 自绘开关（RNW 的 `Switch` 颜色不受控）                    |
 | `ListRow`                                 | 设置行：标题 + 说明 + 右侧控件，整行可点                  |
 | `EmptyState`                              | 空状态：标题、说明与可选操作                              |
-| `DropdownMenu`                            | 附着在触发按钮或设置行上的短菜单，支持动作与单选          |
 | `Dialog` / `DialogHost`                   | 应用内确认框、输入框与操作菜单，见下                      |
-| `ActionSheet`                             | 底部操作面板：标题、描述、纵向操作项与取消按钮            |
+| `InlineNotice`                            | 列表上方的轻提示，用于复制、保存等一次性反馈              |
 | `Screen` / `ContentColumn` / `PageHeader` | 页面骨架：安全区、内容列、统一头部                        |
 
-## 下拉菜单
+## 选择菜单
 
-设置的「模型」使用 `DropdownMenu`。样式来自主题令牌，菜单定位、
-键盘导航、点按外部关闭和选中语义由 RN Primitives 提供。原生菜单通过应用根部的
-`PortalHost` 渲染。自定义模型继续使用输入对话框。
+设置的「模型」通过 `openActionMenu` 打开操作菜单，当前项用 `DialogButton.selected`
+显示勾选与强调色；自定义模型继续使用输入对话框。菜单与确认框共用同一个队列和渲染层，
+不再额外维护下拉弹层组件。
 
 ## 对话框
 
@@ -112,27 +111,29 @@ showAlert('删除对话', '该对话将被永久删除。', [
 
 文件页在页面标题栏下方显示面包屑，有条目时显示数量。点击面包屑任意层级可
 直接跳转。列表固定为文件夹优先、名称升序，不提供排序切换；需要缩小范围时用搜索。
+
+搜索是叠加在浏览之上的独立视图：进入后关键词为空时不发请求，只显示输入提示；
+输入停止 `FILE_BROWSER_LIMITS.searchDebounceMs` 后才发起查询，换关键词期间保留上一批结果；
+退出搜索回到进入前的目录。
 刷新通过下拉手势完成，刷新期间保留当前列表直到新结果返回。目录超过
 `FILE_BROWSER_LIMITS.maxEntries` 项时，按上述顺序取前若干项。递归删除会在用户确认后复核
 文件清单，清单发生变化时请用户重新确认。
 
-## 底部操作面板
+## 文件操作菜单
 
 文件预览中的分享、复制路径等低频操作入口放在页面头部右侧，点击后用
-`ActionSheet` 从底部展开。顶部显示标题和可选描述，操作项使用小图标和整行触控区。操作项较多时可纵向滚动，
-底部保留「取消」和安全区留白。点击遮罩、关闭按钮、取消或任一操作项都会收起面板。
+`openActionMenu` 打开纵向菜单：标题与操作项居中，操作项使用小图标和整行触控区，
+底部单独分隔「取消」。点击遮罩、取消或任一操作项都会收起。
 
 ```tsx
-<ActionSheet
-  visible={visible}
-  title="文件操作"
-  description={path}
-  actions={[
-    {key: 'share', label: '分享文件', icon: 'share', onPress: share},
-    {key: 'copy-path', label: '复制路径', icon: 'copy', onPress: copyPath},
-  ]}
-  onClose={() => setVisible(false)}
-/>
+openActionMenu(
+  '文件操作',
+  [
+    {text: exportLabel, icon: 'share', onPress: share},
+    {text: '复制路径', icon: 'link', onPress: copyPath},
+  ],
+  {message: path},
+);
 ```
 
 ## Web 适配
