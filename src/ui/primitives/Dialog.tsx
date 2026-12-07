@@ -208,7 +208,11 @@ export function DialogHost() {
       }}
     >
       <Portal>
-        <Content accessibilityLabel={request.title} style={styles.flex}>
+        {/*
+          PortalHost 是 AppRoot 的直接子节点，导航容器会吃掉 flex 空间；
+          这里必须绝对定位盖住整屏，否则弹层会和页面各占一半高度。
+        */}
+        <Content accessibilityLabel={request.title} style={styles.surface}>
           {layers}
         </Content>
       </Portal>
@@ -386,33 +390,42 @@ function MenuRow({
           backgroundColor: pressed ? colors.surfaceMuted : 'transparent',
           paddingVertical: spacing.lg,
           paddingHorizontal: spacing.lg,
-          gap: spacing.sm,
           opacity: button.disabled ? 0.45 : 1,
         },
       ]}
     >
-      {button.icon ? (
-        <Icon
-          name={button.icon}
-          size={theme.iconSize.md}
-          tone={
-            destructive ? 'danger' : button.selected ? 'accent' : 'secondary'
-          }
-        />
-      ) : null}
-      <AppText
-        variant="body"
-        align={button.icon ? 'left' : 'center'}
-        style={{
-          flex: 1,
-          color: tone,
-          fontWeight: destructive || button.selected ? '600' : '500',
-        }}
+      {/* 图标与文字整组居中；勾选浮在行尾，避免选中项文字被挤偏。 */}
+      <View
+        style={[
+          styles.menuContent,
+          {gap: spacing.sm, paddingHorizontal: spacing.huge},
+        ]}
       >
-        {button.text}
-      </AppText>
+        {button.icon ? (
+          <Icon
+            name={button.icon}
+            size={theme.iconSize.md}
+            tone={
+              destructive ? 'danger' : button.selected ? 'accent' : 'secondary'
+            }
+          />
+        ) : null}
+        <AppText
+          variant="body"
+          align="center"
+          style={{
+            flexShrink: 1,
+            color: tone,
+            fontWeight: destructive || button.selected ? '600' : '500',
+          }}
+        >
+          {button.text}
+        </AppText>
+      </View>
       {button.selected ? (
-        <Icon name="checkmark" size={theme.iconSize.sm} tone="accent" />
+        <View style={[styles.menuAccessory, {right: spacing.lg}]}>
+          <Icon name="checkmark" size={theme.iconSize.sm} tone="accent" />
+        </View>
       ) : null}
     </Pressable>
   );
@@ -498,6 +511,15 @@ function PromptBody({
 const styles = StyleSheet.create({
   flex: {flex: 1},
   fill: {position: 'absolute', top: 0, left: 0, right: 0, bottom: 0},
+  // Modal / Portal 的挂载层可能是 pointer-events: none，这里重新打开。
+  surface: {
+    position: 'absolute',
+    top: 0,
+    left: 0,
+    right: 0,
+    bottom: 0,
+    pointerEvents: 'auto',
+  },
   center: {alignItems: 'center', justifyContent: 'center'},
   cardArea: {paddingHorizontal: 24, paddingVertical: 24},
   cardWrapper: {width: '100%', maxWidth: layout.dialogMaxWidth},
@@ -509,5 +531,22 @@ const styles = StyleSheet.create({
   menuTitle: {textAlign: 'center'},
   buttonRow: {flexDirection: 'row'},
   flexButton: {flex: 1},
-  menuRow: {minHeight: 50, flexDirection: 'row', alignItems: 'center'},
+  menuRow: {
+    minHeight: 50,
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  menuContent: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'center',
+    maxWidth: '100%',
+  },
+  menuAccessory: {
+    position: 'absolute',
+    top: 0,
+    bottom: 0,
+    justifyContent: 'center',
+  },
 });
