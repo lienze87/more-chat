@@ -118,6 +118,7 @@ ChatScreen.submit
 | ------------------------------ | ------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | 文件上传 / 图片                | 扩展 `api/types.ts` 的消息 content 类型 + `requestBuilder` + Composer                                                                                         |
 | 文件浏览 / 预览                | `features/files/workspaceBrowser` + `FilesScreen`（目录浏览与文件名搜索共用一套视图）/ `FilePreviewScreen`；HTML 隔离边界见 ADR-0017                          |
+| 阅读器（设计中）               | 自有渲染的 H5 阅读器，提供定位、高亮、批注原语，人和 agent 共用同一套操作；设计见 [阅读器与协作操作](INTERACTIVE_UI.md)                                       |
 | Skill 文件                     | `features/extensions/skillFile`（格式校验）+ `skillCatalog`（目录扫描）+ `workspacePort` / `fileOperations`（读写）；见 ADR-0019                              |
 | 点击文件                       | `MarkdownText` 的 `onOpenPath` 和 `filePaths` 中的应用内路径校验                                                                                              |
 | 运行中向用户提问               | `features/extensions/askUser` 的提问队列 + `ask_user` 工具定义 + `AskUserCard`                                                                                |
