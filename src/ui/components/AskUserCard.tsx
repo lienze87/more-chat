@@ -205,7 +205,9 @@ export function AskUserCard({call}: AskUserCardProps) {
 
   const waiting = !pending;
   const canAnswer = pending !== undefined && !sent;
-  const customAnswer = custom.trim();
+  // score 与 boolean 的答案是有限取值，自由输入没有意义，只给 choice 保留。
+  const allowsCustom = prompt.type === 'choice';
+  const customAnswer = allowsCustom ? custom.trim() : '';
   const decided =
     prompt.type === 'choice' ? selected.length > 0 : value !== undefined;
   const canSubmit = canAnswer && (decided || customAnswer.length > 0);
@@ -278,18 +280,20 @@ export function AskUserCard({call}: AskUserCardProps) {
         />
       )}
 
-      <TextField
-        value={custom}
-        onChangeText={setCustom}
-        placeholder="其他回答"
-        accessibilityLabel="其他回答"
-        editable={canAnswer}
-        maxLength={ASK_USER_LIMITS.maxCustomAnswerLength}
-        onSubmitEditing={confirm}
-        onFocus={() => useAskUserStore.getState().pause(call.id)}
-        onBlur={() => useAskUserStore.getState().resume(call.id)}
-        submitOnReturn
-      />
+      {allowsCustom ? (
+        <TextField
+          value={custom}
+          onChangeText={setCustom}
+          placeholder="其他回答"
+          accessibilityLabel="其他回答"
+          editable={canAnswer}
+          maxLength={ASK_USER_LIMITS.maxCustomAnswerLength}
+          onSubmitEditing={confirm}
+          onFocus={() => useAskUserStore.getState().pause(call.id)}
+          onBlur={() => useAskUserStore.getState().resume(call.id)}
+          submitOnReturn
+        />
+      ) : null}
 
       <Button label="确定" onPress={confirm} disabled={!canSubmit} fullWidth />
 

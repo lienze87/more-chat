@@ -434,7 +434,7 @@ async function executeAskUser(
 }
 
 const askUserDefinition = {
-  description: `当关键选择会实质改变结果、需要用户拍板时，向用户提问。type 决定作答形式：choice（默认）提供 2–4 个选项让用户选一个，需要多选时设 multi_select；score 让用户按 min–max 的档位打分（默认 1–5，最多 ${ASK_USER_LIMITS.maxScoreLevels} 档），用 low_label / high_label 说明两端含义；boolean 让用户判断是或否，用 yes_label / no_label 自定义文案。应用会暂停本轮，直到用户作答、输入自定义回答或停止生成；结果以 JSON 返回，含 type 与 selected 或 value。若用户在 ${ASK_USER_LIMITS.timeoutMs / 1000} 秒内没有确认（聚焦自定义输入框期间暂停计时），应用会自动继续并返回 {timed_out: true}，此时请自行判断后续行动。不要为可以合理推断的小事提问，也不要用它征求确认已明确的要求。`,
+  description: `当关键选择会实质改变结果、需要用户拍板时，向用户提问。type 决定作答形式：choice（默认）提供 2–4 个选项让用户选一个，需要多选时设 multi_select；score 让用户按 min–max 的档位打分（默认 1–5，最多 ${ASK_USER_LIMITS.maxScoreLevels} 档），用 low_label / high_label 说明两端含义；boolean 让用户判断是或否，用 yes_label / no_label 自定义文案。应用会暂停本轮，直到用户作答或停止生成（只有 choice 允许输入自定义回答）；结果以 JSON 返回，含 type 与 selected 或 value。若用户在 ${ASK_USER_LIMITS.timeoutMs / 1000} 秒内没有确认（聚焦自定义输入框期间暂停计时），应用会自动继续并返回 {timed_out: true}，此时请自行判断后续行动。不要为可以合理推断的小事提问，也不要用它征求确认已明确的要求。`,
   parameters: askUserSchema,
   execute: executeAskUser,
 } satisfies ClientToolDefinition<typeof askUserSchema>;
