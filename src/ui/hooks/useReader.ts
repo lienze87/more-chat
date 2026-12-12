@@ -34,7 +34,7 @@ import {
   saveNoteMode,
   type NoteMode,
 } from '../../features/reading/annotations';
-import type {MarkKind} from '../../domain/annotations';
+import type {MarkColor, MarkKind} from '../../domain/annotations';
 import {readerHtml} from '../components/reading/readerHtml';
 
 type Panel = 'closed' | 'half' | 'full';
@@ -72,6 +72,7 @@ export function useReader(
   const {colors} = useTheme();
   const [session, setSession] = useState<Session>();
   const [panel, setPanel] = useState<Panel>('closed');
+  const [markColor, setMarkColor] = useState<MarkColor>('yellow');
   const [selection, setSelection] = useState<TextRange>();
   const [ready, setReady] = useState(false);
   const [loading, setLoading] = useState(false);
@@ -373,6 +374,8 @@ export function useReader(
     setSelection,
     clear,
     marks,
+    markColor,
+    setMarkColor,
     sheet,
     setSheet,
     openGroup: (revision: string, groupId: string) =>

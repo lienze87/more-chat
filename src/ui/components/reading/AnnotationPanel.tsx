@@ -40,9 +40,8 @@ const labels = {
 };
 const kindLabels = {highlight: '高亮', note: '批注', bookmark: '书签'};
 type Reader = ReturnType<typeof useReader>;
-let lastColor: MarkColor = 'yellow';
 
-function Palette({
+export function Palette({
   value,
   onChange,
   clear,
@@ -102,7 +101,7 @@ export function AnnotationPanel({reader}: {reader: Reader}) {
   const {doc, sheet, marks} = reader;
   const {spacing, radius, colors: theme} = useTheme();
   const [edit, setEdit] = useState<Mark>();
-  const [color, setColor] = useState(lastColor);
+  const [color, setColor] = useState(reader.markColor);
   const [text, setText] = useState('');
   const [query, setQuery] = useState('');
   const [author, setAuthor] = useState('all');
@@ -135,7 +134,8 @@ export function AnnotationPanel({reader}: {reader: Reader}) {
     setBusy(true);
     try {
       const result = await saveMark(doc, action);
-      if (action.op === 'create' || action.op === 'update') lastColor = color;
+      if (action.op === 'create' || action.op === 'update')
+        reader.setMarkColor(color);
       reader.clear();
       if (action.op === 'undo')
         setError(

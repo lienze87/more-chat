@@ -14,6 +14,8 @@ export const ICONS = {
   back: 'chevron-back',
   book: 'book-outline',
   contents: 'list-outline',
+  expand: 'expand-outline',
+  contract: 'contract-outline',
   annotations: 'pencil-outline',
   recent: 'time-outline',
   returnPosition: 'arrow-undo-outline',
