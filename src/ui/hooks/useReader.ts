@@ -125,9 +125,10 @@ export function useReader(
             for (let i = range.first; i <= range.last; i++) link(i, index);
           else link(reading.visible[0], index);
         }
-      } else if (reading && reading.revision === doc?.revision) {
-        for (const block of answerReferences(message, reading))
-          link(block, index - 1);
+      } else if (doc) {
+        for (const target of answerReferences(message, reading).values()) {
+          if (target.revision === doc.revision) link(target.index, index - 1);
+        }
       }
     });
     return refs;
@@ -215,9 +216,11 @@ export function useReader(
         !excerpt(document, expected.selection).startsWith(expected.quote)
       )
         throw new Error('选文与文档内容不一致。');
-      if (document.revision === doc?.revision && target !== undefined) {
-        setBack(items => [...items, position.current]);
-        post({jump: target});
+      if (document.revision === doc?.revision) {
+        if (target !== undefined) {
+          setBack(items => [...items, position.current]);
+          post({jump: target});
+        }
       } else {
         setBack([]);
         setSelection(undefined);
@@ -292,7 +295,8 @@ export function useReader(
     openPaper: (url: string) => open(() => paper(url)),
     snapshot: () =>
       doc ? readingContext(doc, position.current, selection) : undefined,
-    openRevision: (revision: string) => open(() => loadDocument(revision)),
+    openRevision: (revision: string, target?: number) =>
+      open(() => loadDocument(revision), target),
     reference: (reading: ReadingContext, target: number) =>
       open(() => loadDocument(reading.revision), target, reading),
     ready,

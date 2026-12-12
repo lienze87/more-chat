@@ -529,19 +529,27 @@ export function ChatScreen({navigation, route}: Props) {
                     const user = messages[index - 1];
                     const reading =
                       user?.role === 'user' ? user.reading : undefined;
-                    const references = reading
-                      ? new Map(
-                          answerReferences(item, reading).map(block => [
-                            block,
-                            () => void reader.reference(reading, block),
-                          ]),
-                        )
-                      : undefined;
+                    const references = new Map<string, () => void>();
+                    for (const [ref, target] of answerReferences(
+                      item,
+                      reading,
+                    )) {
+                      references.set(
+                        ref,
+                        () =>
+                          void reader.openRevision(
+                            target.revision,
+                            target.index,
+                          ),
+                      );
+                    }
                     return (
                       <View style={{marginBottom: theme.spacing.lg}}>
                         <AssistantMessageView
                           message={item}
                           references={references}
+                          onOpenRevision={reader.openRevision}
+                          onOpenLibrary={() => navigation.navigate('Library')}
                           isStreaming={
                             isStreaming && item.id === streaming?.messageId
                           }

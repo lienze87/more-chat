@@ -1,11 +1,13 @@
 import {z} from 'zod';
-import {arxivProvider} from '../../adapters/api/arxiv';
+import type {DocumentAccess} from './download';
 import {READING} from '../../config/appConfig';
 import type {ReadingContext, DocumentSnapshot} from '../../domain/reading';
-import {loadDocument, paper} from './library';
+import {loadDocument} from './library';
 
 const parameters = z.object({
-  op: z.enum(['outline', 'search', 'read', 'context', 'list', 'import']),
+  op: z.enum(['outline', 'search', 'read', 'context', 'list']),
+  document_id: z.string().min(1).optional(),
+  revision_id: z.string().min(1).optional(),
   query: z.string().trim().min(1).optional(),
   offset: z
     .int()
@@ -17,14 +19,14 @@ const parameters = z.object({
 export function queryDocument(
   doc: DocumentSnapshot,
   args: z.infer<typeof parameters>,
-  reading: ReadingContext,
+  reading?: ReadingContext,
 ) {
   const {op, offset, query} = args;
   const {revision, title, source} = doc;
   const summary = {revision, title, source, count: doc.blocks.length};
-  if (op === 'list' || op === 'import') return summary;
+
   if (op === 'search' && !query) throw new Error('请提供搜索关键词。');
-  const around = reading.selection?.first ?? reading.visible[0];
+  const around = reading?.selection?.first ?? reading?.visible[0] ?? 0;
   const start = offset ?? (op === 'context' ? Math.max(0, around - 1) : 0);
   const blocks = [];
   let chars = 0;
@@ -44,7 +46,7 @@ export function queryDocument(
       break;
     blocks.push({
       index,
-      ref: 'b' + index,
+      ref: (reading ? '' : 'd' + revision.slice(0, 12) + '_') + 'b' + index,
       section: block.section,
       text: block.text,
     });
@@ -57,24 +59,54 @@ export function queryDocument(
   };
 }
 
-export function documentTool(reading: ReadingContext) {
-  let snapshot: Promise<DocumentSnapshot> | undefined;
+export function documentTool(
+  documents: Map<string, DocumentAccess>,
+  reading?: ReadingContext,
+) {
   return {
     description:
-      '读取本次提问绑定的文档。import/list 获取已导入文档信息，outline 目录，search 按 query 搜索，context 选文上下文，read 从 offset 起读。可用 next_offset 继续。用 [章节名](morechat-ref:b12) 引用返回的实际块编号。',
+      'list 列出本对话可读文档。传 document_id 或 revision_id 选文档。outline 目录，search 按 query 搜索，context 选文附近，read 从 offset 起读。用 next_offset 翻页。引用时原样使用 ref。',
     parameters,
     programmatic: true,
     async execute(args: unknown) {
       const input = parameters.parse(args);
-      if (input.op === 'import' && arxivProvider.resolve(reading.source)) {
-        const doc = await paper(reading.source);
-        if (doc.revision !== reading.revision)
-          throw new Error('原文版本已更新，请重新打开论文。');
-        snapshot = Promise.resolve(doc);
-      }
-      snapshot ??= loadDocument(reading.revision);
-      const result = queryDocument(await snapshot, input, reading);
-      return {text: JSON.stringify(result)};
+      const available = [...documents.values()];
+      if (input.op === 'list')
+        return {
+          text: JSON.stringify({
+            documents: available.map(({title, document_id, revision_id}) => ({
+              title,
+              document_id,
+              revision_id,
+            })),
+          }),
+        };
+      const revision =
+        input.revision_id ??
+        (input.document_id ? undefined : reading?.revision);
+      const matches = available.filter(
+        item =>
+          (!revision || revision === item.revision_id) &&
+          (!input.document_id || input.document_id === item.document_id),
+      );
+      if (!matches.length)
+        throw new Error('本对话未关联该文档，请先调用 download 或打开原文。');
+      if (matches.length > 1)
+        throw new Error('请用 list 查看文档并指定 revision_id。');
+      const selected = matches[0];
+      const doc = await loadDocument(selected.revision_id);
+      const result = queryDocument(
+        doc,
+        input,
+        reading?.revision === doc.revision ? reading : undefined,
+      );
+      return {
+        text: JSON.stringify({
+          ...result,
+          document_id: selected.document_id,
+          revision_id: selected.revision_id,
+        }),
+      };
     },
   };
 }

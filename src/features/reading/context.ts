@@ -56,28 +56,45 @@ export function readingContext(
 
 export function answerReferences(
   message: AssistantMessage,
-  reading: ReadingContext,
+  reading?: ReadingContext,
 ) {
-  const allowed = new Set(
-    Array.from(reading.context.matchAll(/^\[b(\d+)\]/gm), match =>
-      Number(match[1]),
-    ),
-  );
+  const allowed = new Map<string, {revision: string; index: number}>();
+  if (reading) {
+    for (const match of reading.context.matchAll(/^\[b(\d+)\]/gm)) {
+      allowed.set('b' + match[1], {
+        revision: reading.revision,
+        index: Number(match[1]),
+      });
+    }
+  }
   for (const round of [...(message.toolRounds ?? []), message]) {
     for (const call of round.clientToolCalls) {
-      if (call.name !== 'document' || !call.result) continue;
+      if (
+        call.name !== 'document' ||
+        call.status !== 'completed' ||
+        !call.result
+      )
+        continue;
       try {
-        const result = JSON.parse(call.result);
-        if (result.revision === reading.revision) {
-          for (const block of result.blocks ?? []) allowed.add(block.index);
+        const {revision, blocks} = JSON.parse(call.result);
+        if (typeof revision !== 'string' || !Array.isArray(blocks)) continue;
+        for (const {index, ref} of blocks) {
+          if (
+            Number.isSafeInteger(index) &&
+            index >= 0 &&
+            typeof ref === 'string'
+          )
+            allowed.set(ref, {revision, index});
         }
       } catch {
         continue;
       }
     }
   }
-  return Array.from(
-    message.content.matchAll(/\]\(morechat-ref:b(\d+)\)/g),
-    match => Number(match[1]),
-  ).filter(index => allowed.has(index));
+  const references = new Map<string, {revision: string; index: number}>();
+  for (const match of message.content.matchAll(/\]\(morechat-ref:([\w]+)\)/g)) {
+    const target = allowed.get(match[1]);
+    if (target) references.set(match[1], target);
+  }
+  return references;
 }

@@ -38,6 +38,7 @@ export interface ReadingBlock {
   section: string;
 }
 export interface DocumentSnapshot {
+  bytes?: number;
   source: string;
   revision: string;
   title: string;

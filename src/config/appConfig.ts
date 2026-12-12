@@ -13,6 +13,8 @@ export const STORAGE_KEYS = {
 
 export const READING = {
   libraryRoot: 'library',
+  maxDownloadsPerRun: 5,
+  maxDownloadBytesPerRun: 15 * 1024 * 1024,
   sampleUrl: 'https://arxiv.org/html/1706.03762v7',
   maxBytes: 5 * 1024 * 1024,
   timeoutMs: 30_000,
