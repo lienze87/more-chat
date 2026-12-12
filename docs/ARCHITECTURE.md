@@ -58,7 +58,7 @@ AssistantMessage {
 
 消息模型和事件契约分别在 [`schema.ts`](../src/domain/chat/schema.ts) 和 [`conversationEvent.ts`](../src/domain/chat/conversationEvent.ts) 用 Zod 定义；[`conversationProjection.ts`](../src/features/chat/conversationProjection.ts) 的 `applyConversationEvent` 把已提交事件归并为消息。写入和冷启动读取使用同一事件契约。
 
-`ask_user` 调用会暂停运行，等待用户作答或输入自定义回答后再继续。提问支持三种作答形式：`choice`（2–4 个选项，可多选）、`score`（按档位打分，最多 6 档）、`boolean`（是或否）；结果按 `{type, selected 或 value, custom}` 回传，旧结果没有 `type` 时按 `choice` 解析。自定义输入框聚焦期间暂停计时，失焦、离开页面或应用退到后台时恢复剩余计时，60 秒内未确认则按“未选择”返回并继续运行。
+`ask_user` 调用会暂停运行，等待用户作答后再继续（只有 `choice` 允许输入自定义回答）。提问支持三种作答形式：`choice`（2–4 个选项，可多选）、`score`（按档位打分，最多 6 档）、`boolean`（是或否）；结果按 `{type, selected 或 value, custom}` 回传，旧结果没有 `type` 时按 `choice` 解析。自定义输入框聚焦期间暂停计时，失焦、离开页面或应用退到后台时恢复剩余计时，60 秒内未确认则按“未选择”返回并继续运行。
 
 用户消息额外保存两个发送时快照：`reminder`（官方 `latest_reminder` 内容）与 `envInfo`（`<env_info>` 块）。请求构造时 `composeUserContent` 用 `<user_query>` 包裹正文，历史回放沿用当时的快照，而不是用当前设置重新计算。
 
