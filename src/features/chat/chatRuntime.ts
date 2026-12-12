@@ -33,8 +33,10 @@ import {
   buildEnvInfo,
   buildLatestReminder,
 } from '../../domain/chat/userMetadata';
+import type {Settings} from '../../domain/settings/types';
 import {modelSupportsImages, resolveModel} from '../../domain/settings/models';
 import {fallbackTitle} from '../../utils/text';
+import {createPageTools, type ReadPage} from '../interaction/pageTools';
 import {createClientTools} from '../extensions/clientTools';
 import {useSkillsStore} from '../extensions/skillsStore';
 import {useSettingsStore} from '../settings/settingsStore';
@@ -455,9 +457,11 @@ export function runChat(run: RunRequest, signal: AbortSignal) {
   return executeChatRun(run, signal, runDeps(run));
 }
 
-function startRun(run: RunRequest): Promise<void> {
+function startRun(
+  run: RunRequest,
+  controller = new AbortController(),
+): Promise<void> {
   if (active) return Promise.resolve();
-  const controller = new AbortController();
   const done = runChat(run, controller.signal).finally(() => {
     active = undefined;
     useChatStore.getState().setStreaming(null);
@@ -503,7 +507,27 @@ function describeCapabilities(settings: {
   ];
 }
 
+async function regularTools(settings: Settings, apiKey: string) {
+  // 每轮重扫目录，同一轮写入 Skill 后也要能立即读到更新。
+  const skills = await useSkillsStore.getState().refresh();
+  return createClientTools(
+    skills,
+    modelSupportsImages(resolveModel(settings.model)),
+    {
+      enabledWebTools: new Set(
+        enabledWebToolCapabilities(settings).map(capability => capability.tool),
+      ),
+      web: createWebToolsClient({apiKey, baseUrl: settings.baseUrl}),
+      reloadSkills: () => useSkillsStore.getState().refresh(),
+    },
+  );
+}
+
 async function runCompletion(params: {
+  page?: {
+    controller: AbortController;
+    tools: ReturnType<typeof createPageTools>;
+  };
   conversationId: string;
   assistantId: string;
   isFirstTurn: boolean;
@@ -513,36 +537,31 @@ async function runCompletion(params: {
 }): Promise<void> {
   const {conversationId, assistantId, isFirstTurn} = params;
   const {settings, apiKey} = useSettingsStore.getState();
-  const model = resolveModel(settings.model);
-  // 每轮开始时重扫 skills/：上一轮或文件页可能已经改过目录，读取失败时沿用上次结果。
-  const skills = await useSkillsStore.getState().refresh();
-  const clientTools = createClientTools(skills, modelSupportsImages(model), {
-    enabledWebTools: new Set(
-      enabledWebToolCapabilities(settings).map(capability => capability.tool),
-    ),
-    web: createWebToolsClient({apiKey, baseUrl: settings.baseUrl}),
-    // 模型在同一个回合里新建或修改 Skill 后，后续读取要能看到最新目录。
-    reloadSkills: () => useSkillsStore.getState().refresh(),
-  });
-  await startRun({
-    conversationId,
-    assistantId,
-    operation: params.operation,
-    initialTitle: params.initialTitle,
-    appVersion: APP_VERSION,
-    platform: currentPlatform(),
-    request: buildChatRequest({
-      conversation: params.requestConversation,
-      settings,
-      isFirstTurn,
-      clientTools: clientTools.definitions,
-      toolPrompt: clientTools.prompt,
-    }),
-    clientTools,
-    apiKey,
-    baseUrl: settings.baseUrl,
-    timeoutMs: NETWORK_TIMEOUT_MS,
-  });
+  const clientTools =
+    params.page?.tools ?? (await regularTools(settings, apiKey));
+  await startRun(
+    {
+      interactive: !!params.page,
+      conversationId,
+      assistantId,
+      operation: params.operation,
+      initialTitle: params.initialTitle,
+      appVersion: APP_VERSION,
+      platform: currentPlatform(),
+      request: buildChatRequest({
+        conversation: params.requestConversation,
+        settings,
+        isFirstTurn,
+        clientTools: clientTools.definitions,
+        toolPrompt: clientTools.prompt,
+      }),
+      clientTools,
+      apiKey,
+      baseUrl: settings.baseUrl,
+      timeoutMs: NETWORK_TIMEOUT_MS,
+    },
+    params.page?.controller,
+  );
 }
 
 async function replayFrom(
@@ -569,6 +588,10 @@ async function replayFrom(
   };
   if (!requestConversation.messages.some(message => message.role === 'user')) {
     return;
+  }
+  const previous = requestConversation.messages.at(-1);
+  if (previous?.role === 'user' && previous.interactive) {
+    throw new Error('请从生成的 HTML 打开「一起操作」，再发送指令。');
   }
   await runCompletion({
     conversationId,
@@ -606,13 +629,29 @@ export function regenerateFrom(
 export async function sendMessage(
   conversationId: string,
   rawText: string,
+  interaction?: {
+    controller: AbortController;
+    read: ReadPage;
+    assistantId: string;
+  },
 ): Promise<void> {
-  if (!canStartRun()) return;
+  if (interaction && active?.controller.signal.aborted) await active.done;
+  if (interaction?.controller.signal.aborted) return;
+  if (!canStartRun()) {
+    if (interaction) throw new Error('另一个回答仍在生成，请稍后再试。');
+    return;
+  }
   const text = rawText.trim().slice(0, MAX_INPUT_LENGTH);
   if (!text) return;
 
   const {settings, apiKey} = useSettingsStore.getState();
   if (!apiKey.trim()) throw new MissingApiKeyError();
+  const snapshot =
+    interaction &&
+    (await interaction.read(undefined, interaction.controller.signal));
+  if (interaction?.controller.signal.aborted) return;
+  if (interaction && !canStartRun())
+    throw new Error('另一个回答仍在生成，请稍后再试。');
   const conversation = findConversation(conversationId);
   if (!conversation) return;
 
@@ -633,16 +672,29 @@ export async function sendMessage(
     envInfo: buildEnvInfo({
       clientVersion: APP_VERSION,
       platform,
-      capabilities: describeCapabilities(settings),
+      capabilities: snapshot ? ['互动页面'] : describeCapabilities(settings),
     }),
+    ...(snapshot && {interactive: true}),
   };
+  if (snapshot) {
+    const data = JSON.stringify(snapshot).replaceAll('<', '\\u003c');
+    userMessage.envInfo +=
+      '\n<page_observation>' + data + '</page_observation>';
+  }
   const initialTitle =
     conversation.messages.length === 0 && conversation.titleSource !== 'user'
       ? fallbackTitle(text)
       : undefined;
   await runCompletion({
     conversationId,
-    assistantId: createId('msg'),
+    assistantId: interaction?.assistantId ?? createId('msg'),
+    page:
+      interaction && snapshot
+        ? {
+            controller: interaction.controller,
+            tools: createPageTools(snapshot, interaction.read),
+          }
+        : undefined,
     operation: {kind: 'send', user: userMessage},
     isFirstTurn: isFirstTurnOf(conversation),
     initialTitle,

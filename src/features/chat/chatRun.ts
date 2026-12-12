@@ -10,7 +10,11 @@ import type {
   ChatCompletionRequest,
 } from '../../adapters/api/types';
 import {createId} from '../../adapters/platform/ids';
-import {CHAT_LIMITS, CONVERSATION_LOG} from '../../config/appConfig';
+import {
+  CHAT_LIMITS,
+  CONVERSATION_LOG,
+  INTERACTION_LIMITS,
+} from '../../config/appConfig';
 import type {
   ConversationEventInput,
   RunOperation,
@@ -31,6 +35,7 @@ export interface RunRequest {
   apiKey: string;
   baseUrl: string;
   timeoutMs: number;
+  interactive?: boolean;
   clientTools: Pick<ClientToolSnapshot, 'has' | 'execute'>;
 }
 
@@ -278,6 +283,7 @@ export async function executeChatRun(
   const system = run.request.messages[0];
   const imageResults = new Map<string, string>();
   let request = run.request;
+  const limits = run.interactive ? INTERACTION_LIMITS : CHAT_LIMITS;
   try {
     for (let round = 0; !signal.aborted; round += 1) {
       await streamRound(
@@ -311,8 +317,8 @@ export async function executeChatRun(
         throw new Error('模型请求了不可用的客户端工具。');
       }
       if (
-        round >= CHAT_LIMITS.maxToolRounds ||
-        calls.length > CHAT_LIMITS.maxCallsPerRound
+        round >= limits.maxToolRounds ||
+        calls.length > limits.maxCallsPerRound
       ) {
         throw new Error('本次回答已达到工具调用上限。');
       }

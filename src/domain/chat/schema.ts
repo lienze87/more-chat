@@ -95,6 +95,7 @@ export const userMessageSchema = baseMessageSchema.extend({
   role: z.literal('user'),
   reminder: z.string(),
   envInfo: z.string(),
+  interactive: z.boolean().optional(),
 });
 export type UserMessage = z.infer<typeof userMessageSchema>;
 
