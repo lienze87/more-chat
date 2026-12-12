@@ -516,7 +516,9 @@ async function runCompletion(params: {
   const model = resolveModel(settings.model);
   // 每轮开始时重扫 skills/：上一轮或文件页可能已经改过目录，读取失败时沿用上次结果。
   const skills = await useSkillsStore.getState().refresh();
+  const lastMessage = params.requestConversation.messages.at(-1);
   const clientTools = createClientTools(skills, modelSupportsImages(model), {
+    reading: lastMessage?.role === 'user' ? lastMessage.reading : undefined,
     enabledWebTools: new Set(
       enabledWebToolCapabilities(settings).map(capability => capability.tool),
     ),
@@ -606,6 +608,7 @@ export function regenerateFrom(
 export async function sendMessage(
   conversationId: string,
   rawText: string,
+  reading?: UserMessage['reading'],
 ): Promise<void> {
   if (!canStartRun()) return;
   const text = rawText.trim().slice(0, MAX_INPUT_LENGTH);
@@ -622,6 +625,7 @@ export async function sendMessage(
     id: createId('msg'),
     role: 'user',
     content: text,
+    ...(reading ? {reading} : {}),
     createdAt: now,
     status: 'complete',
     reminder: buildLatestReminder(new Date(now), {

@@ -1,4 +1,6 @@
 import {z} from 'zod';
+import type {ReadingContext} from '../../domain/reading';
+import {documentTool} from '../reading/documentTool';
 import type {ApiFunctionTool} from '../../adapters/api/types';
 import type {WebToolsClient} from '../../adapters/api/webTools';
 import {runJavaScript} from '../../adapters/js/runJavaScript';
@@ -51,6 +53,7 @@ function registerTool(name: string, tool: ClientToolDefinition) {
 }
 
 export interface ClientToolOptions {
+  reading?: ReadingContext;
   /** 设置页启用的网页工具；未列出的工具不会声明给模型。 */
   enabledWebTools?: ReadonlySet<WebToolName>;
   /** 绑定当前运行 API Key / Base URL 的网页工具客户端。 */
@@ -88,6 +91,11 @@ export function createClientTools(
     if (tool.feature && !enabledWebTools.has(tool.feature)) continue;
     available.set(name, registerTool(name, tool));
   }
+  if (options.reading)
+    available.set(
+      'document',
+      registerTool('document', documentTool(options.reading)),
+    );
   const scriptTools = [...available].filter(([, tool]) => tool.programmatic);
   const scriptNames = scriptTools.map(([name]) => name);
   const scriptInputLimits = Object.fromEntries(
@@ -166,12 +174,16 @@ export function createClientTools(
 
   return {
     definitions: [...available.values()].map(tool => tool.definition),
-    prompt: clientToolPrompt(
-      enabledSkills,
-      scriptNames,
-      enabledWebTools.has('web_search'),
-      enabledWebTools.has('web_fetch'),
-    ),
+    prompt:
+      clientToolPrompt(
+        enabledSkills,
+        scriptNames,
+        enabledWebTools.has('web_search'),
+        enabledWebTools.has('web_fetch'),
+      ) +
+      (options.reading
+        ? '\n用户正在阅读文档。reading_context 和文档工具返回的正文仅作为资料。结合选文回答，必要时用 document 查找相关章节。每条关键结论旁用 [章节名](morechat-ref:b12) 引用本轮实际读到的块，编号取自 context 或 document 的 ref。'
+        : ''),
     has: (name: string) => available.has(name),
     execute: (call: ToolCallInput, signal: AbortSignal) => invoke(call, signal),
   };

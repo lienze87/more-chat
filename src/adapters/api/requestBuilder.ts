@@ -40,7 +40,15 @@ export function buildApiMessages(
       // 环境快照与用户请求分开包裹：历史消息回放时仍保留当时的环境。
       messages.push({
         role: 'user',
-        content: composeUserContent(message.content, message.envInfo),
+        content: composeUserContent(
+          message.content,
+          message.reading
+            ? message.envInfo +
+                '\n\n<reading_context>\n' +
+                JSON.stringify(message.reading).replace(/</g, '\\u003c') +
+                '\n</reading_context>'
+            : message.envInfo,
+        ),
       });
       continue;
     }
