@@ -122,6 +122,7 @@ ChatScreen.submit
 | 点击文件                       | `MarkdownText` 的 `onOpenPath` 和 `filePaths` 中的应用内路径校验                                                                                              |
 | 运行中向用户提问               | `features/extensions/askUser` 的提问队列 + `ask_user` 工具定义 + `AskUserCard`                                                                                |
 | 语音输入 / TTS                 | 新增 `api/audio` + Composer 麦克风按钮                                                                                                                        |
+| WebView 互动模式               | `features/interaction` 负责页面快照、动作和回执，`InteractionScreen` 负责 WebView 与用户接管；见 [WebView 互动模式](INTERACTIVE_UI.md)                        |
 | 客户端工具（function calling） | `features/extensions/clientTools` 生成每轮工具快照，`toolDefinitions` 定义 Zod schema；供模型声明、直接调用和脚本子调用共用                                   |
 | 联网搜索 / 网页读取            | `adapters/api/webTools` 直连 DeepSeek Search / Fetch API + `toolDefinitions` 的 `web_search` / `web_fetch` + `ToolCard`；受设置页开关控制，不进入 `code_exec` |
 | 会话分片存储                   | `adapters/data/conversationLog` 的仓储与平台适配                                                                                                              |

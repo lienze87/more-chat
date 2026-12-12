@@ -49,12 +49,12 @@ pnpm test:e2e
 
 ## 命令
 
-| 命令                  | 内容                                                      |
-| --------------------- | --------------------------------------------------------- |
-| `pnpm test:e2e`       | 只跑 `smoke` 标签：导航、设置页与开关状态，不发起模型请求 |
-| `pnpm test:e2e:live`  | 只跑 `live` 标签：真实联网搜索、真实 `code_exec` 边界验证 |
-| `pnpm test:e2e:all`   | 跑全部 Flow                                               |
-| `pnpm test:e2e:watch` | 以 Maestro 连续模式跑冒烟 Flow，适合边改边测              |
+| 命令                  | 内容                                                               |
+| --------------------- | ------------------------------------------------------------------ |
+| `pnpm test:e2e`       | 只跑 `smoke` 标签：导航、设置页与开关状态，不发起模型请求          |
+| `pnpm test:e2e:live`  | 只跑 `live` 标签：联网搜索、`code_exec` 边界验证、WebView 互动流程 |
+| `pnpm test:e2e:all`   | 跑全部 Flow                                                        |
+| `pnpm test:e2e:watch` | 以 Maestro 连续模式跑冒烟 Flow，适合边改边测                       |
 
 Maestro 默认输出在 `~/.maestro/tests`。需要固定目录时加参数：
 
@@ -69,9 +69,10 @@ node scripts/run-maestro.mjs test __tests__/e2e/flows --include-tags=smoke --tes
 | [smoke.yaml](../__tests__/e2e/flows/smoke.yaml)                       | `smoke` | 冷启动等待、输入区、打开抽屉、设置页、网页工具开关可见             |
 | [settings-toggles.yaml](../__tests__/e2e/flows/settings-toggles.yaml) | `smoke` | 联网搜索开关的 checked 状态、关闭/恢复、阅读链接默认开启           |
 | [web-search-live.yaml](../__tests__/e2e/flows/web-search-live.yaml)   | `live`  | 真实发送问题，等待网页工具过程卡，展开并断言搜索卡片               |
+| [interaction-live.yaml](../__tests__/e2e/flows/interaction-live.yaml) | `live`  | 生成本地 HTML，打开「一起操作」，验证模型点击、用户停止和返回会话  |
 | [code-exec-live.yaml](../__tests__/e2e/flows/code-exec-live.yaml)     | `live`  | 要求模型在 `code_exec` 内调用 `web_search`，断言返回脚本白名单错误 |
 
-`live` Flow 会真实调用 DeepSeek API，并可能触发 Search / Fetch 按成功请求计费。它们要求模拟器里已经保存有效 API Key；Flow 使用 `clearState: false`，不会清空凭据或历史对话。
+互动 Flow 在工作区创建一个新的 HTML 文件。`live` Flow 会真实调用 DeepSeek API，并可能触发 Search / Fetch 按成功请求计费。它们要求模拟器里已经保存有效 API Key；Flow 使用 `clearState: false`，不会清空凭据或历史对话。
 
 ## 稳定选择器
 
