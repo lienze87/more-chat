@@ -6,7 +6,10 @@ tags:
 - runFlow: ../subflows/ready.yaml
 - tapOn:
     id: 'open-reader'
-- tapOn: 'Attention Is All You Need'
+- tapOn: '导入 arXiv 论文'
+- tapOn: '论文链接或编号'
+- inputText: '1706.03762v7'
+- tapOn: '打开'
 - extendedWaitUntil:
     visible:
       id: 'reader-contents'

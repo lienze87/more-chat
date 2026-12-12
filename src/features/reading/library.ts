@@ -185,8 +185,13 @@ export async function listPapers() {
 export const rememberDocument = (conversationId: string, revision: string) =>
   readingStorage.set('recent:' + conversationId, revision);
 
-export const recentRevision = (conversationId: string) =>
-  readingStorage.get('recent:' + conversationId);
+export async function recentPaper(conversationId: string) {
+  const revision = await readingStorage.get('recent:' + conversationId);
+  if (!revision) return;
+  const {title} = await readPaperIndex(revision);
+  return {revision, title};
+}
+
 export const savePosition = (revision: string, position: ReadingPosition) =>
   readingStorage.set(
     'position:' + revision,

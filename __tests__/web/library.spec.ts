@@ -124,3 +124,46 @@ test('按索引恢复章节并从原文渲染公式，缺失索引或快照时�
     page.frameLocator('iframe[title="阅读正文"]').locator('math msup'),
   ).toBeVisible();
 });
+
+test('协同阅读菜单只显示导入、资料库和当前对话最近阅读的一篇论文', async ({
+  page,
+}) => {
+  await page.setViewportSize({width: 390, height: 844});
+  await page.route('https://arxiv.org/html/**', route =>
+    route.fulfill({
+      contentType: 'text/html',
+      headers: {'access-control-allow-origin': '*'},
+      body:
+        '<article><h1>' +
+        (route.request().url().endsWith('1706.03762v7')
+          ? 'First paper'
+          : 'Second paper') +
+        '</h1><p>Sample</p></article>',
+    }),
+  );
+  await page.goto('/');
+  await page.getByTestId('open-reader').click();
+  await expect(page.getByText('阅读资料库', {exact: true})).toBeVisible();
+  await expect(
+    page.getByText('Attention Is All You Need', {exact: true}),
+  ).toHaveCount(0);
+  for (const id of ['1706.03762v7', '1234.56789']) {
+    await page.getByText('导入 arXiv 论文', {exact: true}).click();
+    await page.getByPlaceholder('论文链接或编号').fill(id);
+    await page.getByText('打开', {exact: true}).click();
+    await expect(page.getByTestId('reader-contents')).toBeVisible();
+    await page.getByTestId('page-back').click();
+    await page.getByTestId('open-reader').click();
+  }
+  const recent = page.getByText('Second paper', {exact: true});
+  await expect(recent).toBeVisible();
+  await expect(page.getByText('First paper', {exact: true})).toHaveCount(0);
+  await expect(page.getByText('继续阅读', {exact: true})).toHaveCount(0);
+  await page.context().setOffline(true);
+  await recent.click();
+  await expect(
+    page
+      .frameLocator('iframe[title="阅读正文"]')
+      .getByRole('heading', {name: 'Second paper'}),
+  ).toBeVisible();
+});
