@@ -145,6 +145,7 @@
 ### 提问
 
 - `ask_user` 是唯一会暂停当前运行的客户端工具：用户确认答案、超时或停止生成后 Promise 才结束，结果以普通 `tool` 消息继续回传；冷启动时未回答的调用同样按“运行中”收尾。
+- 三种作答形式用同一个工具声明里的 `type` 区分：`choice` 需要 `options`，`score` 用 `min` / `max`，`boolean` 用 `yes_label` / `no_label`；只有 `question` 必填，其余按类型校验。
 - 超时与暂停计时的行为见[架构说明](ARCHITECTURE.md)。
 
 ### 恢复
