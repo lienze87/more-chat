@@ -18,6 +18,7 @@ export interface ThemeColors {
   textTertiary: string;
   accent: string;
   accentSoft: string;
+  marks: Record<'yellow' | 'green' | 'blue' | 'red' | 'purple', string>;
   accentBorder: string;
   onAccent: string;
   userBubble: string;
@@ -152,6 +153,13 @@ export const lightColors: ThemeColors = {
   textTertiary: '#5D6D82',
   accent: '#3D57DB',
   accentSoft: '#E9EEFF',
+  marks: {
+    yellow: '#FFE999',
+    green: '#BCEECC',
+    blue: '#C4E2FF',
+    red: '#FFC9C5',
+    purple: '#E6D1FF',
+  },
   accentBorder: '#C3D0FF',
   onAccent: '#FFFFFF',
   userBubble: '#E3EAFF',
@@ -181,6 +189,13 @@ export const darkColors: ThemeColors = {
   textTertiary: '#899AB0',
   accent: '#7089FF',
   accentSoft: '#1B2742',
+  marks: {
+    yellow: '#705616',
+    green: '#205638',
+    blue: '#234C79',
+    red: '#77363B',
+    purple: '#583C7C',
+  },
   accentBorder: '#2C3C63',
   onAccent: '#090D14',
   userBubble: '#1D2B4B',

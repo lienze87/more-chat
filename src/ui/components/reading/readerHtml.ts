@@ -12,6 +12,7 @@ export function readerHtml(
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'">
 <style>
+html{overflow-anchor:none}
 body{margin:0;background:${colors.surface};color:${colors.text};font:18px/1.64 Georgia,serif;overflow-wrap:anywhere}
 main{max-width:42rem;margin:auto;padding:0 22px 55vh}
 p,pre{margin:0 0 1em;white-space:pre-wrap}
@@ -23,7 +24,19 @@ pre,.formula,.table{padding:12px;background:${colors.codeBackground};color:${col
 .caption{font:15px/1.5 -apple-system,system-ui;color:${colors.textSecondary}}
 .item{display:list-item;margin-left:1em}
 button{color:${colors.accent};background:${colors.accentSoft};border:0;border-radius:12px;padding:7px 12px;font:14px system-ui}
+mark{color:inherit;cursor:pointer;border-radius:2px}
+[data-index]{position:relative}
+.marker{position:absolute;right:100%;top:0;padding:3px;width:22px;background:none;font-weight:bold}
 .discussion{display:none;margin:0 0 1em}
+.inline-note{border-left:3px solid;padding-left:13px;margin:-.35em 0 1.3em;font:16px/1.65 -apple-system,system-ui;color:${colors.textSecondary}}
+.inline-note header{display:flex;align-items:center;gap:4px}
+.inline-note button{background:none;min-height:48px;min-width:48px;padding:0 6px;cursor:pointer;color:${colors.textSecondary}}
+.inline-note .toggle{flex:1;text-align:left;font-weight:600;padding:0;color:${colors.text}}
+.inline-note .body{white-space:pre-wrap;overflow-wrap:anywhere}
+.inline-note button:hover,.inline-note button:focus-visible{color:${colors.accent}}
+.inline-note .toggle::before{content:'▾';display:inline-block;width:1.2em;color:${colors.textTertiary}}
+.inline-note .toggle[aria-expanded=false]::before{content:'▸'}
+.inline-note header,.marker,.discussion{user-select:none;-webkit-user-select:none}
 details{font:15px/1.55 system-ui;margin:18px 0}
 summary{color:${colors.accent};cursor:pointer;padding:8px 0}
 nav button{display:block;text-align:left;background:transparent;cursor:pointer;padding:10px 0}
@@ -48,6 +61,7 @@ function mathElement(node){
   element.append(...node.children.map(mathElement));
   return element;
 }
+const discussions=[];
 const nodes=blocks.map((block,i)=>{
   const el=document.createElement(block.level?'h'+block.level:block.kind==='code'?'pre':'p');
   if(block.equations?.length){
@@ -67,37 +81,160 @@ const nodes=blocks.map((block,i)=>{
   const button=document.createElement('button');
   button.textContent='查看讨论';
   button.className='discussion';
+  discussions.push(button);
   button.onclick=()=>emit({discussion:i});
   main.append(button);
   return el;
 });
+const palette=${JSON.stringify(colors.marks)};
+let noteMode='expanded';
+const notes=new Map();
+function noteButton(label,action){
+  const button=document.createElement('button');
+  button.textContent=label;
+  button.onclick=action;
+  return button;
+}
+function inlineNote(item){
+  const note=document.createElement('aside');
+  note.className='inline-note';
+  const header=document.createElement('header');
+  const body=document.createElement('div');
+  body.className='body';
+  function expand(open){
+    body.hidden=!open;
+    toggle.setAttribute('aria-expanded',String(open));
+  }
+  const label=item.author==='user'?'我的批注':'AI 批注';
+  const toggle=noteButton(label,()=>{
+    expand(body.hidden);
+    visible();
+  });
+  toggle.className='toggle';
+  const original=noteButton('原文',()=>emit({original:item.id}));
+  const ask=noteButton('追问',()=>emit({ask:item.id}));
+  const more=noteButton('•••',()=>emit({marks:[item.id]}));
+  more.setAttribute('aria-label','管理批注');
+  header.append(toggle,original,ask,more);
+  note.append(header,body);
+  return {note,body,expand};
+}
+function drawNotes(items,mode){
+  const retained=new Set();
+  for(const item of items){
+    if(!item.text||!discussions[item.range.last])continue;
+    retained.add(item.id);
+    const existing=notes.get(item.id);
+    const entry=existing||inlineNote(item);
+    if(!existing){
+      notes.set(item.id,entry);
+      discussions[item.range.last].before(entry.note);
+    }
+    entry.note.hidden=mode==='hidden';
+    entry.note.style.borderColor=palette[item.color];
+    if(entry.body.textContent!==item.text)entry.body.textContent=item.text;
+    if(!existing||mode!==noteMode)entry.expand(mode==='expanded');
+  }
+  for(const [id,entry] of notes){
+    if(!retained.has(id)){
+      entry.note.remove();
+      notes.delete(id);
+    }
+  }
+  noteMode=mode;
+}
+let marked=new Map();
+function drawMarks(items){
+  const fragments=new Map();
+  for(const item of items){
+    const {first,last,start,end}=item.range;
+    for(let i=first;i<=last;i++){
+      if(!nodes[i])continue;
+      const list=fragments.get(i)||[];
+      list.push({id:item.id,kind:item.kind,color:item.color,range:item.range,start:i===first?start:0,end:i===last?end:blocks[i].text.length});
+      fragments.set(i,list);
+    }
+  }
+  for(const i of new Set([...marked.keys(),...fragments.keys()])){
+    const el=nodes[i],list=fragments.get(i)||[];
+    if(JSON.stringify(marked.get(i))===JSON.stringify(list))continue;
+    const text=blocks[i].text;
+    const open=rows=>emit({marks:rows.map(row=>row.id)});
+    el.querySelector('.marker')?.remove();
+    if(blocks[i].equations?.length){
+      el.style.backgroundColor=list.length?palette[list[0].color]:'';
+      el.onclick=()=>list.length?open(list):emit({selection:{first:i,last:i,start:0,end:text.length}});
+    }else{
+      const cuts=Array.from(new Set([0,text.length,...list.flatMap(row=>[row.start,row.end])])).sort((a,b)=>a-b);
+      const children=[];
+      for(let j=1;j<cuts.length;j++){
+        const a=cuts[j-1],b=cuts[j];
+        const active=list.filter(row=>row.start<b&&row.end>a);
+        if(!active.length){children.push(text.slice(a,b));continue}
+        const span=document.createElement('mark');
+        span.textContent=text.slice(a,b);
+        span.dataset.start=a;
+        const shades=active.map(row=>palette[row.color]);
+        span.style.background=shades.length===1?shades[0]:'linear-gradient('+shades.join(',')+')';
+        span.style.textDecoration=active.some(row=>row.kind==='note')?'underline dotted':'none';
+        span.onclick=()=>{if(getSelection().isCollapsed)open(active)};
+        children.push(span);
+      }
+      el.replaceChildren(...children);
+    }
+    if(list.some(row=>row.kind==='bookmark'&&row.range.first===i)){
+      const marker=document.createElement('button');
+      marker.className='marker';
+      marker.setAttribute('aria-label','查看标注 '+list.length);
+      marker.textContent=list.length>1?String(list.length):list[0].kind==='bookmark'?'◆':'●';
+      marker.onclick=e=>{e.stopPropagation();open(list)};
+      el.append(marker);
+    }
+  }
+  marked=fragments;
+}
 function visible(){
   if(!innerHeight||!innerWidth||toc.open)return;
   let first=nodes.findIndex(node=>node.getBoundingClientRect().bottom>0);
   if(first<0)first=nodes.length-1;
+  else if(first>0&&nodes[first].getBoundingClientRect().top>=innerHeight)first--;
   let last=first;
   while(last+1<nodes.length&&nodes[last+1].getBoundingClientRect().top<innerHeight)last++;
   const box=nodes[first].getBoundingClientRect();
-  emit({position:{first,last,fraction:first===0&&scrollY===0?0:Math.max(0,-box.top/box.height)}});
+  emit({position:{first,last,fraction:first===0&&scrollY===0?0:Math.min(1,Math.max(0,-box.top/box.height))}});
 }
 function restore(p){
   const el=nodes[p.first];
   if(el)scrollTo(0,p.first===0&&!p.fraction?0:el.offsetTop+p.fraction*el.offsetHeight);
   visible();
 }
-function jump(i){
-  const el=nodes[i];
-  if(!el)return;
+function jump(i,start){
+  const block=nodes[i];
+  if(!block)return;
+  toc.open=false;
+  const el=start===undefined?block:block.querySelector('mark[data-start="'+start+'"]')||block;
   el.classList.add('focus');
-  scrollTo(0,Math.max(0,el.offsetTop-16));
+  if(el!==block)el.scrollIntoView({block:'center',inline:'nearest'});
+  else scrollTo(0,Math.max(0,block.offsetTop-16));
   setTimeout(()=>el.classList.remove('focus'),${READING.highlightMs});
   visible();
 }
 function receive(e){
   const data=JSON.parse(e.data);
   if(data.revision!==revision)return;
-  if(data.discussions)nodes.forEach((el,i)=>el.nextSibling.style.display=data.discussions.includes(i)?'block':'none');
-  if(data.jump!==undefined)jump(data.jump);
+  if(data.discussions||data.marks){
+    // 新增批注或讨论时保持第一段可见原文的屏幕位置。
+    const anchor=nodes.find(el=>el.getBoundingClientRect().bottom>0);
+    const before=anchor?.getBoundingClientRect().top;
+    if(data.discussions)discussions.forEach((button,i)=>button.style.display=data.discussions.includes(i)?'block':'none');
+    if(data.marks){
+      drawMarks(data.marks);
+      drawNotes(data.marks,data.noteMode);
+    }
+    if(anchor&&scrollY>0&&!toc.open)scrollBy(0,anchor.getBoundingClientRect().top-before);
+    visible();
+  }
+  if(data.jump!==undefined)jump(data.jump,data.start);
   if(data.restore)restore(data.restore);
   if(data.clear)getSelection().removeAllRanges();
   if(data.toc){toc.open=true;scrollTo(0,0)}
@@ -112,8 +249,14 @@ document.addEventListener('selectionchange',()=>{
   const a=block(r.startContainer),b=block(r.endContainer);
   if(!a||!b)return;
   const first=Number(a.dataset.index),last=Number(b.dataset.index);
-  const start=blocks[first].equations?.length||r.startContainer===a?0:r.startOffset;
-  const end=blocks[last].equations?.length||r.endContainer===b?blocks[last].text.length:r.endOffset;
+  function offset(el,node,n){
+    const part=document.createRange();
+    part.setStart(el,0);
+    part.setEnd(node,n);
+    return Math.min(part.toString().length,blocks[Number(el.dataset.index)].text.length);
+  }
+  const start=blocks[first].equations?.length?0:offset(a,r.startContainer,r.startOffset);
+  const end=blocks[last].equations?.length?blocks[last].text.length:offset(b,r.endContainer,r.endOffset);
   emit({selection:{first,last,start,end}});
 });
 let frame;

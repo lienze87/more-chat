@@ -137,6 +137,17 @@ export function AssistantMessageView({
           return renderProcessStep(block, index, isStreaming);
         }
         if (block.kind === 'client_tool') {
+          if (
+            block.call.name === 'reader' &&
+            block.call.status === 'completed' &&
+            block.call.result
+          ) {
+            try {
+              if (JSON.parse(block.call.result).op === 'create') return null;
+            } catch {
+              /* 旧回执使用通用工具卡片 */
+            }
+          }
           return block.call.name === 'ask_user' ? (
             <AskUserCard
               key={`client-tool-${block.call.id}-${index}`}
