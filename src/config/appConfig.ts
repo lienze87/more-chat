@@ -37,6 +37,20 @@ export const WEB_TOOL_LIMITS = {
   timeoutMs: 30_000,
 } as const;
 
+export const INTERACTION_LIMITS = {
+  maxToolRounds: 12,
+  maxCallsPerRound: 1,
+  maxText: 3000,
+  maxControls: 32,
+  maxLabel: 100,
+  maxOptions: 20,
+  maxInput: 500,
+  maxMessage: 24000,
+  timeoutMs: 6000,
+  settleMs: 250,
+  waitMs: 1500,
+} as const;
+
 export const CHAT_LIMITS = {
   maxToolRounds: 64,
   maxCallsPerRound: 128,
