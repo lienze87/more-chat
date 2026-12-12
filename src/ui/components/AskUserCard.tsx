@@ -1,11 +1,5 @@
 import React, {useEffect, useMemo, useState} from 'react';
-import {
-  ActivityIndicator,
-  AppState,
-  Pressable,
-  StyleSheet,
-  View,
-} from 'react-native';
+import {ActivityIndicator, AppState, StyleSheet, View} from 'react-native';
 import {ASK_USER_LIMITS} from '../../config/appConfig';
 import type {ClientToolCall} from '../../domain/chat/types';
 import {
@@ -13,91 +7,24 @@ import {
   parseAskUserResult,
   useAskUserStore,
   type AskUserAnswer,
-  type AskUserOption,
+  type AskUserPrompt,
+  type AskUserResult,
 } from '../../features/extensions/askUser';
+import {
+  BooleanOptions,
+  ChoiceOptions,
+  ScoreScale,
+} from './AskUserAnswerControls';
 import {AppText} from '../primitives/AppText';
 import {Button} from '../primitives/Button';
 import {Card} from '../primitives/Card';
 import {Icon} from '../primitives/Icon';
 import {TextField} from '../primitives/TextField';
-import {webPointer} from '../primitives/interaction';
 import {useTheme} from '../theme/ThemeProvider';
 import {ToolCard} from './ToolCard';
 
 interface AskUserCardProps {
   call: ClientToolCall;
-}
-
-function OptionRow({
-  option,
-  selected,
-  multi,
-  disabled,
-  onPress,
-}: {
-  option: AskUserOption;
-  selected: boolean;
-  multi: boolean;
-  disabled: boolean;
-  onPress: () => void;
-}) {
-  const theme = useTheme();
-  const {colors, spacing, radius} = theme;
-  return (
-    <Pressable
-      accessibilityRole={multi ? 'checkbox' : 'radio'}
-      accessibilityLabel={
-        option.description
-          ? `${option.label}，${option.description}`
-          : option.label
-      }
-      accessibilityState={{checked: selected, disabled}}
-      disabled={disabled}
-      onPress={onPress}
-      style={({pressed}) => [
-        styles.option,
-        webPointer,
-        {
-          borderColor: selected ? colors.accent : colors.borderStrong,
-          borderRadius: radius.md,
-          backgroundColor: selected ? colors.accentSoft : colors.surface,
-          paddingHorizontal: spacing.md,
-          paddingVertical: spacing.sm,
-          minHeight: theme.controlSize.touch,
-          gap: spacing.sm,
-          opacity: disabled ? 0.55 : pressed ? 0.8 : 1,
-        },
-      ]}
-    >
-      <View
-        style={[
-          styles.indicator,
-          {
-            borderColor: selected ? colors.accent : colors.borderStrong,
-            borderRadius: multi ? 4 : 10,
-            backgroundColor: selected ? colors.accent : 'transparent',
-          },
-        ]}
-      >
-        {selected ? (
-          <Icon
-            name="checkmark"
-            size={12}
-            color={colors.onAccent}
-            style={styles.indicatorIcon}
-          />
-        ) : null}
-      </View>
-      <View style={styles.optionText}>
-        <AppText variant="label">{option.label}</AppText>
-        {option.description ? (
-          <AppText variant="caption" tone="tertiary">
-            {option.description}
-          </AppText>
-        ) : null}
-      </View>
-    </Pressable>
-  );
 }
 
 function AskUserCountdown({
@@ -137,10 +64,30 @@ function AskUserCountdown({
   );
 }
 
+/** score 与 boolean 的答案没有选项标签，这里把 value 还原成可读文案。 */
+function answerValueLabel(
+  prompt: AskUserPrompt,
+  result: AskUserResult,
+): string | null {
+  if (result.value === undefined) {
+    return null;
+  }
+  if (typeof result.value === 'boolean') {
+    if (prompt.type === 'boolean') {
+      return result.value ? prompt.yesLabel : prompt.noLabel;
+    }
+    return result.value ? '是' : '否';
+  }
+  if (prompt.type === 'score') {
+    return `${result.value} / ${prompt.max}`;
+  }
+  return String(result.value);
+}
+
 /**
- * `ask_user` 的工具卡片：选项、多选、自定义回答。
+ * `ask_user` 的工具卡片：choice 选项、score 档位、boolean 判定。
  *
- * 待回答时先选择选项或在输入框补充，点“确定”后写入提问队列；回答后展示
+ * 待回答时先作答或在输入框补充，点“确定”后写入提问队列；回答后展示
  * 静态结果，历史回放仍然看得到当时选了什么。
  */
 export function AskUserCard({call}: AskUserCardProps) {
@@ -150,6 +97,7 @@ export function AskUserCard({call}: AskUserCardProps) {
   const result = useMemo(() => parseAskUserResult(call.result), [call]);
   const pending = useAskUserStore(state => state.pending[call.id]);
   const [selected, setSelected] = useState<string[]>([]);
+  const [value, setValue] = useState<number | boolean>();
   const [custom, setCustom] = useState('');
   const [sent, setSent] = useState(false);
 
@@ -171,23 +119,18 @@ export function AskUserCard({call}: AskUserCardProps) {
     return <ToolCard call={call} />;
   }
 
-  const answer = (value: AskUserAnswer) => {
+  const answer = (input: AskUserAnswer) => {
     if (sent) {
       return;
     }
     setSent(true);
-    useAskUserStore.getState().submit(call.id, value);
+    useAskUserStore.getState().submit(call.id, input);
   };
-
-  const toggle = (label: string) =>
-    setSelected(current =>
-      current.includes(label)
-        ? current.filter(item => item !== label)
-        : [...current, label],
-    );
 
   if (result) {
     const timedOut = result.timedOut === true;
+    const valueLabel = answerValueLabel(prompt, result);
+    const labels = valueLabel === null ? result.selected : [valueLabel];
     return (
       <Card
         variant="accent"
@@ -201,17 +144,17 @@ export function AskUserCard({call}: AskUserCardProps) {
             tone="accent"
           />
           <AppText variant="label" tone="accent">
-            {prompt.header ?? (timedOut ? '等待超时' : '你的选择')}
+            {prompt.header ?? (timedOut ? '等待超时' : '你的回答')}
           </AppText>
         </View>
         <AppText variant="body">{prompt.question}</AppText>
         {timedOut ? (
           <AppText variant="footnote" tone="secondary">
-            {`用户未在 ${ASK_USER_LIMITS.timeoutMs / 1000} 秒内选择，已自动继续。`}
+            {`用户未在 ${ASK_USER_LIMITS.timeoutMs / 1000} 秒内作答，已自动继续。`}
           </AppText>
         ) : (
           <View style={{gap: spacing.xs}}>
-            {result.selected.map(label => (
+            {labels.map(label => (
               <View
                 key={label}
                 style={[
@@ -263,18 +206,21 @@ export function AskUserCard({call}: AskUserCardProps) {
   const waiting = !pending;
   const canAnswer = pending !== undefined && !sent;
   const customAnswer = custom.trim();
-  const canSubmit =
-    canAnswer && (selected.length > 0 || customAnswer.length > 0);
+  const decided =
+    prompt.type === 'choice' ? selected.length > 0 : value !== undefined;
+  const canSubmit = canAnswer && (decided || customAnswer.length > 0);
 
   const choose = (label: string) => {
     if (!canAnswer) {
       return;
     }
-    if (prompt.multiSelect) {
-      toggle(label);
-    } else {
-      setSelected([label]);
-    }
+    setSelected(current =>
+      prompt.type === 'choice' && prompt.multiSelect
+        ? current.includes(label)
+          ? current.filter(item => item !== label)
+          : [...current, label]
+        : [label],
+    );
   };
 
   const confirm = () => {
@@ -282,7 +228,8 @@ export function AskUserCard({call}: AskUserCardProps) {
       return;
     }
     answer({
-      selected,
+      selected: prompt.type === 'choice' ? selected : [],
+      ...(value === undefined ? {} : {value}),
       ...(customAnswer ? {custom: customAnswer} : {}),
     });
   };
@@ -293,7 +240,8 @@ export function AskUserCard({call}: AskUserCardProps) {
         <View style={[styles.header, {gap: spacing.xs}]}>
           <Icon name="question" size={theme.iconSize.sm} tone="accent" />
           <AppText variant="label" tone="accent">
-            {prompt.header ?? '需要你的选择'}
+            {prompt.header ??
+              (prompt.type === 'choice' ? '需要你的选择' : '需要你的判断')}
           </AppText>
           {waiting ? (
             <ActivityIndicator size="small" color={colors.accent} />
@@ -302,20 +250,33 @@ export function AskUserCard({call}: AskUserCardProps) {
         <AppText variant="body">{prompt.question}</AppText>
       </View>
 
-      {prompt.options.length > 0 ? (
-        <View style={{gap: spacing.xs}}>
-          {prompt.options.map(option => (
-            <OptionRow
-              key={option.label}
-              option={option}
-              multi={prompt.multiSelect}
-              selected={selected.includes(option.label)}
-              disabled={!canAnswer}
-              onPress={() => choose(option.label)}
-            />
-          ))}
-        </View>
-      ) : null}
+      {prompt.type === 'choice' ? (
+        <ChoiceOptions
+          options={prompt.options}
+          multiSelect={prompt.multiSelect}
+          selected={selected}
+          disabled={!canAnswer}
+          onChange={choose}
+        />
+      ) : prompt.type === 'score' ? (
+        <ScoreScale
+          min={prompt.min}
+          max={prompt.max}
+          lowLabel={prompt.lowLabel}
+          highLabel={prompt.highLabel}
+          value={typeof value === 'number' ? value : undefined}
+          disabled={!canAnswer}
+          onChange={setValue}
+        />
+      ) : (
+        <BooleanOptions
+          yesLabel={prompt.yesLabel}
+          noLabel={prompt.noLabel}
+          value={typeof value === 'boolean' ? value : undefined}
+          disabled={!canAnswer}
+          onChange={setValue}
+        />
+      )}
 
       <TextField
         value={custom}
@@ -356,25 +317,6 @@ const styles = StyleSheet.create({
   header: {
     flexDirection: 'row',
     alignItems: 'center',
-  },
-  option: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    borderWidth: StyleSheet.hairlineWidth,
-  },
-  indicator: {
-    width: 20,
-    height: 20,
-    borderWidth: 1.5,
-    alignItems: 'center',
-    justifyContent: 'center',
-  },
-  indicatorIcon: {
-    textAlign: 'center',
-  },
-  optionText: {
-    flex: 1,
-    gap: 1,
   },
   answerPill: {
     flexDirection: 'row',

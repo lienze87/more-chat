@@ -115,6 +115,8 @@ export const ASK_USER_LIMITS = {
   maxOptionLabelLength: 80,
   maxOptionDescriptionLength: 240,
   maxCustomAnswerLength: 2_000,
+  // score 的档位上限：等距按钮在手机宽度内最多舒适排布 6 档。
+  maxScoreLevels: 6,
   // 用户未确认时自动返回“未选择”，让模型继续推进，而不是卡住整轮对话。
   timeoutMs: 60_000,
 } as const;
