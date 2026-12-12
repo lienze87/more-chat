@@ -25,6 +25,7 @@ export type TextRange = z.infer<typeof rangeSchema>;
 export type MathNode = string | {tag: string; children: MathNode[]};
 export interface ReadingBlock {
   equations?: MathNode[];
+  inlineMath?: {start: number; end: number; math: MathNode}[];
   kind:
     | 'heading'
     | 'paragraph'
