@@ -14,6 +14,7 @@ import {IconButton} from '../primitives/IconButton';
 import {webInputOutline} from '../primitives/interaction';
 
 interface ChatComposerProps {
+  inputRef?: React.Ref<React.ComponentRef<typeof TextInput>>;
   placeholder?: string;
   value: string;
   onChangeText: (value: string) => void;
@@ -30,6 +31,7 @@ interface ChatComposerProps {
  * 深度思考、联网搜索等能力统一由设置页的全局配置控制。
  */
 export function ChatComposer({
+  inputRef,
   placeholder = '输入消息…',
   value,
   onChangeText,
@@ -104,6 +106,7 @@ export function ChatComposer({
       >
         <View style={styles.inputColumn}>
           <TextInput
+            ref={inputRef}
             value={value}
             onChangeText={next => {
               if (next.length === 0) {

@@ -28,6 +28,7 @@ export const READING = {
   pageBlocks: 32,
   progressDelayMs: 180,
   highlightMs: 2200,
+  quickUndoMs: 8000,
   wideWidth: 900,
   parserVersion: 1,
 } as const;

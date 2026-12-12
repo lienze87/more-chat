@@ -6,6 +6,7 @@ import {
   KeyboardAvoidingView,
   Platform,
   StyleSheet,
+  type TextInput,
   View,
 } from 'react-native';
 import {useSafeAreaInsets} from 'react-native-safe-area-context';
@@ -41,13 +42,13 @@ import {useChatAutoScroll} from '../hooks/useChatAutoScroll';
 import {useKeyboardInset} from '../hooks/useKeyboardInset';
 import {useTheme} from '../theme/ThemeProvider';
 import {useReader} from '../hooks/useReader';
-import {ReaderFrame} from '../components/reading/ReaderFrame';
+
 import {
   AnnotationPanel,
   MarkConfirmation,
 } from '../components/reading/AnnotationPanel';
 import {AnnotationSummary} from '../components/reading/AnnotationSummary';
-import {ReadingBar} from '../components/reading/ReadingBar';
+import {ReadingLayout} from '../components/reading/ReadingLayout';
 import {arxivProvider} from '../../adapters/api/arxiv';
 import {paper} from '../../features/reading/library';
 import {answerReferences, readingContext} from '../../features/reading/context';
@@ -110,8 +111,8 @@ export function ChatScreen({navigation, route}: Props) {
       void reader.openRevision(revision);
     }
   }, [revision, conversation?.id, navigation, reader]);
-  const split = reader.doc && reader.wide;
-  const hidden = reader.doc && !split && reader.panel === 'closed';
+  const composer = React.useRef<React.ComponentRef<typeof TextInput>>(null);
+  const hidden = reader.doc && !reader.wide && reader.panel === 'closed';
   const showWelcome = messages.length === 0;
   const showJumpToLatest = !following && !showWelcome;
 
@@ -428,211 +429,12 @@ export function ChatScreen({navigation, route}: Props) {
         ]}
         behavior={Platform.OS === 'web' ? undefined : 'padding'}
       >
-        <View style={{flex: 1, flexDirection: split ? 'row' : 'column'}}>
-          {reader.doc ? (
-            <View
-              style={{
-                flex: 1,
-                display: !split && reader.panel === 'full' ? 'none' : 'flex',
-              }}
-            >
-              <ReaderFrame
-                key={reader.doc.revision}
-                html={reader.html}
-                send={reader.send}
-                receive={reader.receive}
-              />
-            </View>
-          ) : null}
-          <View style={hidden ? undefined : styles.flex}>
-            {reader.loading || importing ? (
-              <AppText tone="secondary" align="center">
-                正在打开文档…
-              </AppText>
-            ) : null}
-            {reader.doc ? (
-              <ReadingBar reader={reader} ask={text => void submit(text)} />
-            ) : null}
-            <ContentColumn style={hidden ? {display: 'none'} : styles.flex}>
-              <View style={styles.flex}>
-                <FlatList
-                  key={conversation.id}
-                  ref={listRef}
-                  data={messages}
-                  keyExtractor={item => item.id}
-                  style={styles.flex}
-                  contentContainerStyle={[
-                    {
-                      paddingHorizontal: theme.spacing.lg,
-                      paddingTop: theme.spacing.lg,
-                      paddingBottom: theme.spacing.md,
-                    },
-                    showWelcome ? styles.listContentWelcome : null,
-                  ]}
-                  ListEmptyComponent={
-                    <View style={styles.welcome}>
-                      {!reader.doc ? <Logo size={32} /> : null}
-                      <AppText
-                        variant="body"
-                        tone="secondary"
-                        style={{marginTop: theme.spacing.xl}}
-                      >
-                        {reader.doc
-                          ? reader.selection
-                            ? '已引用选文，可以直接提问'
-                            : '选中原文后，可以针对段落提问'
-                          : '今天想从哪里开始？'}
-                      </AppText>
-                    </View>
-                  }
-                  keyboardShouldPersistTaps="handled"
-                  keyboardDismissMode="on-drag"
-                  onScrollToIndexFailed={({index, averageItemLength}) => {
-                    listRef.current?.scrollToOffset({
-                      offset: index * averageItemLength,
-                      animated: false,
-                    });
-                  }}
-                  onContentSizeChange={scrollToBottom}
-                  onLayout={scrollToBottom}
-                  onScroll={handleScroll}
-                  onScrollBeginDrag={beginUserScroll}
-                  onScrollEndDrag={stopUserScroll}
-                  onMomentumScrollBegin={beginUserScroll}
-                  onMomentumScrollEnd={stopUserScroll}
-                  scrollEventThrottle={16}
-                  showsVerticalScrollIndicator={false}
-                  renderItem={({item, index}) => {
-                    if (item.role === 'user') {
-                      return (
-                        <View style={styles.userRow}>
-                          <View
-                            style={{
-                              maxWidth: '86%',
-                              backgroundColor: theme.colors.userBubble,
-                              borderRadius: theme.radius.lg,
-                              borderBottomRightRadius: theme.radius.xs,
-                              paddingHorizontal: theme.spacing.lg,
-                              paddingVertical: theme.spacing.md,
-                            }}
-                          >
-                            {item.reading ? (
-                              <AppText
-                                accessibilityRole="link"
-                                testID="reader-source"
-                                style={{
-                                  textDecorationLine: 'underline',
-                                  marginBottom: theme.spacing.xs,
-                                }}
-                                numberOfLines={2}
-                                variant="footnote"
-                                tone="userBubble"
-                                onPress={() => {
-                                  const reading = item.reading!;
-                                  void reader.reference(
-                                    reading,
-                                    reading.selection?.first ??
-                                      reading.visible[0],
-                                  );
-                                }}
-                              >
-                                {item.reading.quote ||
-                                  '打开原文 · ' + item.reading.title}
-                              </AppText>
-                            ) : null}
-                            <AppText tone="userBubble">{item.content}</AppText>
-                          </View>
-                        </View>
-                      );
-                    }
-                    const user = messages[index - 1];
-                    const reading =
-                      user?.role === 'user' ? user.reading : undefined;
-                    const references = new Map<string, () => void>();
-                    for (const [ref, target] of answerReferences(
-                      item,
-                      reading,
-                    )) {
-                      references.set(
-                        ref,
-                        () =>
-                          void reader.openRevision(
-                            target.revision,
-                            target.index,
-                          ),
-                      );
-                    }
-                    return (
-                      <View style={{marginBottom: theme.spacing.lg}}>
-                        <AssistantMessageView
-                          message={item}
-                          references={references}
-                          onOpenRevision={reader.openRevision}
-                          onOpenLibrary={() => navigation.navigate('Library')}
-                          isStreaming={
-                            isStreaming && item.id === streaming?.messageId
-                          }
-                          onRegenerate={() =>
-                            retryReply(item.id, item.status === 'error')
-                          }
-                          onOpenFile={openFile}
-                        />
-                        <AnnotationSummary
-                          message={item}
-                          reading={reading}
-                          messages={messages}
-                          openGroup={reader.openGroup}
-                        />
-                      </View>
-                    );
-                  }}
-                />
-                {showJumpToLatest ? (
-                  // 背景与边框放在外层，按压时只让图标变淡，避免浮层变半透明透出消息文字。
-                  // 聊天页底色是 surface，浮层用 accentSoft 才能在浅色下与背景分离。
-                  <Animated.View
-                    entering={FadeIn.duration(motion.duration.enter).easing(
-                      motion.easeOut,
-                    )}
-                    exiting={FadeOut.duration(motion.duration.exit).easing(
-                      motion.easeOut,
-                    )}
-                    style={[
-                      styles.jumpToLatest,
-                      {
-                        right: theme.spacing.lg,
-                        bottom: theme.spacing.md,
-                        backgroundColor: theme.colors.accentSoft,
-                        borderColor: theme.colors.accentBorder,
-                        borderRadius: theme.radius.pill,
-                      },
-                    ]}
-                  >
-                    <IconButton
-                      name="chevronDown"
-                      accessibilityLabel="回到最新"
-                      tone="accent"
-                      iconSize={theme.iconSize.lg}
-                      onPress={resumeFollowing}
-                    />
-                  </Animated.View>
-                ) : null}
-              </View>
-            </ContentColumn>
-
-            {!apiKey.trim() && !hidden ? (
-              <ContentColumn>
-                <Button
-                  label="配置 API Key"
-                  icon="key"
-                  variant="plain"
-                  size="sm"
-                  onPress={() => navigation.navigate('Settings')}
-                  style={{marginHorizontal: theme.spacing.xs}}
-                />
-              </ContentColumn>
-            ) : null}
-
+        <ReadingLayout
+          reader={reader}
+          ask={text => void submit(text)}
+          focusInput={() => composer.current?.focus()}
+          keyboardVisible={keyboardVisible || webKeyboardInset > 0}
+          footer={
             <ContentColumn>
               {arxivProvider.resolve(input) && !reader.doc ? (
                 <Button
@@ -644,6 +446,7 @@ export function ChatScreen({navigation, route}: Props) {
                 />
               ) : null}
               <ChatComposer
+                inputRef={composer}
                 placeholder={
                   reader.doc
                     ? reader.selection
@@ -664,8 +467,187 @@ export function ChatScreen({navigation, route}: Props) {
                 }
               />
             </ContentColumn>
-          </View>
-        </View>
+          }
+        >
+          {reader.loading || importing ? (
+            <AppText tone="secondary" align="center">
+              正在打开文档…
+            </AppText>
+          ) : null}
+          <ContentColumn style={styles.flex}>
+            <View style={styles.flex}>
+              <FlatList
+                key={conversation.id}
+                ref={listRef}
+                data={messages}
+                keyExtractor={item => item.id}
+                style={styles.flex}
+                contentContainerStyle={[
+                  {
+                    paddingHorizontal: theme.spacing.lg,
+                    paddingTop: theme.spacing.lg,
+                    paddingBottom: theme.spacing.md,
+                  },
+                  showWelcome ? styles.listContentWelcome : null,
+                ]}
+                ListEmptyComponent={
+                  <View style={styles.welcome}>
+                    {!reader.doc ? <Logo size={32} /> : null}
+                    <AppText
+                      variant="body"
+                      tone="secondary"
+                      style={{marginTop: theme.spacing.xl}}
+                    >
+                      {reader.doc
+                        ? reader.selection
+                          ? '已引用选文，可以直接提问'
+                          : '选中原文后，可以针对段落提问'
+                        : '今天想从哪里开始？'}
+                    </AppText>
+                  </View>
+                }
+                keyboardShouldPersistTaps="handled"
+                keyboardDismissMode="on-drag"
+                onScrollToIndexFailed={({index, averageItemLength}) => {
+                  listRef.current?.scrollToOffset({
+                    offset: index * averageItemLength,
+                    animated: false,
+                  });
+                }}
+                onContentSizeChange={scrollToBottom}
+                onLayout={scrollToBottom}
+                onScroll={handleScroll}
+                onScrollBeginDrag={beginUserScroll}
+                onScrollEndDrag={stopUserScroll}
+                onMomentumScrollBegin={beginUserScroll}
+                onMomentumScrollEnd={stopUserScroll}
+                scrollEventThrottle={16}
+                showsVerticalScrollIndicator={false}
+                renderItem={({item, index}) => {
+                  if (item.role === 'user') {
+                    return (
+                      <View style={styles.userRow}>
+                        <View
+                          style={{
+                            maxWidth: '86%',
+                            backgroundColor: theme.colors.userBubble,
+                            borderRadius: theme.radius.lg,
+                            borderBottomRightRadius: theme.radius.xs,
+                            paddingHorizontal: theme.spacing.lg,
+                            paddingVertical: theme.spacing.md,
+                          }}
+                        >
+                          {item.reading ? (
+                            <AppText
+                              accessibilityRole="link"
+                              testID="reader-source"
+                              style={{
+                                textDecorationLine: 'underline',
+                                marginBottom: theme.spacing.xs,
+                              }}
+                              numberOfLines={2}
+                              variant="footnote"
+                              tone="userBubble"
+                              onPress={() => {
+                                const reading = item.reading!;
+                                void reader.reference(
+                                  reading,
+                                  reading.selection?.first ??
+                                    reading.visible[0],
+                                );
+                              }}
+                            >
+                              {item.reading.quote ||
+                                '打开原文 · ' + item.reading.title}
+                            </AppText>
+                          ) : null}
+                          <AppText tone="userBubble">{item.content}</AppText>
+                        </View>
+                      </View>
+                    );
+                  }
+                  const user = messages[index - 1];
+                  const reading =
+                    user?.role === 'user' ? user.reading : undefined;
+                  const references = new Map<string, () => void>();
+                  for (const [ref, target] of answerReferences(item, reading)) {
+                    references.set(
+                      ref,
+                      () =>
+                        void reader.openRevision(target.revision, target.index),
+                    );
+                  }
+                  return (
+                    <View style={{marginBottom: theme.spacing.lg}}>
+                      <AssistantMessageView
+                        message={item}
+                        references={references}
+                        onOpenRevision={reader.openRevision}
+                        onOpenLibrary={() => navigation.navigate('Library')}
+                        isStreaming={
+                          isStreaming && item.id === streaming?.messageId
+                        }
+                        onRegenerate={() =>
+                          retryReply(item.id, item.status === 'error')
+                        }
+                        onOpenFile={openFile}
+                      />
+                      <AnnotationSummary
+                        message={item}
+                        reading={reading}
+                        messages={messages}
+                        openGroup={reader.openGroup}
+                      />
+                    </View>
+                  );
+                }}
+              />
+              {showJumpToLatest ? (
+                // 背景与边框放在外层，按压时只让图标变淡，避免浮层变半透明透出消息文字。
+                // 聊天页底色是 surface，浮层用 accentSoft 才能在浅色下与背景分离。
+                <Animated.View
+                  entering={FadeIn.duration(motion.duration.enter).easing(
+                    motion.easeOut,
+                  )}
+                  exiting={FadeOut.duration(motion.duration.exit).easing(
+                    motion.easeOut,
+                  )}
+                  style={[
+                    styles.jumpToLatest,
+                    {
+                      right: theme.spacing.lg,
+                      bottom: theme.spacing.md,
+                      backgroundColor: theme.colors.accentSoft,
+                      borderColor: theme.colors.accentBorder,
+                      borderRadius: theme.radius.pill,
+                    },
+                  ]}
+                >
+                  <IconButton
+                    name="chevronDown"
+                    accessibilityLabel="回到最新"
+                    tone="accent"
+                    iconSize={theme.iconSize.lg}
+                    onPress={resumeFollowing}
+                  />
+                </Animated.View>
+              ) : null}
+            </View>
+          </ContentColumn>
+
+          {!apiKey.trim() && !hidden ? (
+            <ContentColumn>
+              <Button
+                label="配置 API Key"
+                icon="key"
+                variant="plain"
+                size="sm"
+                onPress={() => navigation.navigate('Settings')}
+                style={{marginHorizontal: theme.spacing.xs}}
+              />
+            </ContentColumn>
+          ) : null}
+        </ReadingLayout>
       </KeyboardAvoidingView>
 
       {reader.sheet ? (

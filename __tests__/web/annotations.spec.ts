@@ -60,8 +60,9 @@ test('跨段批注、重叠选文、离线重开与编辑删除', async ({page})
         .setBaseAndExtent(el.firstChild!, 3, el.firstChild!, 8),
     );
   await page.getByTestId('reader-highlight').click();
+  await expect(page.getByTestId('annotation-save')).toHaveCount(0);
+  await page.getByTestId('quick-color').click();
   await page.getByTestId('color-yellow').click();
-  await page.getByTestId('annotation-save').click();
   await expect(frame.locator('mark')).toHaveCount(3);
   await page.reload();
   await open();
@@ -167,4 +168,62 @@ test('AI 批量标注后用户修改一条，撤销保留修改', async ({page})
   await expect(frame.locator('mark')).toHaveText(['Alpha']);
   await expect(page.getByText(/已撤销 1 条/)).toBeVisible();
   await expect(frame.locator('aside .body')).toHaveText(['用户编辑']);
+});
+
+test('行内公式前后保留选文坐标，快捷换色、撤销和面板切换保留草稿', async ({
+  page,
+}) => {
+  await page.setViewportSize({width: 390, height: 844});
+  const math = '<math alttext="d_{k}"><msub><mi>d</mi><mi>k</mi></msub></math>';
+  await page.route('https://arxiv.org/html/**', route =>
+    route.fulfill({
+      contentType: 'text/html',
+      headers: {'access-control-allow-origin': '*'},
+      body:
+        '<article><h1>Paper</h1><p>😀 d_k  ' +
+        math +
+        ' 后文 ' +
+        math +
+        ' 结尾</p></article>',
+    }),
+  );
+  await page.goto('/');
+  await importPaper(page);
+  const frame = page.frameLocator('iframe[title="阅读正文"]');
+  const para = frame.locator('p').first();
+  await expect(para.locator('math[display="inline"] msub')).toHaveCount(2);
+  await para.locator('math').first().click();
+  const quote = page.getByTestId('reader-提问');
+  await expect(quote).toContainText('d_k');
+  await page.getByTestId('reader-highlight').click();
+  await expect(para.locator('mark math')).toHaveCount(1);
+  await page.getByTestId('quick-color').click();
+  await page.getByTestId('color-blue').click();
+  await expect(para.locator('mark')).toHaveCSS(
+    'background-color',
+    'rgb(196, 226, 255)',
+  );
+  await page.getByTestId('quick-undo').click();
+  await expect(para.locator('mark')).toHaveCount(0);
+  await expect(para.locator('math')).toHaveCount(2);
+  await para.evaluate(el =>
+    el.ownerDocument
+      .getSelection()!
+      .setBaseAndExtent(el.childNodes[2], 1, el.lastChild!, 3),
+  );
+  await expect(quote).toContainText('后文 d_k 结尾');
+  await quote.click();
+  const input = page.getByTestId('composer-input');
+  await expect(input).toBeFocused();
+  await input.fill('保留我的草稿');
+  await page.getByTestId('reader-expand').click();
+  await page.getByTestId('reader-collapse').click();
+  await page.getByTestId('reader-collapse').click();
+  await expect(input).toHaveValue('保留我的草稿');
+  await expect(quote).toContainText('后文 d_k 结尾');
+  await page.getByTestId('reader-bookmark').click();
+  await expect(para.locator('.marker')).toBeVisible();
+  await page.getByTestId('quick-undo').click();
+  await expect(para.locator('.marker')).toHaveCount(0);
+  await expect(input).toHaveValue('保留我的草稿');
 });

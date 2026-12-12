@@ -22,6 +22,16 @@ tags:
     id: 'reader-expand'
 - assertVisible:
     id: 'composer-input'
+- assertVisible:
+    id: 'reader-panel-handle'
+- tapOn:
+    id: 'reader-expand'
+- assertNotVisible:
+    id: 'reader-expand'
+- tapOn:
+    id: 'reader-collapse'
+- assertVisible:
+    id: 'reader-expand'
 - tapOn:
     id: 'reader-collapse'
 - takeScreenshot: reading-attention

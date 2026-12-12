@@ -1,91 +1,202 @@
-import React from 'react';
-import {
-  StyleSheet,
-  Keyboard,
-  PanResponder,
-  View,
-  ScrollView,
-} from 'react-native';
+import React, {useEffect, useRef, useState} from 'react';
+import {Pressable, ScrollView, StyleSheet, View} from 'react-native';
+import {READING} from '../../../config/appConfig';
+import type {MarkAction} from '../../../domain/annotations';
+import {saveMark} from '../../../features/reading/annotations';
+import {excerpt} from '../../../features/reading/context';
 import type {useReader} from '../../hooks/useReader';
 import {AppText} from '../../primitives/AppText';
 import {Button} from '../../primitives/Button';
 import {IconButton} from '../../primitives/IconButton';
+import {showAlert} from '../../primitives/dialogStore';
+import {webPointer} from '../../primitives/interaction';
 import {useTheme} from '../../theme/ThemeProvider';
-import {excerpt} from '../../../features/reading/context';
+import {Palette} from './AnnotationPanel';
+
+type QuickMark = {id: string; version: number; kind: 'highlight' | 'bookmark'};
 
 export function ReadingBar({
   reader,
   ask,
+  focusInput,
+  compact,
 }: {
   reader: ReturnType<typeof useReader>;
   ask: (question: string) => void;
+  focusInput: () => void;
+  compact: boolean;
 }) {
-  const {colors, spacing} = useTheme();
-  const {doc, panel, selection, wide, setPanel} = reader;
+  const {colors, spacing, radius, controlSize} = useTheme();
+  const {doc, selection, markColor} = reader;
+  const [recent, setRecent] = useState<QuickMark>();
+  const [choosing, setChoosing] = useState(false);
+  const [busy, setBusy] = useState(false);
+  const lock = useRef(false);
+  const selected = useRef(selection);
+  useEffect(() => {
+    selected.current = selection;
+    return () => {
+      selected.current = undefined;
+    };
+  }, [selection]);
+  const item =
+    recent &&
+    reader.marks.find(m => m.id === recent.id && m.version === recent.version);
+  useEffect(() => {
+    if (!recent || choosing || busy) return;
+    const timer = setTimeout(() => setRecent(undefined), READING.quickUndoMs);
+    return () => clearTimeout(timer);
+  }, [recent, choosing, busy]);
+
+  async function apply(action: MarkAction) {
+    if (!doc || lock.current) return;
+    lock.current = true;
+    setBusy(true);
+    try {
+      const result = await saveMark(doc, action);
+      if (
+        action.op === 'create' &&
+        action.kind !== 'note' &&
+        result.id &&
+        result.version
+      ) {
+        setRecent({id: result.id, version: result.version, kind: action.kind});
+        if (selected.current === selection) reader.clear();
+      } else if (
+        action.op === 'update' &&
+        result.version &&
+        recent &&
+        action.color
+      ) {
+        setRecent({...recent, version: result.version});
+        reader.setMarkColor(action.color);
+      } else setRecent(undefined);
+      setChoosing(false);
+    } catch (error) {
+      showAlert('标注操作失败', (error as Error).message);
+    } finally {
+      lock.current = false;
+      setBusy(false);
+    }
+  }
   if (!doc) return null;
-  function expand() {
-    setPanel(panel === 'closed' ? 'half' : 'full');
-  }
-  function collapse() {
-    Keyboard.dismiss();
-    setPanel(panel === 'full' ? 'half' : 'closed');
-  }
-  const drag = PanResponder.create({
-    onMoveShouldSetPanResponder: (_, gesture) => Math.abs(gesture.dy) > 8,
-    onPanResponderRelease: (_, gesture) => {
-      if (gesture.dy > 0) collapse();
-      else expand();
-    },
-  });
   const row = {
     flexDirection: 'row',
     alignItems: 'center',
     paddingHorizontal: spacing.sm,
   } as const;
-  return (
-    <View
-      style={{
-        borderTopWidth: StyleSheet.hairlineWidth,
-        borderColor: colors.border,
-      }}
-    >
-      <View style={row} {...drag.panHandlers}>
-        {!wide && panel !== 'closed' ? (
-          <IconButton
-            name="chevronDown"
-            accessibilityLabel="收起对话"
-            testID="reader-collapse"
-            onPress={collapse}
+  if (!selection) {
+    if (!item || !recent) return null;
+    return (
+      <View>
+        <View style={row}>
+          <AppText
+            variant="label"
+            accessibilityLiveRegion="polite"
+            style={{flex: 1, marginLeft: spacing.sm}}
+          >
+            {recent.kind === 'highlight' ? '已高亮' : '已添加书签'}
+          </AppText>
+          <Button
+            label="换色"
+            variant="plain"
+            size="sm"
+            disabled={busy}
+            testID="quick-color"
+            onPress={() => setChoosing(!choosing)}
           />
-        ) : null}
-        <AppText
-          variant="label"
-          tone="secondary"
-          style={{flex: 1, marginHorizontal: spacing.sm}}
-          numberOfLines={1}
-        >
-          {selection ? excerpt(doc, selection) : '阅读对话'}
-        </AppText>
-        {selection ? (
+          <Button
+            label="撤销"
+            variant="plain"
+            size="sm"
+            disabled={busy}
+            testID="quick-undo"
+            onPress={() =>
+              void apply({op: 'remove', id: recent.id, version: recent.version})
+            }
+          />
           <IconButton
             name="close"
-            accessibilityLabel="移除选文"
-            onPress={reader.clear}
+            accessibilityLabel="关闭标注提示"
+            onPress={() => {
+              setRecent(undefined);
+              setChoosing(false);
+            }}
           />
-        ) : null}
-        {!wide && panel !== 'full' ? (
-          <IconButton
-            name="chevronUp"
-            accessibilityLabel={panel === 'closed' ? '展开对话' : '全屏对话'}
-            testID="reader-expand"
-            onPress={expand}
-          />
+        </View>
+        {choosing ? (
+          <View style={{alignItems: 'center'}}>
+            <Palette
+              value={item.color}
+              onChange={color =>
+                void apply({
+                  op: 'update',
+                  id: item.id,
+                  version: item.version,
+                  color,
+                })
+              }
+            />
+          </View>
         ) : null}
       </View>
-      {selection ? (
+    );
+  }
+  function create(kind: QuickMark['kind']) {
+    if (selection)
+      void apply({
+        op: 'create',
+        kind,
+        color: markColor,
+        text: '',
+        range: selection,
+      });
+  }
+  return (
+    <View>
+      <View
+        style={{
+          ...row,
+          marginHorizontal: spacing.lg,
+          backgroundColor: colors.surfaceMuted,
+          borderRadius: radius.md,
+          borderLeftWidth: spacing.xs,
+          borderLeftColor: colors.marks[markColor],
+        }}
+      >
+        <Pressable
+          testID="reader-提问"
+          accessibilityRole="button"
+          accessibilityLabel="针对选文提问"
+          onPress={() => {
+            if (reader.panel === 'closed') reader.setPanel('half');
+            focusInput();
+          }}
+          style={[
+            webPointer,
+            {flex: 1, minHeight: controlSize.touch, justifyContent: 'center'},
+          ]}
+        >
+          {!compact ? (
+            <AppText variant="footnote" tone="secondary" numberOfLines={1}>
+              {doc.blocks[selection.first].section || doc.title}
+            </AppText>
+          ) : null}
+          <AppText variant="label" numberOfLines={1}>
+            {excerpt(doc, selection)}
+          </AppText>
+        </Pressable>
+        <IconButton
+          name="close"
+          accessibilityLabel="移除选文"
+          onPress={reader.clear}
+        />
+      </View>
+      {!compact ? (
         <ScrollView
           horizontal
           keyboardShouldPersistTaps="handled"
+          style={{flexGrow: 0}}
           contentContainerStyle={row}
         >
           <Button
@@ -93,13 +204,15 @@ export function ReadingBar({
             testID="reader-highlight"
             size="sm"
             variant="plain"
-            onPress={() => reader.mark('highlight')}
+            disabled={busy}
+            onPress={() => create('highlight')}
           />
           <Button
             label="批注"
             testID="reader-note"
             size="sm"
             variant="plain"
+            disabled={busy}
             onPress={() => reader.mark('note')}
           />
           <Button
@@ -107,7 +220,8 @@ export function ReadingBar({
             testID="reader-bookmark"
             size="sm"
             variant="plain"
-            onPress={() => reader.mark('bookmark')}
+            disabled={busy}
+            onPress={() => create('bookmark')}
           />
           <View
             style={{
@@ -117,23 +231,16 @@ export function ReadingBar({
               marginHorizontal: spacing.sm,
             }}
           />
-          {['提问', '解释', '翻译'].map(label => (
+          {['解释', '翻译'].map(label => (
             <Button
               key={label}
               label={label}
-              accessibilityLabel={
-                label === '提问'
-                  ? '针对选文提问'
-                  : '发送请求：' + label + '选文'
-              }
-              icon={label === '提问' ? undefined : 'spark'}
+              accessibilityLabel={'发送请求：' + label + '选文'}
+              icon="spark"
               variant="plain"
               size="sm"
               testID={'reader-' + label}
-              onPress={() => {
-                setPanel('half');
-                if (label !== '提问') ask(label + '这段选文。');
-              }}
+              onPress={() => ask(label + '这段选文。')}
             />
           ))}
         </ScrollView>
