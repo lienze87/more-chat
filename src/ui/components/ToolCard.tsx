@@ -40,7 +40,7 @@ export function ToolCard({
   const receipt = downloadReceipt(call);
   const download = call.name === 'download';
   const web = isWebTool(call.name);
-  const document = call.name === 'document';
+  const document = call.name === 'document' || call.name === 'reader';
   const failed = call.status === 'failed';
   const running = call.status === 'running';
   const parsed = parseToolArguments(call);
@@ -70,7 +70,9 @@ export function ToolCard({
                 : '已保存到阅读资料库'
               : '下载论文'
             : document
-              ? '查阅原文'
+              ? call.name === 'reader'
+                ? '管理标注'
+                : '查阅原文'
               : web
                 ? webPresentation?.title
                 : call.name || '工具调用'}
