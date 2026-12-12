@@ -3,5 +3,6 @@ export type RootStackParamList = {
   Chat: {revision?: string} | undefined;
   Settings: undefined;
   Files: undefined;
+  Library: undefined;
   FilePreview: {path: string};
 };
