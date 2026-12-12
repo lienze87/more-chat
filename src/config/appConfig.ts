@@ -11,6 +11,22 @@ export const STORAGE_KEYS = {
   settings: '@morechat/settings/v1',
 } as const;
 
+export const READING = {
+  libraryRoot: 'library',
+  sampleUrl: 'https://arxiv.org/html/1706.03762v7',
+  maxBytes: 5 * 1024 * 1024,
+  timeoutMs: 30_000,
+  quoteChars: 1500,
+  contextChars: 3200,
+  blockChars: 3000,
+  pageChars: 10000,
+  pageBlocks: 32,
+  progressDelayMs: 180,
+  highlightMs: 2200,
+  wideWidth: 900,
+  parserVersion: 1,
+} as const;
+
 export const MAX_INPUT_LENGTH = 8000;
 
 export const DEFAULT_REFUSAL_MESSAGE =

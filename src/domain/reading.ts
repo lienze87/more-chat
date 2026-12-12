@@ -1,0 +1,50 @@
+import {z} from 'zod';
+
+const index = z.int().nonnegative();
+export const rangeSchema = z.object({
+  first: index,
+  start: index,
+  last: index,
+  end: index,
+});
+
+export const readingSchema = z.object({
+  source: z.string(),
+  title: z.string(),
+  revision: z.string(),
+  section: z.string(),
+  visible: z.tuple([index, index]),
+  selection: rangeSchema.optional(),
+  quote: z.string().optional(),
+  truncated: z.boolean().optional(),
+  context: z.string(),
+});
+
+export type ReadingContext = z.infer<typeof readingSchema>;
+export type TextRange = z.infer<typeof rangeSchema>;
+export type MathNode = string | {tag: string; children: MathNode[]};
+export interface ReadingBlock {
+  equations?: MathNode[];
+  kind:
+    | 'heading'
+    | 'paragraph'
+    | 'code'
+    | 'item'
+    | 'caption'
+    | 'table'
+    | 'formula';
+  text: string;
+  level?: number;
+  section: string;
+}
+export interface DocumentSnapshot {
+  source: string;
+  revision: string;
+  title: string;
+  blocks: ReadingBlock[];
+}
+export interface ReadingPosition {
+  first: number;
+  last: number;
+  fraction: number;
+}
