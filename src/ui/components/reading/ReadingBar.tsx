@@ -1,5 +1,5 @@
 import React from 'react';
-import {Keyboard, PanResponder, View} from 'react-native';
+import {Keyboard, PanResponder, View, ScrollView} from 'react-native';
 import type {useReader} from '../../hooks/useReader';
 import {AppText} from '../../primitives/AppText';
 import {Button} from '../../primitives/Button';
@@ -76,7 +76,32 @@ export function ReadingBar({
         ) : null}
       </View>
       {selection ? (
-        <View style={row}>
+        <ScrollView
+          horizontal
+          keyboardShouldPersistTaps="handled"
+          contentContainerStyle={row}
+        >
+          <Button
+            label="高亮"
+            testID="reader-highlight"
+            size="sm"
+            variant="plain"
+            onPress={() => reader.mark('highlight')}
+          />
+          <Button
+            label="批注"
+            testID="reader-note"
+            size="sm"
+            variant="plain"
+            onPress={() => reader.mark('note')}
+          />
+          <Button
+            label="书签"
+            testID="reader-bookmark"
+            size="sm"
+            variant="plain"
+            onPress={() => reader.mark('bookmark')}
+          />
           {['提问', '解释', '翻译'].map(label => (
             <Button
               key={label}
@@ -90,7 +115,7 @@ export function ReadingBar({
               }}
             />
           ))}
-        </View>
+        </ScrollView>
       ) : null}
     </View>
   );

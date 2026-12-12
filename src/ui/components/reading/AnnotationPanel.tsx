@@ -1,0 +1,384 @@
+import React, {useState} from 'react';
+import {
+  KeyboardAvoidingView,
+  Modal,
+  Platform,
+  ScrollView,
+  View,
+} from 'react-native';
+import {READING} from '../../../config/appConfig';
+import {
+  colors,
+  kinds,
+  type Mark,
+  type MarkColor,
+} from '../../../domain/annotations';
+import {
+  saveMark,
+  useMarkConfirmation,
+} from '../../../features/reading/annotations';
+import {excerpt} from '../../../features/reading/context';
+import type {useReader} from '../../hooks/useReader';
+import {AppText} from '../../primitives/AppText';
+import {Button} from '../../primitives/Button';
+import {Divider} from '../../primitives/Divider';
+import {PageHeader, Screen} from '../../primitives/Screen';
+import {SegmentedControl} from '../../primitives/SegmentedControl';
+import {TextField} from '../../primitives/TextField';
+import {useTheme} from '../../theme/ThemeProvider';
+
+const labels = {
+  yellow: '黄色',
+  green: '绿色',
+  blue: '蓝色',
+  red: '红色',
+  purple: '紫色',
+};
+const kindLabels = {highlight: '高亮', note: '批注', bookmark: '书签'};
+type Reader = ReturnType<typeof useReader>;
+let lastColor: MarkColor = 'yellow';
+
+function Palette({
+  value,
+  onChange,
+  clear,
+}: {
+  value?: MarkColor;
+  onChange: (value: MarkColor) => void;
+  clear?: () => void;
+}) {
+  const {colors: theme} = useTheme();
+  return (
+    <View style={{flexDirection: 'row', flexWrap: 'wrap'}}>
+      {colors.options.map(color => (
+        <Button
+          key={color}
+          label={(value === color ? '✓ ' : '') + labels[color]}
+          accessibilityLabel={labels[color]}
+          testID={'color-' + color}
+          size="sm"
+          variant="secondary"
+          style={{backgroundColor: theme.marks[color]}}
+          onPress={() => onChange(color)}
+        />
+      ))}
+      {clear ? (
+        <Button label="全部颜色" variant="plain" size="sm" onPress={clear} />
+      ) : null}
+    </View>
+  );
+}
+
+export function AnnotationPanel({reader}: {reader: Reader}) {
+  const {doc, sheet, marks} = reader;
+  const {spacing, colors: theme} = useTheme();
+  const [edit, setEdit] = useState<Mark>();
+  const [color, setColor] = useState(lastColor);
+  const [text, setText] = useState('');
+  const [query, setQuery] = useState('');
+  const [author, setAuthor] = useState('all');
+  const [kind, setKind] = useState('all');
+  const [filter, setFilter] = useState<MarkColor>();
+  const [error, setError] = useState('');
+  const [busy, setBusy] = useState(false);
+  const [removing, setRemoving] = useState<string>();
+  if (!sheet || !doc) return null;
+  const range = edit?.range ?? sheet.range;
+  const mode = edit?.kind ?? sheet.kind;
+  const close = () => reader.setSheet(null);
+  const items = marks.filter(
+    item =>
+      (!sheet.ids || sheet.ids.includes(item.id)) &&
+      (!sheet.groupId || item.groupId === sheet.groupId) &&
+      (kind === 'all' || item.kind === kind) &&
+      (author === 'all' || item.author === author) &&
+      (!filter || filter === item.color) &&
+      (item.quote + ' ' + item.text)
+        .toLowerCase()
+        .includes(query.trim().toLowerCase()),
+  );
+  async function submit(action: Parameters<typeof saveMark>[1]) {
+    if (busy || !doc) return;
+    setBusy(true);
+    try {
+      const result = await saveMark(doc, action);
+      if (action.op === 'create' || action.op === 'update') lastColor = color;
+      reader.clear();
+      if (action.op === 'undo')
+        setError(
+          '撤销了 ' +
+            result.removed +
+            ' 条，保留了 ' +
+            result.kept +
+            ' 条已编辑标注。',
+        );
+      else close();
+    } catch (e) {
+      setError((e as Error).message);
+    } finally {
+      setBusy(false);
+    }
+  }
+  return (
+    <Modal visible onRequestClose={close} animationType="slide">
+      <Screen edges={['top', 'bottom']} background="surface">
+        <PageHeader
+          title={mode ? (edit ? '编辑' : '添加') + kindLabels[mode] : '标注'}
+          onBack={close}
+        />
+        <KeyboardAvoidingView
+          style={{flex: 1}}
+          behavior={Platform.OS === 'web' ? undefined : 'padding'}
+        >
+          <ScrollView
+            keyboardShouldPersistTaps="handled"
+            contentContainerStyle={{padding: spacing.lg, gap: spacing.md}}
+          >
+            {error ? <AppText tone="warning">{error}</AppText> : null}
+            {range && mode ? (
+              <>
+                <AppText variant="footnote" tone="secondary">
+                  {doc.blocks[range.first].section}
+                </AppText>
+                <AppText
+                  numberOfLines={6}
+                  style={{
+                    backgroundColor: theme.marks[color],
+                    padding: spacing.md,
+                  }}
+                >
+                  {excerpt(doc, range)}
+                </AppText>
+                <Palette value={color} onChange={setColor} />
+                <TextField
+                  label={mode === 'note' ? '批注' : '备注（可选）'}
+                  value={text}
+                  onChangeText={setText}
+                  maxLength={READING.maxNoteChars}
+                  multiline
+                  autoFocus={mode === 'note'}
+                  testID="annotation-text"
+                />
+                <Button
+                  label="保存"
+                  testID="annotation-save"
+                  disabled={busy || (mode === 'note' && !text.trim())}
+                  onPress={() =>
+                    void submit(
+                      edit
+                        ? {
+                            op: 'update',
+                            id: edit.id,
+                            version: edit.version,
+                            color,
+                            text: text.trim(),
+                          }
+                        : {
+                            op: 'create',
+                            kind: mode,
+                            range,
+                            color,
+                            text: text.trim(),
+                          },
+                    )
+                  }
+                />
+              </>
+            ) : (
+              <>
+                {!sheet.ids && !sheet.groupId ? (
+                  <>
+                    <AppText variant="label">行内批注</AppText>
+                    <SegmentedControl
+                      options={[
+                        {value: 'expanded', label: '展开'},
+                        {value: 'collapsed', label: '折叠'},
+                        {value: 'hidden', label: '隐藏'},
+                      ]}
+                      value={reader.noteMode}
+                      onChange={reader.changeNoteMode}
+                    />
+                    <Button
+                      label="为当前位置添加书签"
+                      icon="bookmark"
+                      size="sm"
+                      variant="plain"
+                      testID="bookmark-position"
+                      onPress={() => reader.mark('bookmark')}
+                    />
+                  </>
+                ) : null}
+                {!sheet.ids ? (
+                  <>
+                    <TextField
+                      placeholder="搜索原文和批注"
+                      accessibilityLabel="搜索原文和批注"
+                      testID="annotation-search"
+                      value={query}
+                      onChangeText={setQuery}
+                    />
+                    <SegmentedControl
+                      options={[
+                        {value: 'all', label: '全部'},
+                        {value: 'user', label: '我的'},
+                        {value: 'assistant', label: 'AI'},
+                      ]}
+                      value={author}
+                      onChange={setAuthor}
+                    />
+                    <SegmentedControl
+                      options={[
+                        {value: 'all', label: '所有类型'},
+                        ...kinds.options.map(value => ({
+                          value,
+                          label: kindLabels[value],
+                        })),
+                      ]}
+                      value={kind}
+                      onChange={setKind}
+                    />
+                    <Palette
+                      value={filter}
+                      onChange={next =>
+                        setFilter(next === filter ? undefined : next)
+                      }
+                      clear={() => setFilter(undefined)}
+                    />
+                  </>
+                ) : null}
+                {!items.length ? (
+                  <AppText tone="secondary" align="center">
+                    {marks.length
+                      ? '没有匹配的标注'
+                      : '选中原文后即可添加高亮、批注或书签。'}
+                  </AppText>
+                ) : null}
+                {items.map(item => (
+                  <View key={item.id} style={{gap: spacing.sm}}>
+                    <Divider />
+                    <AppText tone="secondary" variant="footnote">
+                      {item.author === 'user' ? '我的' : 'AI'} ·{' '}
+                      {kindLabels[item.kind]} ·{' '}
+                      {doc.blocks[item.range.first]?.section}
+                    </AppText>
+                    <AppText
+                      accessibilityRole="button"
+                      onPress={() => reader.jumpMark(item.range)}
+                      numberOfLines={4}
+                      style={{
+                        padding: spacing.sm,
+                        backgroundColor: theme.marks[item.color],
+                      }}
+                    >
+                      {item.quote}
+                    </AppText>
+                    {item.text ? <AppText>{item.text}</AppText> : null}
+                    <View style={{flexDirection: 'row', flexWrap: 'wrap'}}>
+                      <Button
+                        label="定位"
+                        size="sm"
+                        variant="plain"
+                        onPress={() => reader.jumpMark(item.range)}
+                      />
+                      <Button
+                        label="提问"
+                        size="sm"
+                        variant="plain"
+                        onPress={() => {
+                          reader.setSelection(item.range);
+                          reader.setPanel('half');
+                          close();
+                        }}
+                      />
+                      <Button
+                        label="编辑"
+                        size="sm"
+                        variant="plain"
+                        onPress={() => {
+                          setEdit(item);
+                          setColor(item.color);
+                          setText(item.text);
+                        }}
+                      />
+                      <Button
+                        label={removing === item.id ? '确认删除' : '删除'}
+                        size="sm"
+                        variant="dangerSoft"
+                        disabled={busy}
+                        onPress={() =>
+                          removing === item.id
+                            ? void submit({
+                                op: 'remove',
+                                id: item.id,
+                                version: item.version,
+                              })
+                            : setRemoving(item.id)
+                        }
+                      />
+                      {item.groupId && !sheet.groupId ? (
+                        <Button
+                          label="查看同组标注"
+                          size="sm"
+                          variant="plain"
+                          onPress={() =>
+                            reader.setSheet({groupId: item.groupId})
+                          }
+                        />
+                      ) : null}
+                    </View>
+                  </View>
+                ))}
+                {sheet.groupId && items.length ? (
+                  <Button
+                    label="撤销本组 AI 标注"
+                    variant="secondary"
+                    disabled={busy}
+                    onPress={() =>
+                      void submit({op: 'undo', groupId: sheet.groupId!})
+                    }
+                  />
+                ) : null}
+              </>
+            )}
+          </ScrollView>
+        </KeyboardAvoidingView>
+      </Screen>
+    </Modal>
+  );
+}
+
+export function MarkConfirmation() {
+  const request = useMarkConfirmation(state => state.request);
+  const {spacing} = useTheme();
+  if (!request) return null;
+  const {item, action, answer} = request;
+  return (
+    <Modal visible onRequestClose={() => answer(false)}>
+      <Screen edges={['top', 'bottom']}>
+        <PageHeader
+          title={
+            action.op === 'remove' ? '允许 AI 删除标注？' : '允许 AI 修改标注？'
+          }
+          onBack={() => answer(false)}
+        />
+        <ScrollView
+          contentContainerStyle={{padding: spacing.lg, gap: spacing.lg}}
+        >
+          <AppText>{item.quote}</AppText>
+          <AppText tone="secondary">{item.text}</AppText>
+          {action.op === 'update' ? (
+            <AppText>
+              {labels[action.color ?? item.color]} · {action.text ?? item.text}
+            </AppText>
+          ) : null}
+          <Button label="允许本次操作" onPress={() => answer(true)} />
+          <Button
+            label="取消"
+            variant="secondary"
+            onPress={() => answer(false)}
+          />
+        </ScrollView>
+      </Screen>
+    </Modal>
+  );
+}

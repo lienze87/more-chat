@@ -26,6 +26,15 @@ import {
 } from '../../features/reading/library';
 import {openActionMenu, openPrompt, showAlert} from '../primitives/dialogStore';
 import {useTheme} from '../theme/ThemeProvider';
+import {
+  loadMarks,
+  noMarks,
+  useMarks,
+  loadNoteMode,
+  saveNoteMode,
+  type NoteMode,
+} from '../../features/reading/annotations';
+import type {MarkKind} from '../../domain/annotations';
 import {readerHtml} from '../components/reading/readerHtml';
 
 type Panel = 'closed' | 'half' | 'full';
@@ -73,6 +82,40 @@ export function useReader(
   const generation = useRef(0);
   const doc =
     session?.conversationId === conversationId ? session?.doc : undefined;
+  const [sheet, setSheet] = useState<{
+    ids?: string[];
+    kind?: MarkKind;
+    range?: TextRange;
+    groupId?: string;
+  } | null>(null);
+  const marks = useMarks(state =>
+    doc ? (state[doc.revision] ?? noMarks) : noMarks,
+  );
+  const [noteMode, setNoteMode] = useState<NoteMode>('expanded');
+  const highlights = useMemo(
+    () =>
+      marks.map(({id, range, color, kind, text, author}) => ({
+        id,
+        range,
+        color,
+        kind,
+        text,
+        author,
+      })),
+    [marks],
+  );
+  useEffect(() => {
+    if (doc)
+      void loadMarks(doc.revision).catch(() =>
+        showAlert('无法加载标注', '请重新打开文档。'),
+      );
+  }, [doc]);
+  useEffect(() => {
+    if (doc && ready)
+      send.current(
+        JSON.stringify({revision: doc.revision, marks: highlights, noteMode}),
+      );
+  }, [doc, ready, highlights, noteMode]);
   const html = useMemo(
     () => (session ? readerHtml(session.doc, colors, session.initial) : ''),
     [session, colors],
@@ -83,6 +126,7 @@ export function useReader(
   function close() {
     generation.current++;
     Keyboard.dismiss();
+    setSheet(null);
     setSession(undefined);
     setSelection(undefined);
     setBack([]);
@@ -158,7 +202,12 @@ export function useReader(
     if (event.revision !== doc.revision) return;
     if (event.ready) {
       setReady(true);
-      post({discussions: [...discussions.keys()], jump: session?.target});
+      post({
+        discussions: [...discussions.keys()],
+        marks: highlights,
+        noteMode,
+        jump: session?.target,
+      });
     } else if (
       event.position &&
       doc.blocks[event.position.first] &&
@@ -177,6 +226,19 @@ export function useReader(
         excerpt(doc, result.data).trim()
       )
         setSelection(result.data);
+    } else if (event.original || event.ask) {
+      const item = marks.find(
+        mark => mark.id === (event.original ?? event.ask),
+      );
+      if (!item) return;
+      if (event.ask) {
+        setSelection(item.range);
+        setPanel('half');
+      } else {
+        jumpMark(item.range);
+      }
+    } else if (Array.isArray(event.marks)) {
+      setSheet({ids: event.marks});
     } else if (event.discussion !== undefined) {
       const indexes = discussions.get(event.discussion) ?? [];
       const reveal = (index: number) => {
@@ -199,6 +261,7 @@ export function useReader(
     load: () => Promise<DocumentSnapshot>,
     target?: number,
     expected?: ReadingContext,
+    groupId?: string,
   ) {
     if (!conversationId) return;
     Keyboard.dismiss();
@@ -206,7 +269,10 @@ export function useReader(
     setLoading(true);
     try {
       const document = await load();
-      const initial = await loadPosition(document.revision);
+      const [initial, mode] = await Promise.all([
+        loadPosition(document.revision),
+        loadNoteMode(document.revision),
+      ]);
       if (token !== generation.current) return;
       if (target !== undefined && !document.blocks[target])
         throw new Error('引用位置已失效。');
@@ -224,9 +290,11 @@ export function useReader(
       } else {
         setBack([]);
         setSelection(undefined);
+        setNoteMode(mode);
         setReady(false);
         setSession({doc: document, initial, target, conversationId});
       }
+      setSheet(groupId ? {groupId} : null);
       setPanel(target === undefined ? 'closed' : 'half');
       await rememberDocument(conversationId, document.revision);
     } catch (error) {
@@ -278,8 +346,23 @@ export function useReader(
     post({clear: true});
   }
 
+  function jumpMark(range: TextRange) {
+    setSheet(null);
+    setBack(items => [...items, position.current]);
+    setPanel('closed');
+    post({jump: range.first, start: range.start});
+  }
+
   return {
     doc,
+    noteMode,
+    changeNoteMode: (mode: NoteMode) => {
+      if (!doc) return;
+      setNoteMode(mode);
+      void saveNoteMode(doc.revision, mode).catch(() =>
+        showAlert('无法保存批注显示设置', '此次设置仅在当前页面生效。'),
+      );
+    },
     html,
     receive,
     send,
@@ -292,6 +375,23 @@ export function useReader(
     selection,
     setSelection,
     clear,
+    marks,
+    sheet,
+    setSheet,
+    openGroup: (revision: string, groupId: string) =>
+      open(() => loadDocument(revision), undefined, undefined, groupId),
+    jumpMark,
+    mark: (kind: MarkKind) => {
+      if (!doc) return;
+      const i = position.current.first;
+      const range = selection ?? {
+        first: i,
+        last: i,
+        start: 0,
+        end: doc.blocks[i].text.length,
+      };
+      setSheet({kind, range});
+    },
     openPaper: (url: string) => open(() => paper(url)),
     snapshot: () =>
       doc ? readingContext(doc, position.current, selection) : undefined,

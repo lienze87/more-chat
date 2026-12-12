@@ -42,6 +42,11 @@ import {useKeyboardInset} from '../hooks/useKeyboardInset';
 import {useTheme} from '../theme/ThemeProvider';
 import {useReader} from '../hooks/useReader';
 import {ReaderFrame} from '../components/reading/ReaderFrame';
+import {
+  AnnotationPanel,
+  MarkConfirmation,
+} from '../components/reading/AnnotationPanel';
+import {AnnotationSummary} from '../components/reading/AnnotationSummary';
 import {ReadingBar} from '../components/reading/ReadingBar';
 import {arxivProvider} from '../../adapters/api/arxiv';
 import {paper} from '../../features/reading/library';
@@ -304,6 +309,16 @@ export function ChatScreen({navigation, route}: Props) {
             />
           ) : null}
           <IconButton
+            name="bookmark"
+            accessibilityLabel="查看标注"
+            testID="reader-marks"
+            disabled={!reader.ready}
+            onPress={() => {
+              Keyboard.dismiss();
+              reader.setSheet({});
+            }}
+          />
+          <IconButton
             name="menu"
             accessibilityLabel="文章目录"
             disabled={!reader.ready}
@@ -558,6 +573,12 @@ export function ChatScreen({navigation, route}: Props) {
                           }
                           onOpenFile={openFile}
                         />
+                        <AnnotationSummary
+                          message={item}
+                          reading={reading}
+                          messages={messages}
+                          openGroup={reader.openGroup}
+                        />
                       </View>
                     );
                   }}
@@ -636,6 +657,13 @@ export function ChatScreen({navigation, route}: Props) {
         </View>
       </KeyboardAvoidingView>
 
+      {reader.sheet ? (
+        <AnnotationPanel
+          key={reader.sheet.groupId ?? reader.sheet.kind ?? 'list'}
+          reader={reader}
+        />
+      ) : null}
+      <MarkConfirmation />
       {drawer}
     </Screen>
   );
