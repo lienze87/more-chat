@@ -76,7 +76,10 @@ export function PageHeader({
   trailing,
 }: PageHeaderProps) {
   const theme = useTheme();
-  const {colors, spacing} = theme;
+  const {colors, spacing, controlSize} = theme;
+  const [actionsWidth, setActionsWidth] = React.useState<number>(
+    controlSize.touch,
+  );
 
   return (
     <View
@@ -100,7 +103,13 @@ export function PageHeader({
             },
           ]}
         >
-          <View style={{width: theme.controlSize.touch}}>
+          <View
+            style={{
+              width: actionsWidth,
+              minWidth: controlSize.touch,
+              flexShrink: 1,
+            }}
+          >
             {onBack ? (
               <IconButton
                 name="back"
@@ -126,8 +135,9 @@ export function PageHeader({
           </View>
 
           <View
+            onLayout={event => setActionsWidth(event.nativeEvent.layout.width)}
             style={{
-              minWidth: theme.controlSize.touch,
+              minWidth: controlSize.touch,
               flexDirection: 'row',
               alignItems: 'center',
               justifyContent: 'flex-end',
@@ -157,11 +167,11 @@ const styles = StyleSheet.create({
   headerRow: {
     flexDirection: 'row',
     alignItems: 'center',
-    gap: 4,
+    justifyContent: 'space-between',
   },
   titleColumn: {
-    flex: 1,
-    gap: 1,
+    flexShrink: 1,
+    minWidth: 0,
   },
   titleCenter: {
     alignItems: 'center',

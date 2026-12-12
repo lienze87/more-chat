@@ -21,7 +21,7 @@ import {Icon} from '../primitives/Icon';
 import {IconButton} from '../primitives/IconButton';
 import {ListRow} from '../primitives/ListRow';
 import {ContentColumn, PageHeader, Screen} from '../primitives/Screen';
-import {TextField} from '../primitives/TextField';
+import {SearchField} from '../primitives/SearchField';
 import {showAlert} from '../primitives/dialogStore';
 import {useTheme} from '../theme/ThemeProvider';
 
@@ -102,13 +102,12 @@ export function LibraryScreen({navigation}: Props) {
           <>
             {result.value.entries.length ? (
               <View style={{padding: spacing.lg, gap: spacing.md}}>
-                <TextField
+                <SearchField
                   value={query}
                   onChangeText={setQuery}
                   placeholder="搜索标题或 arXiv 编号"
-                  accessibilityLabel="搜索标题或 arXiv 编号"
+
                   testID="library-search"
-                  autoCapitalize="none"
                 />
                 <AppText variant="footnote" tone="secondary">
                   {needle ? '找到' : '已缓存'} {entries.length} 篇论文

@@ -36,6 +36,9 @@ test('资料库支持导入、搜索、重复链接去重及无网络续读', as
   const search = page.getByTestId('library-search');
   await search.fill('missing');
   await expect(page.getByText('没有找到论文')).toBeVisible();
+  await page.getByTestId('library-search-clear').click();
+  await expect(search).toBeFocused();
+  await expect(search).toHaveValue('');
   await search.fill('attention');
   await expect(page.getByTestId('paper-1706.03762v7')).toBeVisible();
   await search.fill('1706.03762');

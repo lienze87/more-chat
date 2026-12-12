@@ -54,7 +54,7 @@ export function Button({
   const theme = useTheme();
   const {colors, radius: r, spacing: s, controlSize} = theme;
   const palette = buttonPalette(variant, colors);
-  const labelVariant = size === 'sm' ? 'footnote' : 'body';
+  const labelVariant = size === 'sm' ? 'label' : 'body';
   const iconSize = size === 'sm' ? theme.iconSize.sm : theme.iconSize.md;
   const {animatedStyle, onPressIn, onPressOut} = usePressScale(0.97);
 

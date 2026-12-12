@@ -291,15 +291,15 @@ export function ConversationDrawer({
                         : 'transparent',
                       borderRadius: theme.radius.md,
                       minHeight: theme.controlSize.touch,
-                      paddingHorizontal: spacing.md,
-                      paddingVertical: spacing.sm,
+                      paddingHorizontal: spacing.sm,
+                      paddingVertical: spacing.md,
                       gap: spacing.xxs,
                     },
                   ]}
                 >
                   <View style={[styles.titleRow, {gap: spacing.sm}]}>
                     <AppText
-                      variant="label"
+                      variant="body"
                       numberOfLines={1}
                       style={[
                         styles.title,
@@ -316,8 +316,8 @@ export function ConversationDrawer({
                   </View>
                   {preview ? (
                     <AppText
-                      variant="caption"
-                      tone="tertiary"
+                      variant="footnote"
+                      tone="secondary"
                       numberOfLines={1}
                     >
                       {preview}
@@ -435,5 +435,5 @@ const styles = StyleSheet.create({
   row: {flexDirection: 'row', alignItems: 'center'},
   select: {flex: 1, justifyContent: 'center'},
   titleRow: {flexDirection: 'row', alignItems: 'center'},
-  title: {flex: 1},
+  title: {flex: 1, fontWeight: '500'},
 });

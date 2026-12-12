@@ -1,4 +1,4 @@
-import React, {useCallback, useEffect, useMemo, useRef, useState} from 'react';
+import React, {useCallback, useEffect, useMemo, useState} from 'react';
 import {
   ActivityIndicator,
   BackHandler,
@@ -9,7 +9,6 @@ import {
   ScrollView,
   SectionList,
   StyleSheet,
-  TextInput,
   View,
 } from 'react-native';
 import {useFocusEffect} from '@react-navigation/native';
@@ -47,6 +46,7 @@ import {IconButton} from '../primitives/IconButton';
 import {webPointer} from '../primitives/interaction';
 import {InlineNotice} from '../primitives/InlineNotice';
 import {ContentColumn, PageHeader, Screen} from '../primitives/Screen';
+import {SearchField} from '../primitives/SearchField';
 import {useTheme} from '../theme/ThemeProvider';
 
 type Props = NativeStackScreenProps<RootStackParamList, 'Files'>;
@@ -68,14 +68,13 @@ function directoryLabel(path: string): string {
 
 /** 文件页：目录浏览与文件名搜索共用同一套列表和操作。 */
 export function FilesScreen({navigation}: Props) {
-  const theme = useTheme();
-  const {colors, iconSize, radius, spacing} = theme;
+  const {colors, iconSize, spacing} = useTheme();
   const {bottom} = useSafeAreaInsets();
   const [view, setView] = useState<FilesView>({
     kind: 'browse',
     path: APP_ROOT,
   });
-  const searchInput = useRef<React.ComponentRef<typeof TextInput>>(null);
+
   const workspace = useMemo(() => createWorkspacePort(), []);
 
   const searching = view.kind === 'search';
@@ -321,23 +320,8 @@ export function FilesScreen({navigation}: Props) {
       />
       <ContentColumn style={styles.content}>
         {view.kind === 'search' ? (
-          <View
-            style={[
-              styles.searchBar,
-              {
-                backgroundColor: colors.surfaceMuted,
-                borderRadius: radius.pill,
-                paddingLeft: spacing.md,
-                paddingRight: spacing.xxs,
-                marginHorizontal: spacing.lg,
-                marginTop: spacing.sm,
-                gap: spacing.sm,
-              },
-            ]}
-          >
-            <Icon name="search" size={iconSize.md} tone="tertiary" />
-            <TextInput
-              ref={searchInput}
+          <View style={{marginHorizontal: spacing.lg, marginTop: spacing.lg}}>
+            <SearchField
               value={view.query}
               onChangeText={next =>
                 setView(current =>
@@ -346,37 +330,18 @@ export function FilesScreen({navigation}: Props) {
                     : current,
                 )
               }
+              onClear={() =>
+                setView(current =>
+                  current.kind === 'search'
+                    ? {...current, query: '', debounced: ''}
+                    : current,
+                )
+              }
               placeholder="搜索文件名或文件夹名"
-              placeholderTextColor={colors.textTertiary}
               autoFocus
-              autoCapitalize="none"
-              autoCorrect={false}
-              returnKeyType="search"
-              onSubmitEditing={() => Keyboard.dismiss()}
-              accessibilityLabel="搜索文件名或文件夹名"
               testID="files-search-input"
-              style={[
-                styles.input,
-                {color: colors.text, fontSize: theme.typography.body.fontSize},
-              ]}
+              clearTestID="files-search-clear"
             />
-            {view.query ? (
-              <IconButton
-                name="close"
-                size="sm"
-                tone="tertiary"
-                accessibilityLabel="清除搜索"
-                testID="files-search-clear"
-                onPress={() => {
-                  setView(current =>
-                    current.kind === 'search'
-                      ? {...current, query: '', debounced: ''}
-                      : current,
-                  );
-                  searchInput.current?.focus();
-                }}
-              />
-            ) : null}
           </View>
         ) : (
           <View
@@ -388,10 +353,20 @@ export function FilesScreen({navigation}: Props) {
               },
             ]}
           >
-            <Breadcrumbs
-              path={view.path}
-              onNavigate={path => setView({kind: 'browse', path})}
-            />
+            {view.path === APP_ROOT ? (
+              <AppText
+                variant="label"
+                tone="secondary"
+                style={{flex: 1, padding: spacing.lg}}
+              >
+                位置
+              </AppText>
+            ) : (
+              <Breadcrumbs
+                path={view.path}
+                onNavigate={path => setView({kind: 'browse', path})}
+              />
+            )}
             {result.status === 'ready' && result.value.total > 0 ? (
               <AppText
                 variant="footnote"
@@ -551,6 +526,13 @@ function FileRow({
 }) {
   const {colors, spacing, iconSize, controlSize} = useTheme();
   const library = entry.path === READING.libraryRoot;
+  const root =
+    library || entry.path === SKILLS_ROOT || entry.path === WORKSPACE_ROOT;
+  const label = library
+    ? '阅读资料库'
+    : root
+      ? directoryLabel(entry.path)
+      : entry.name;
   const directory = entry.type === 'directory';
   const kind = entry.kind ?? 'text';
   const meta = [
@@ -593,16 +575,24 @@ function FileRow({
         ]}
       >
         <Icon
-          name={library ? 'book' : directory ? 'folder' : KIND_ICONS[kind]}
+          name={
+            library
+              ? 'book'
+              : entry.path === SKILLS_ROOT
+                ? 'extensions'
+                : directory
+                  ? 'folder'
+                  : KIND_ICONS[kind]
+          }
           size={iconSize.lg}
           tone={directory ? 'accent' : 'secondary'}
         />
         <View style={{flex: 1, gap: spacing.xxs}}>
           <AppText numberOfLines={1} ellipsizeMode="middle">
-            {entry.name}
+            {label}
           </AppText>
           <AppText variant="footnote" tone="tertiary" numberOfLines={1}>
-            {library ? '阅读资料库' : meta}
+            {root ? entry.name + '/' : meta}
           </AppText>
         </View>
       </Pressable>
@@ -704,8 +694,7 @@ const styles = StyleSheet.create({
   fileMain: {flex: 1, flexDirection: 'row', alignItems: 'center'},
   flex: {flex: 1},
   breadcrumbRow: {flexDirection: 'row', alignItems: 'center'},
-  searchBar: {flexDirection: 'row', alignItems: 'center', minHeight: 48},
-  input: {flex: 1, paddingVertical: 0},
+
   statusRow: {flexDirection: 'row', alignItems: 'center'},
   sectionHeader: {width: '100%'},
 });

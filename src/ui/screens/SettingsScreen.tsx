@@ -216,14 +216,14 @@ export function SettingsScreen({navigation}: Props) {
                 </AppText>
               ) : null}
             </View>
-            <Divider inset={16} />
+            <Divider inset={theme.spacing.lg} />
             <TextSetting
               label="Base URL"
               value={settings.baseUrl}
               keyboardType="url"
               onCommit={value => updateSettings({baseUrl: value})}
             />
-            <Divider inset={16} />
+            <Divider inset={theme.spacing.lg} />
             <ListRow
               label="模型"
               value={settings.model}
@@ -234,7 +234,7 @@ export function SettingsScreen({navigation}: Props) {
             />
             {modelExpanded ? (
               <Reveal>
-                <Divider inset={16} />
+                <Divider inset={theme.spacing.lg} />
                 <View
                   accessibilityRole="radiogroup"
                   style={{paddingVertical: theme.spacing.sm}}
@@ -275,7 +275,7 @@ export function SettingsScreen({navigation}: Props) {
                     />
                   </View>
                 ) : null}
-                <Divider inset={16} />
+                <Divider inset={theme.spacing.lg} />
                 <View style={styles.customModel}>
                   <TextField
                     label="自定义模型"
@@ -329,7 +329,7 @@ export function SettingsScreen({navigation}: Props) {
             />
             {settings.thinking ? (
               <Reveal>
-                <Divider inset={16} />
+                <Divider inset={theme.spacing.lg} />
                 <Control label="推理强度">
                   <SegmentedControl<ReasoningEffort>
                     options={[
@@ -343,7 +343,7 @@ export function SettingsScreen({navigation}: Props) {
                 </Control>
               </Reveal>
             ) : null}
-            <Divider inset={16} />
+            <Divider inset={theme.spacing.lg} />
             <SwitchRow
               label="联网搜索"
               description="直接调用 DeepSeek Search API 获取搜索结果与摘要"
@@ -351,7 +351,7 @@ export function SettingsScreen({navigation}: Props) {
               value={settings.webSearch}
               onValueChange={value => updateSettings({webSearch: value})}
             />
-            <Divider inset={16} />
+            <Divider inset={theme.spacing.lg} />
             <SwitchRow
               label="阅读链接"
               description="直接调用 DeepSeek Fetch API 读取网页正文"
@@ -359,7 +359,7 @@ export function SettingsScreen({navigation}: Props) {
               value={settings.readUrl}
               onValueChange={value => updateSettings({readUrl: value})}
             />
-            <Divider inset={16} />
+            <Divider inset={theme.spacing.lg} />
             <Control label="内容安全">
               <SegmentedControl<SafetyLevel>
                 options={[
@@ -370,7 +370,7 @@ export function SettingsScreen({navigation}: Props) {
                 onChange={value => updateSettings({safetyLevel: value})}
               />
             </Control>
-            <Divider inset={16} />
+            <Divider inset={theme.spacing.lg} />
             <SwitchRow
               label="自动生成标题"
               description="首轮对话后由模型生成简短标题"
@@ -381,7 +381,7 @@ export function SettingsScreen({navigation}: Props) {
 
           <Section
             title="用户信息"
-            footer="随每条消息以 latest_reminder 发送，帮助模型结合日期、语言与所在地回答。"
+            footer="每次提问都会附上日期、语言和所在地，帮助模型结合你的情况回答。"
           >
             <Control label="语言">
               <SegmentedControl<'中文' | 'English'>
@@ -393,7 +393,7 @@ export function SettingsScreen({navigation}: Props) {
                 onChange={value => updateSettings({language: value})}
               />
             </Control>
-            <Divider inset={16} />
+            <Divider inset={theme.spacing.lg} />
             <TextSetting
               label="所在地"
               value={settings.location}
@@ -447,18 +447,18 @@ export function SettingsScreen({navigation}: Props) {
               onPress={confirmClearAll}
               destructive
             />
-            <Divider inset={16} />
+            <Divider inset={theme.spacing.lg} />
             <ActionRow label="恢复默认设置" onPress={confirmReset} />
           </Section>
 
           <Section title="关于">
             <ListRow label="版本" value={APP_VERSION} />
-            <Divider inset={16} />
+            <Divider inset={theme.spacing.lg} />
             <ActionRow
               label="DeepSeek Chatbot 构建指南"
               onPress={() => openExternalUrl(docsUrl)}
             />
-            <Divider inset={16} />
+            <Divider inset={theme.spacing.lg} />
             <ListRow
               label="数据存储"
               description="对话事件与设置均保存在本机"
@@ -536,20 +536,12 @@ function Section({
   const {spacing} = useTheme();
   return (
     <View style={{gap: spacing.sm}}>
-      <AppText
-        variant="overline"
-        tone="tertiary"
-        style={{marginLeft: spacing.xs, letterSpacing: 0}}
-      >
-        {title.toUpperCase()}
+      <AppText variant="label" tone="secondary">
+        {title}
       </AppText>
       <Card padding="none">{children}</Card>
       {footer ? (
-        <AppText
-          variant="footnote"
-          tone="tertiary"
-          style={{marginHorizontal: spacing.xs}}
-        >
+        <AppText variant="footnote" tone="secondary">
           {footer}
         </AppText>
       ) : null}
