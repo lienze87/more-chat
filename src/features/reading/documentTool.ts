@@ -62,6 +62,7 @@ export function queryDocument(
 export function documentTool(
   documents: Map<string, DocumentAccess>,
   reading?: ReadingContext,
+  refs?: Map<string, {revision: string; index: number}>,
 ) {
   return {
     description:
@@ -100,6 +101,8 @@ export function documentTool(
         input,
         reading?.revision === doc.revision ? reading : undefined,
       );
+      for (const block of result.blocks)
+        refs?.set(block.ref, {revision: doc.revision, index: block.index});
       return {
         text: JSON.stringify({
           ...result,

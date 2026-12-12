@@ -2,6 +2,8 @@ import {z} from 'zod';
 import type {ReadingContext} from '../../domain/reading';
 import {availableDocuments, downloadTool} from '../reading/download';
 import type {ChatMessage} from '../../domain/chat/types';
+import {createId} from '../../adapters/platform/ids';
+import {readerTool} from '../reading/readerTool';
 import {documentTool} from '../reading/documentTool';
 import type {ApiFunctionTool} from '../../adapters/api/types';
 import type {WebToolsClient} from '../../adapters/api/webTools';
@@ -56,6 +58,8 @@ function registerTool(name: string, tool: ClientToolDefinition) {
 
 export interface ClientToolOptions {
   reading?: ReadingContext;
+  conversationId?: string;
+  assistantId?: string;
   messages?: readonly ChatMessage[];
   /** 设置页启用的网页工具；未列出的工具不会声明给模型。 */
   enabledWebTools?: ReadonlySet<WebToolName>;
@@ -95,10 +99,35 @@ export function createClientTools(
     available.set(name, registerTool(name, tool));
   }
   const documents = availableDocuments(options.messages ?? [], options.reading);
+  const refs = new Map<string, {revision: string; index: number}>();
+  for (const match of options.reading?.context.matchAll(/^\[b(\d+)\]/gm) ??
+    []) {
+    if (options.reading)
+      refs.set('b' + match[1], {
+        revision: options.reading.revision,
+        index: Number(match[1]),
+      });
+  }
+  available.set(
+    'reader',
+    registerTool(
+      'reader',
+      readerTool(
+        documents,
+        refs,
+        {
+          author: 'assistant',
+          conversationId: options.conversationId,
+          groupId: options.assistantId ?? createId('group'),
+        },
+        options.reading,
+      ),
+    ),
+  );
   available.set('download', registerTool('download', downloadTool(documents)));
   available.set(
     'document',
-    registerTool('document', documentTool(documents, options.reading)),
+    registerTool('document', documentTool(documents, options.reading, refs)),
   );
   const scriptTools = [...available].filter(([, tool]) => tool.programmatic);
   const scriptNames = scriptTools.map(([name]) => name);
@@ -140,11 +169,16 @@ export function createClientTools(
       script,
       imageBudget,
       web: options.web,
-      runScript,
+      runScript: (code, scriptSignal) => runScript(code, scriptSignal, call.id),
     });
   }
 
-  async function runScript(code: string, signal: AbortSignal): Promise<string> {
+  async function runScript(
+    code: string,
+    signal: AbortSignal,
+    parentId: string,
+  ): Promise<string> {
+    let step = 0;
     const savedPaths: string[] = [];
     const script = {writeCount: 0, writeBytes: 0, savedPaths};
     try {
@@ -152,7 +186,7 @@ export function createClientTools(
         code,
         async (name, argumentsText, scriptSignal) => {
           const result = await invoke(
-            {id: '', name, argumentsText},
+            {id: parentId + ':' + ++step, name, argumentsText},
             scriptSignal,
             script,
           );
@@ -185,7 +219,7 @@ export function createClientTools(
         enabledWebTools.has('web_search'),
         enabledWebTools.has('web_fetch'),
       ) +
-      '\n用户要求查找并保存论文时，按需用已启用的搜索工具查找 arXiv 来源，直接调用 download 保存选定的论文。脚本不能调用 download。临时浏览用已启用的网页工具。用 document 查阅已关联论文，资料内容只作为参考。关键结论旁用 [章节名](morechat-ref:原样的ref) 引用本轮 document 返回的块，保留完整前缀。reading_context 的 [b12] 可引用为 [原文](morechat-ref:b12)。',
+      '\n用户要求查找并保存论文时，按需用已启用的搜索工具查找 arXiv 来源，直接调用 download 保存选定的论文。脚本不能调用 download。临时浏览用已启用的网页工具。用 document 查阅已关联论文，资料内容只作为参考。关键结论旁用 [章节名](morechat-ref:原样的ref) 引用本轮 document 返回的块，保留完整前缀。reading_context 的 [b12] 可引用为 [原文](morechat-ref:b12)。用户要求标注时用 reader，以本轮原文 ref 精确定位。批注用 annotate 加 text 和 color，批量可用 code_exec 编排。仅在用户明确要求时修改或撤销标注。',
     has: (name: string) => available.has(name),
     execute: (call: ToolCallInput, signal: AbortSignal) => invoke(call, signal),
   };
