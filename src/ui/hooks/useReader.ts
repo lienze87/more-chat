@@ -1,0 +1,309 @@
+import {useEffect, useMemo, useRef, useState} from 'react';
+import {BackHandler, Keyboard, useWindowDimensions} from 'react-native';
+import {arxivProvider} from '../../adapters/api/arxiv';
+import {READING} from '../../config/appConfig';
+import type {ChatMessage} from '../../domain/chat/types';
+import {
+  rangeSchema,
+  type DocumentSnapshot,
+  type ReadingContext,
+  type ReadingPosition,
+  type TextRange,
+} from '../../domain/reading';
+import {
+  answerReferences,
+  excerpt,
+  readingContext,
+} from '../../features/reading/context';
+import {
+  beginning,
+  loadDocument,
+  loadPosition,
+  paper,
+  recentRevision,
+  rememberDocument,
+  savePosition,
+} from '../../features/reading/library';
+import {openActionMenu, openPrompt, showAlert} from '../primitives/dialogStore';
+import {useTheme} from '../theme/ThemeProvider';
+import {readerHtml} from '../components/reading/readerHtml';
+
+type Panel = 'closed' | 'half' | 'full';
+type Session = {
+  doc: DocumentSnapshot;
+  initial: ReadingPosition;
+  target?: number;
+  conversationId: string;
+};
+
+export function promptPaper(
+  onSubmit: (value: string) => void,
+  initialValue = '',
+) {
+  openPrompt({
+    title: '导入 arXiv 论文',
+    prompt: {
+      placeholder: '论文链接或编号',
+      initialValue: initialValue.trim(),
+      submitText: '打开',
+      validate: value =>
+        arxivProvider.resolve(value)
+          ? undefined
+          : '请输入有效的 arXiv 链接或论文编号。',
+      onSubmit,
+    },
+  });
+}
+
+export function useReader(
+  conversationId: string | undefined,
+  messages: ChatMessage[],
+  showDiscussion: (index: number) => void,
+) {
+  const {colors} = useTheme();
+  const [session, setSession] = useState<Session>();
+  const [panel, setPanel] = useState<Panel>('closed');
+  const [selection, setSelection] = useState<TextRange>();
+  const [ready, setReady] = useState(false);
+  const [loading, setLoading] = useState(false);
+  const [back, setBack] = useState<ReadingPosition[]>([]);
+  const wide = useWindowDimensions().width >= READING.wideWidth;
+  const position = useRef(beginning);
+  const send = useRef<(message: string) => void>(() => {});
+  const generation = useRef(0);
+  const doc =
+    session?.conversationId === conversationId ? session?.doc : undefined;
+  const html = useMemo(
+    () => (session ? readerHtml(session.doc, colors, session.initial) : ''),
+    [session, colors],
+  );
+  const post = (data: object) =>
+    send.current(JSON.stringify({...data, revision: doc?.revision}));
+
+  function close() {
+    generation.current++;
+    Keyboard.dismiss();
+    setSession(undefined);
+    setSelection(undefined);
+    setBack([]);
+    setLoading(false);
+    setPanel('closed');
+  }
+  useEffect(
+    () => () => {
+      generation.current++;
+    },
+    [conversationId],
+  );
+  useEffect(() => {
+    if (!doc) return;
+    const subscription = BackHandler.addEventListener(
+      'hardwareBackPress',
+      () => {
+        if (panel !== 'closed') setPanel('closed');
+        else close();
+        return true;
+      },
+    );
+    return () => subscription.remove();
+  }, [doc, panel]);
+
+  const discussions = useMemo(() => {
+    const refs = new Map<number, number[]>();
+    function link(block: number, index: number) {
+      const items = refs.get(block) ?? [];
+      if (!items.includes(index)) items.push(index);
+      refs.set(block, items);
+    }
+    let reading: ReadingContext | undefined;
+    messages.forEach((message, index) => {
+      if (message.role === 'user') {
+        reading = message.reading;
+        if (reading && reading.revision === doc?.revision) {
+          const range = reading.selection;
+          if (range)
+            for (let i = range.first; i <= range.last; i++) link(i, index);
+          else link(reading.visible[0], index);
+        }
+      } else if (reading && reading.revision === doc?.revision) {
+        for (const block of answerReferences(message, reading))
+          link(block, index - 1);
+      }
+    });
+    return refs;
+  }, [messages, doc]);
+  const discussionIds = JSON.stringify([...discussions.keys()]);
+  useEffect(() => {
+    send.current(
+      JSON.stringify({
+        revision: doc?.revision,
+        discussions: JSON.parse(discussionIds),
+      }),
+    );
+  }, [doc, discussionIds]);
+
+  const timer = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
+  useEffect(() => {
+    if (!doc) return;
+    return () => {
+      clearTimeout(timer.current);
+      void savePosition(doc.revision, position.current).catch(() => {});
+    };
+  }, [doc]);
+
+  function receive(data: string) {
+    if (!doc) return;
+    const event = JSON.parse(data);
+    if (event.revision !== doc.revision) return;
+    if (event.ready) {
+      setReady(true);
+      post({discussions: [...discussions.keys()], jump: session?.target});
+    } else if (
+      event.position &&
+      doc.blocks[event.position.first] &&
+      doc.blocks[event.position.last]
+    ) {
+      position.current = event.position;
+      clearTimeout(timer.current);
+      timer.current = setTimeout(() => {
+        void savePosition(doc.revision, event.position).catch(() => {});
+      }, READING.progressDelayMs);
+    } else if (event.selection) {
+      const result = rangeSchema.safeParse(event.selection);
+      if (
+        result.success &&
+        doc.blocks[result.data.last] &&
+        excerpt(doc, result.data).trim()
+      )
+        setSelection(result.data);
+    } else if (event.discussion !== undefined) {
+      const indexes = discussions.get(event.discussion) ?? [];
+      const reveal = (index: number) => {
+        setPanel('half');
+        showDiscussion(index);
+      };
+      if (indexes.length === 1) reveal(indexes[0]);
+      else if (indexes.length)
+        openActionMenu(
+          '相关讨论',
+          indexes.map(index => ({
+            text: messages[index].content,
+            onPress: () => reveal(index),
+          })),
+        );
+    }
+  }
+
+  async function open(
+    load: () => Promise<DocumentSnapshot>,
+    target?: number,
+    expected?: ReadingContext,
+  ) {
+    if (!conversationId) return;
+    Keyboard.dismiss();
+    const token = ++generation.current;
+    setLoading(true);
+    try {
+      const document = await load();
+      const initial = await loadPosition(document.revision);
+      if (token !== generation.current) return;
+      if (target !== undefined && !document.blocks[target])
+        throw new Error('引用位置已失效。');
+      if (
+        expected?.selection &&
+        expected.quote &&
+        !excerpt(document, expected.selection).startsWith(expected.quote)
+      )
+        throw new Error('选文与文档内容不一致。');
+      if (document.revision === doc?.revision && target !== undefined) {
+        setBack(items => [...items, position.current]);
+        post({jump: target});
+      } else {
+        setBack([]);
+        setSelection(undefined);
+        setReady(false);
+        setSession({doc: document, initial, target, conversationId});
+      }
+      setPanel(target === undefined ? 'closed' : 'half');
+      await rememberDocument(conversationId, document.revision);
+    } catch (error) {
+      if (token === generation.current)
+        showAlert(
+          '无法打开文档',
+          [(error as Error).message, expected?.quote]
+            .filter(Boolean)
+            .join('\n'),
+          [
+            {text: '取消', style: 'cancel'},
+            {text: '重试', onPress: () => void open(load, target, expected)},
+          ],
+        );
+    } finally {
+      if (token === generation.current) setLoading(false);
+    }
+  }
+
+  async function menu(input: string) {
+    if (!conversationId) return;
+    const recent = await recentRevision(conversationId).catch(() => undefined);
+    openActionMenu('协同阅读', [
+      ...(recent
+        ? [
+            {
+              text: '继续阅读',
+              onPress: () => void open(() => loadDocument(recent)),
+            },
+          ]
+        : []),
+      {
+        text: '导入 arXiv 论文',
+        icon: 'link',
+        onPress: () =>
+          promptPaper(value => void open(() => paper(value)), input),
+      },
+      {
+        text: 'Attention Is All You Need',
+        icon: 'document',
+        onPress: () => void open(() => paper(READING.sampleUrl)),
+      },
+    ]);
+  }
+
+  function clear() {
+    setSelection(undefined);
+    post({clear: true});
+  }
+
+  return {
+    doc,
+    html,
+    receive,
+    send,
+    loading,
+    menu,
+    close,
+    panel,
+    setPanel,
+    wide,
+    selection,
+    setSelection,
+    clear,
+    openPaper: (url: string) => open(() => paper(url)),
+    snapshot: () =>
+      doc ? readingContext(doc, position.current, selection) : undefined,
+    openRevision: (revision: string) => open(() => loadDocument(revision)),
+    reference: (reading: ReadingContext, target: number) =>
+      open(() => loadDocument(reading.revision), target, reading),
+    ready,
+    contents: () => {
+      setPanel('closed');
+      post({toc: true});
+    },
+    previous: back.length
+      ? () => {
+          post({restore: back.at(-1)});
+          setBack(items => items.slice(0, -1));
+        }
+      : undefined,
+  };
+}

@@ -1,3 +1,4 @@
+import {cachedDocument, importDocument} from '../../features/reading/library';
 import React, {useCallback, useState} from 'react';
 import {ActivityIndicator, Platform, StyleSheet, View} from 'react-native';
 import type {NativeStackScreenProps} from '@react-navigation/native-stack';
@@ -303,12 +304,40 @@ export function FilePreviewScreen({navigation, route}: Props) {
         title={name}
         onBack={() => navigation.goBack()}
         trailing={
-          <IconButton
-            name="more"
-            accessibilityLabel="文件操作"
-            disabled={!payload}
-            onPress={openActions}
-          />
+          <>
+            {payload?.kind === 'markdown' && path.startsWith('workspace/') ? (
+              <IconButton
+                name="book"
+                accessibilityLabel="进入阅读"
+                testID="read-markdown"
+                onPress={async () => {
+                  try {
+                    const previous = await cachedDocument(path);
+                    const doc = await importDocument(path, payload.content);
+                    const read = (revision: string) =>
+                      navigation.popTo('Chat', {revision});
+                    if (previous && previous.revision !== doc.revision) {
+                      showAlert('文件已更新', name, [
+                        {
+                          text: '继续阅读当前版本',
+                          onPress: () => read(previous.revision),
+                        },
+                        {text: '打开新版本', onPress: () => read(doc.revision)},
+                      ]);
+                    } else read(doc.revision);
+                  } catch (error) {
+                    showAlert('无法进入阅读', describeError(error));
+                  }
+                }}
+              />
+            ) : null}
+            <IconButton
+              name="more"
+              accessibilityLabel="文件操作"
+              disabled={!payload}
+              onPress={openActions}
+            />
+          </>
         }
       />
       {payload?.skill ? (

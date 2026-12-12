@@ -25,6 +25,7 @@ import type {Theme} from '../theme/tokens';
 
 interface MarkdownTextProps {
   content: string;
+  references?: Map<number, () => void>;
   annotations?: CitationAnnotation[];
   /** 点击带完整根目录的应用内文件路径时打开预览。 */
   onOpenPath?: (path: string) => void;
@@ -64,6 +65,7 @@ const scrollCode =
 const createRules = (
   citationColor: string,
   onOpenPath?: (path: string) => void,
+  references?: Map<number, () => void>,
 ): RenderRules => ({
   body: (node, children, parents, styles) =>
     renderRules.body!({...node, key: 'body'}, children, parents, styles),
@@ -109,6 +111,21 @@ const createRules = (
     children: React.ReactNode[],
   ) => {
     const href = node.attributes?.href;
+    if (href?.startsWith('morechat-ref:')) {
+      const id = /^morechat-ref:b(\d+)$/.exec(href);
+      const jump = id && references?.get(Number(id[1]));
+      if (!jump) return <Text key={node.key}>{children}</Text>;
+      return (
+        <Text
+          key={node.key}
+          accessibilityRole="link"
+          style={{color: citationColor, textDecorationLine: 'underline'}}
+          onPress={jump}
+        >
+          {children}
+        </Text>
+      );
+    }
     if (isCitationHref(href) && href) {
       return (
         <Text
@@ -175,6 +192,7 @@ const createRules = (
 export const MarkdownText = memo(function MarkdownText({
   content,
   annotations,
+  references,
   onOpenPath,
 }: MarkdownTextProps) {
   const theme = useTheme();
@@ -189,8 +207,8 @@ export const MarkdownText = memo(function MarkdownText({
   const markdownStyles = useMemo(() => createStyles(theme), [theme]);
 
   const rules = useMemo(
-    () => createRules(theme.colors.citation, onOpenPath),
-    [theme.colors.citation, onOpenPath],
+    () => createRules(theme.colors.citation, onOpenPath, references),
+    [theme.colors.citation, onOpenPath, references],
   );
 
   return (

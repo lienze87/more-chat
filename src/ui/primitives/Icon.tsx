@@ -12,6 +12,7 @@ import type {ThemeColors} from '../theme/tokens';
  */
 export const ICONS = {
   back: 'chevron-back',
+  book: 'book-outline',
   menu: 'menu',
   send: 'arrow-up',
   stop: 'stop',
