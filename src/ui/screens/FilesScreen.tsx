@@ -19,6 +19,7 @@ import {describeError} from '../../adapters/api/errors';
 import {
   APP_ROOT,
   FILE_BROWSER_LIMITS,
+  READING,
   SKILLS_ROOT,
   WORKSPACE_ROOT,
 } from '../../config/appConfig';
@@ -98,8 +99,21 @@ export function FilesScreen({navigation}: Props) {
     return () => clearTimeout(timer);
   }, [query, searching]);
 
-  const load = useCallback(() => {
-    if (browsePath !== null) return browseDirectory(workspace, browsePath);
+  const load = useCallback(async () => {
+    if (browsePath !== null) {
+      const result = await browseDirectory(workspace, browsePath);
+      if (browsePath !== APP_ROOT) return result;
+      const library: BrowserEntry = {
+        type: 'directory',
+        name: READING.libraryRoot,
+        path: READING.libraryRoot,
+      };
+      return {
+        ...result,
+        entries: [library, ...result.entries],
+        total: result.total + 1,
+      };
+    }
     return debounced
       ? searchAppFiles(workspace, debounced)
       : Promise.resolve(EMPTY_RESULT);
@@ -166,6 +180,10 @@ export function FilesScreen({navigation}: Props) {
 
   const openEntry = useCallback(
     (entry: BrowserEntry) => {
+      if (entry.path === READING.libraryRoot) {
+        navigation.navigate('Library');
+        return;
+      }
       if (entry.type === 'directory') {
         setView({kind: 'browse', path: entry.path});
         return;
@@ -532,6 +550,7 @@ function FileRow({
   onMore: () => void;
 }) {
   const {colors, spacing, iconSize, controlSize} = useTheme();
+  const library = entry.path === READING.libraryRoot;
   const directory = entry.type === 'directory';
   const kind = entry.kind ?? 'text';
   const meta = [
@@ -551,7 +570,12 @@ function FileRow({
     >
       <Pressable
         accessibilityRole="button"
-        accessibilityLabel={`${directory ? '文件夹' : '文件'} ${entry.name}`}
+        testID={library ? 'files-library' : undefined}
+        accessibilityLabel={
+          library
+            ? '阅读资料库'
+            : `${directory ? '文件夹' : '文件'} ${entry.name}`
+        }
         accessibilityState={{disabled}}
         disabled={disabled}
         onPress={onPress}
@@ -569,7 +593,7 @@ function FileRow({
         ]}
       >
         <Icon
-          name={directory ? 'folder' : KIND_ICONS[kind]}
+          name={library ? 'book' : directory ? 'folder' : KIND_ICONS[kind]}
           size={iconSize.lg}
           tone={directory ? 'accent' : 'secondary'}
         />
@@ -578,17 +602,25 @@ function FileRow({
             {entry.name}
           </AppText>
           <AppText variant="footnote" tone="tertiary" numberOfLines={1}>
-            {meta}
+            {library ? '阅读资料库' : meta}
           </AppText>
         </View>
       </Pressable>
-      <IconButton
-        name="more"
-        size="sm"
-        accessibilityLabel={`${entry.name} 的操作`}
-        disabled={disabled}
-        onPress={onMore}
-      />
+      {library ? (
+        <Icon
+          name="chevronRight"
+          tone="tertiary"
+          style={{marginHorizontal: spacing.md}}
+        />
+      ) : (
+        <IconButton
+          name="more"
+          size="sm"
+          accessibilityLabel={`${entry.name} 的操作`}
+          disabled={disabled}
+          onPress={onMore}
+        />
+      )}
     </View>
   );
 }

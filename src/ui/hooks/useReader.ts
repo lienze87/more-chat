@@ -243,7 +243,7 @@ export function useReader(
     }
   }
 
-  async function menu(input: string) {
+  async function menu(input: string, openLibrary: () => void) {
     if (!conversationId) return;
     const recent = await recentRevision(conversationId).catch(() => undefined);
     openActionMenu('协同阅读', [
@@ -255,6 +255,7 @@ export function useReader(
             },
           ]
         : []),
+      {text: '阅读资料库', icon: 'book', onPress: openLibrary},
       {
         text: '导入 arXiv 论文',
         icon: 'link',

@@ -336,7 +336,9 @@ export function ChatScreen({navigation, route}: Props) {
             accessibilityLabel="协同阅读"
             testID="open-reader"
             disabled={reader.loading}
-            onPress={() => void reader.menu(input)}
+            onPress={() =>
+              void reader.menu(input, () => navigation.navigate('Library'))
+            }
           />
           <IconButton
             name="plus"

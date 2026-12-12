@@ -1,0 +1,42 @@
+appId: com.morechat.app
+name: arXiv 论文阅读
+tags:
+  - reading
+---
+- runFlow: ../subflows/ready.yaml
+- tapOn:
+    id: 'open-reader'
+- tapOn: 'Attention Is All You Need'
+- extendedWaitUntil:
+    visible:
+      id: 'reader-contents'
+    timeout: 45000
+- tapOn:
+    id: 'reader-contents'
+- tapOn:
+    text: '.*3.2.1.*Scaled Dot-Product Attention.*'
+- tapOn:
+    id: 'reader-expand'
+- assertVisible:
+    id: 'composer-input'
+- tapOn:
+    id: 'reader-collapse'
+- takeScreenshot: reading-attention
+- tapOn:
+    id: 'page-back'
+- tapOn:
+    id: 'open-drawer'
+- tapOn:
+    id: 'drawer-files'
+- tapOn:
+    id: 'files-library'
+- assertVisible:
+    id: 'library-search'
+- tapOn:
+    id: 'paper-1706.03762v7'
+- extendedWaitUntil:
+    visible:
+      id: 'reader-contents'
+    timeout: 10000
+- assertVisible:
+    text: '.*3.2.1.*Scaled Dot-Product Attention.*'
