@@ -1,4 +1,11 @@
-import {test, expect} from 'playwright/test';
+import {test, expect, type Page} from 'playwright/test';
+
+async function importPaper(page: Page) {
+  await page.getByTestId('open-reader').click();
+  await page.getByText('导入 arXiv 论文', {exact: true}).click();
+  await page.getByPlaceholder('论文链接或编号').fill('1706.03762v7');
+  await page.getByText('打开', {exact: true}).click();
+}
 
 test('跨段批注、重叠选文、离线重开与编辑删除', async ({page}) => {
   await page.setViewportSize({width: 390, height: 844});
@@ -12,10 +19,10 @@ test('跨段批注、重叠选文、离线重开与编辑删除', async ({page})
   await page.goto('/');
   async function open() {
     await page.getByTestId('open-reader').click();
-    await page.getByText('Attention Is All You Need', {exact: true}).click();
+    await page.getByText('Paper', {exact: true}).click();
     await expect(page.getByTestId('reader-marks')).toBeVisible();
   }
-  await open();
+  await importPaper(page);
   const frame = page.frameLocator('iframe[title="阅读正文"]');
   const paragraphs = frame.locator('p');
   await paragraphs.first().evaluate(el => {
@@ -141,8 +148,7 @@ test('AI 批量标注后用户修改一条，撤销保留修改', async ({page})
   await page.getByTestId('settings-api-key').fill('sk-test');
   await page.getByLabel('保存 API Key').click();
   await page.getByTestId('page-back').click();
-  await page.getByTestId('open-reader').click();
-  await page.getByText('Attention Is All You Need', {exact: true}).click();
+  await importPaper(page);
   const frame = page.frameLocator('iframe');
   await expect(frame.getByText('Alpha Beta')).toBeVisible();
   await page.getByTestId('composer-input').fill('标出重点');

@@ -20,7 +20,7 @@ import {
   loadDocument,
   loadPosition,
   paper,
-  recentRevision,
+  recentPaper,
   rememberDocument,
   savePosition,
 } from '../../features/reading/library';
@@ -296,7 +296,8 @@ export function useReader(
       }
       setSheet(groupId ? {groupId} : null);
       setPanel(target === undefined ? 'closed' : 'half');
-      await rememberDocument(conversationId, document.revision);
+      if (arxivProvider.resolve(document.source))
+        await rememberDocument(conversationId, document.revision);
     } catch (error) {
       if (token === generation.current)
         showAlert(
@@ -316,28 +317,24 @@ export function useReader(
 
   async function menu(input: string, openLibrary: () => void) {
     if (!conversationId) return;
-    const recent = await recentRevision(conversationId).catch(() => undefined);
+    const recent = await recentPaper(conversationId).catch(() => undefined);
     openActionMenu('协同阅读', [
-      ...(recent
-        ? [
-            {
-              text: '继续阅读',
-              onPress: () => void open(() => loadDocument(recent)),
-            },
-          ]
-        : []),
-      {text: '阅读资料库', icon: 'book', onPress: openLibrary},
       {
         text: '导入 arXiv 论文',
         icon: 'link',
         onPress: () =>
           promptPaper(value => void open(() => paper(value)), input),
       },
-      {
-        text: 'Attention Is All You Need',
-        icon: 'document',
-        onPress: () => void open(() => paper(READING.sampleUrl)),
-      },
+      {text: '阅读资料库', icon: 'book', onPress: openLibrary},
+      ...(recent
+        ? [
+            {
+              text: recent.title,
+              icon: 'recent' as const,
+              onPress: () => void open(() => loadDocument(recent.revision)),
+            },
+          ]
+        : []),
     ]);
   }
 

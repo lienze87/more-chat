@@ -58,7 +58,9 @@ test('跨章节选文提问、引用往返和恢复阅读', async ({page}) => {
   await page.getByLabel('保存 API Key').click();
   await page.getByTestId('page-back').click();
   await page.getByTestId('open-reader').click();
-  await page.getByText('Attention Is All You Need', {exact: true}).click();
+  await page.getByText('导入 arXiv 论文', {exact: true}).click();
+  await page.getByPlaceholder('论文链接或编号').fill('1706.03762v7');
+  await page.getByText('打开', {exact: true}).click();
   const frame = page.frameLocator('iframe[title="阅读正文"]');
   const paragraph = frame.getByText('What is attention?');
   await paragraph.evaluate(el => {
