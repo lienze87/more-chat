@@ -14,11 +14,11 @@ export function readerHtml(
 <style>
 html{overflow-anchor:none}
 body{margin:0;background:${colors.surface};color:${colors.text};font:18px/1.64 Georgia,serif;overflow-wrap:anywhere}
-main{max-width:42rem;margin:auto;padding:0 22px 55vh}
+main{max-width:42rem;margin:auto;padding:0 20px 55vh}
 p,pre{margin:0 0 1em;white-space:pre-wrap}
 h1,h2,h3,h4,h5,h6{font:650 1.18em/1.3 -apple-system,system-ui;margin:1.6em 0 .6em;letter-spacing:-.02em}
 h1{font-size:1.75em;margin-top:1em}h2{font-size:1.35em}
-pre,.formula,.table{padding:12px;background:${colors.codeBackground};color:${colors.codeText};overflow:auto;white-space:pre;font:14px/1.6 monospace;border-radius:10px}
+pre,.formula,.table{padding:12px;background:${colors.codeBackground};color:${colors.codeText};overflow:auto;white-space:pre;font:14px/1.6 monospace;border-radius:12px}
 .formula:has(math){font:16px Georgia,serif;text-align:center}
 .formula math{display:block;min-width:max-content;padding:6px 0}
 .caption{font:15px/1.5 -apple-system,system-ui;color:${colors.textSecondary}}
@@ -26,9 +26,9 @@ pre,.formula,.table{padding:12px;background:${colors.codeBackground};color:${col
 button{color:${colors.accent};background:${colors.accentSoft};border:0;border-radius:12px;padding:7px 12px;font:14px system-ui}
 mark{color:inherit;cursor:pointer;border-radius:2px}
 [data-index]{position:relative}
-.marker{position:absolute;right:100%;top:0;padding:3px;width:22px;background:none;font-weight:bold}
-.discussion{display:none;margin:0 0 1em}
-.inline-note{border-left:3px solid;padding-left:13px;margin:-.35em 0 1.3em;font:16px/1.65 -apple-system,system-ui;color:${colors.textSecondary}}
+.marker{position:absolute;right:100%;top:0;padding:3px;width:20px;background:none;font-weight:bold}
+.discussion{min-height:48px;display:none;margin:0 0 1em}
+.inline-note{border-left:3px solid;padding-left:13px;margin:-.5em 0 1.5em;font:16px/1.65 -apple-system,system-ui;color:${colors.textSecondary}}
 .inline-note header{display:flex;align-items:center;gap:4px}
 .inline-note button{background:none;min-height:48px;min-width:48px;padding:0 6px;cursor:pointer;color:${colors.textSecondary}}
 .inline-note .toggle{flex:1;text-align:left;font-weight:600;padding:0;color:${colors.text}}
@@ -39,7 +39,7 @@ mark{color:inherit;cursor:pointer;border-radius:2px}
 .inline-note header,.marker,.discussion{user-select:none;-webkit-user-select:none}
 details{font:15px/1.55 system-ui;margin:18px 0}
 summary{color:${colors.accent};cursor:pointer;padding:8px 0}
-nav button{display:block;text-align:left;background:transparent;cursor:pointer;padding:10px 0}
+nav button{min-height:48px;display:block;text-align:left;background:transparent;cursor:pointer;padding:10px 0}
 .focus{background:${colors.accentSoft};box-shadow:-3px 0 ${colors.accent}}
 ::selection{background:${colors.accentBorder}}
 </style></head><body><main>
@@ -111,7 +111,7 @@ function inlineNote(item){
     visible();
   });
   toggle.className='toggle';
-  const original=noteButton('原文',()=>emit({original:item.id}));
+  const original=noteButton('查看原文',()=>emit({original:item.id}));
   const ask=noteButton('追问',()=>emit({ask:item.id}));
   const more=noteButton('•••',()=>emit({marks:[item.id]}));
   more.setAttribute('aria-label','管理批注');
@@ -176,7 +176,6 @@ function drawMarks(items){
         span.dataset.start=a;
         const shades=active.map(row=>palette[row.color]);
         span.style.background=shades.length===1?shades[0]:'linear-gradient('+shades.join(',')+')';
-        span.style.textDecoration=active.some(row=>row.kind==='note')?'underline dotted':'none';
         span.onclick=()=>{if(getSelection().isCollapsed)open(active)};
         children.push(span);
       }

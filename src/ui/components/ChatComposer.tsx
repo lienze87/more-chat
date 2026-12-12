@@ -14,6 +14,7 @@ import {IconButton} from '../primitives/IconButton';
 import {webInputOutline} from '../primitives/interaction';
 
 interface ChatComposerProps {
+  placeholder?: string;
   value: string;
   onChangeText: (value: string) => void;
   onSend: () => void;
@@ -29,6 +30,7 @@ interface ChatComposerProps {
  * 深度思考、联网搜索等能力统一由设置页的全局配置控制。
  */
 export function ChatComposer({
+  placeholder = '输入消息…',
   value,
   onChangeText,
   onSend,
@@ -121,7 +123,7 @@ export function ChatComposer({
               onFocus?.();
             }}
             onBlur={() => setFocused(false)}
-            placeholder="输入消息…"
+            placeholder={placeholder}
             placeholderTextColor={colors.textTertiary}
             multiline
             scrollEnabled={

@@ -1,5 +1,11 @@
 import React from 'react';
-import {Keyboard, PanResponder, View, ScrollView} from 'react-native';
+import {
+  StyleSheet,
+  Keyboard,
+  PanResponder,
+  View,
+  ScrollView,
+} from 'react-native';
 import type {useReader} from '../../hooks/useReader';
 import {AppText} from '../../primitives/AppText';
 import {Button} from '../../primitives/Button';
@@ -37,7 +43,12 @@ export function ReadingBar({
     paddingHorizontal: spacing.sm,
   } as const;
   return (
-    <View style={{borderTopWidth: 1, borderColor: colors.border}}>
+    <View
+      style={{
+        borderTopWidth: StyleSheet.hairlineWidth,
+        borderColor: colors.border,
+      }}
+    >
       <View style={row} {...drag.panHandlers}>
         {!wide && panel !== 'closed' ? (
           <IconButton
@@ -48,16 +59,12 @@ export function ReadingBar({
           />
         ) : null}
         <AppText
-          variant="footnote"
+          variant="label"
           tone="secondary"
           style={{flex: 1, marginHorizontal: spacing.sm}}
           numberOfLines={1}
         >
-          {selection
-            ? excerpt(doc, selection)
-            : panel === 'closed'
-              ? '问问这篇文章'
-              : '阅读对话'}
+          {selection ? excerpt(doc, selection) : '阅读对话'}
         </AppText>
         {selection ? (
           <IconButton
@@ -102,10 +109,24 @@ export function ReadingBar({
             variant="plain"
             onPress={() => reader.mark('bookmark')}
           />
+          <View
+            style={{
+              height: spacing.xl,
+              width: StyleSheet.hairlineWidth,
+              backgroundColor: colors.borderStrong,
+              marginHorizontal: spacing.sm,
+            }}
+          />
           {['提问', '解释', '翻译'].map(label => (
             <Button
               key={label}
               label={label}
+              accessibilityLabel={
+                label === '提问'
+                  ? '针对选文提问'
+                  : '发送请求：' + label + '选文'
+              }
+              icon={label === '提问' ? undefined : 'spark'}
               variant="plain"
               size="sm"
               testID={'reader-' + label}

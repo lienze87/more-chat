@@ -79,6 +79,12 @@ test('跨段批注、重叠选文、离线重开与编辑删除', async ({page})
   await note.getByText('追问').click();
   await expect(page.getByText('😀 Alpha Beta', {exact: true})).toBeVisible();
   await page.getByTestId('reader-marks').click();
+  const filters = page.getByTestId('annotation-filters');
+  await filters.click();
+  await page.getByRole('button', {name: 'AI', exact: true}).click();
+  await expect(page.getByText('没有匹配的标注')).toBeVisible();
+  await page.getByRole('button', {name: '全部', exact: true}).click();
+  await filters.click();
   await page.getByTestId('annotation-search').fill('改过');
   await page.getByText('删除', {exact: true}).click();
   await page.getByText('确认删除', {exact: true}).click();

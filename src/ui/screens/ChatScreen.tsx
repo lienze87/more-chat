@@ -301,7 +301,7 @@ export function ChatScreen({navigation, route}: Props) {
         <>
           {reader.previous ? (
             <IconButton
-              name="back"
+              name="returnPosition"
               tone="accent"
               accessibilityLabel="返回阅读位置"
               testID="reader-return"
@@ -309,7 +309,7 @@ export function ChatScreen({navigation, route}: Props) {
             />
           ) : null}
           <IconButton
-            name="bookmark"
+            name="annotations"
             accessibilityLabel="查看标注"
             testID="reader-marks"
             disabled={!reader.ready}
@@ -319,7 +319,7 @@ export function ChatScreen({navigation, route}: Props) {
             }}
           />
           <IconButton
-            name="menu"
+            name="contents"
             accessibilityLabel="文章目录"
             disabled={!reader.ready}
             testID={reader.ready ? 'reader-contents' : undefined}
@@ -471,13 +471,17 @@ export function ChatScreen({navigation, route}: Props) {
                   ]}
                   ListEmptyComponent={
                     <View style={styles.welcome}>
-                      <Logo size={32} />
+                      {!reader.doc ? <Logo size={32} /> : null}
                       <AppText
                         variant="body"
                         tone="secondary"
                         style={{marginTop: theme.spacing.xl}}
                       >
-                        今天想从哪里开始？
+                        {reader.doc
+                          ? reader.selection
+                            ? '已引用选文，可以直接提问'
+                            : '选中原文后，可以针对段落提问'
+                          : '今天想从哪里开始？'}
                       </AppText>
                     </View>
                   }
@@ -640,6 +644,13 @@ export function ChatScreen({navigation, route}: Props) {
                 />
               ) : null}
               <ChatComposer
+                placeholder={
+                  reader.doc
+                    ? reader.selection
+                      ? '针对选文提问…'
+                      : '询问这篇文章…'
+                    : undefined
+                }
                 onFocus={() => {
                   if (hidden) reader.setPanel('half');
                 }}

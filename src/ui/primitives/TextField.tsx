@@ -110,6 +110,7 @@ export function TextField({
         testID={testID}
         textAlignVertical={multiline ? 'top' : 'center'}
         style={[
+          theme.typography.body,
           styles.input,
           {
             color: colors.text,
@@ -118,7 +119,7 @@ export function TextField({
             borderRadius: radius.md,
             paddingHorizontal: spacing.md,
             paddingVertical: spacing.md,
-            minHeight: multiline ? 104 : 46,
+            minHeight: multiline ? 104 : theme.controlSize.touch,
           },
           webInputOutline,
         ]}
@@ -145,7 +146,5 @@ const styles = StyleSheet.create({
   },
   input: {
     borderWidth: StyleSheet.hairlineWidth,
-    fontSize: 15,
-    lineHeight: 21,
   },
 });

@@ -26,6 +26,12 @@ tags:
     id: 'reader-marks'
 - assertVisible:
     id: 'annotation-search'
+- tapOn:
+    id: 'annotation-filters'
+- assertVisible:
+    id: 'color-green'
+- tapOn:
+    id: 'annotation-filters'
 - assertVisible: '行内批注'
 - assertVisible: '折叠'
 - assertVisible: '隐藏'

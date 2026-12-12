@@ -52,7 +52,7 @@ export function SegmentedControl<T extends string>({
               styles.segment,
               webPointer,
               {
-                borderRadius: radius.sm,
+                borderRadius: radius.md - spacing.xxs,
                 backgroundColor: selected ? colors.surface : 'transparent',
                 borderWidth: selected ? StyleSheet.hairlineWidth : 0,
                 borderColor: colors.border,

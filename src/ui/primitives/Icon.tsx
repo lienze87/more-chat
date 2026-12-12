@@ -13,6 +13,10 @@ import type {ThemeColors} from '../theme/tokens';
 export const ICONS = {
   back: 'chevron-back',
   book: 'book-outline',
+  contents: 'list-outline',
+  annotations: 'documents-outline',
+  returnPosition: 'arrow-undo-outline',
+  filter: 'options-outline',
   bookmark: 'bookmark-outline',
   menu: 'menu',
   send: 'arrow-up',
