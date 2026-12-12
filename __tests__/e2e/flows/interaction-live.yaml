@@ -1,0 +1,53 @@
+appId: com.morechat.app
+name: 生成 HTML 并一起操作
+tags:
+  - live
+---
+- launchApp:
+    clearState: false
+- extendedWaitUntil:
+    visible:
+      id: 'new-conversation'
+    timeout: 60000
+- tapOn:
+    id: 'new-conversation'
+- tapOn:
+    id: 'composer-input'
+- inputText: 'Directly use write_file once to save a new HTML file under workspace/ with a unique name. Make a tiny self-contained mobile page with two native buttons Saturday and Sunday using aria-pressed. A paragraph initially says Pick a day. Clicking the buttons sets the paragraph to Saturday 4 events or Sunday 3 events. No network. Keep it under 1000 chars.'
+- tapOn:
+    id: 'composer-send'
+- extendedWaitUntil:
+    visible:
+      id: 'open-interaction'
+    timeout: 120000
+- tapOn:
+    id: 'open-interaction'
+- extendedWaitUntil:
+    visible:
+      text: '.*你可以直接操作页面.*'
+    timeout: 15000
+- tapOn:
+    id: 'interaction-input'
+- inputText: 'Click Sunday and report the exact resulting paragraph.'
+- tapOn:
+    id: 'interaction-send'
+- extendedWaitUntil:
+    visible:
+      text: '.*Sunday 3 events.*'
+    timeout: 60000
+- extendedWaitUntil:
+    notVisible:
+      id: 'interaction-stop'
+    timeout: 60000
+- tapOn:
+    id: 'interaction-input'
+- inputText: 'Click Saturday then Sunday and report the result.'
+- tapOn:
+    id: 'interaction-send'
+- tapOn:
+    id: 'interaction-stop'
+- assertVisible: '已交给你操作'
+- tapOn:
+    id: 'page-back'
+- assertVisible:
+    id: 'composer-input'
