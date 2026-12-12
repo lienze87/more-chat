@@ -23,6 +23,21 @@ tags:
     id: 'reader-collapse'
 - takeScreenshot: reading-attention
 - tapOn:
+    id: 'reader-marks'
+- assertVisible:
+    id: 'annotation-search'
+- assertVisible: '行内批注'
+- assertVisible: '折叠'
+- assertVisible: '隐藏'
+- tapOn:
+    id: 'bookmark-position'
+- assertVisible:
+    id: 'annotation-save'
+- tapOn:
+    id: 'page-back'
+- assertVisible:
+    id: 'reader-contents'
+- tapOn:
     id: 'page-back'
 - tapOn:
     id: 'open-drawer'

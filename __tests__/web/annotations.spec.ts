@@ -1,0 +1,158 @@
+import {test, expect} from 'playwright/test';
+
+test('跨段批注、重叠选文、离线重开与编辑删除', async ({page}) => {
+  await page.setViewportSize({width: 390, height: 844});
+  await page.route('https://arxiv.org/html/**', route =>
+    route.fulfill({
+      headers: {'access-control-allow-origin': '*'},
+      contentType: 'text/html',
+      body: '<article><h1>Paper</h1><p>中国😀 Alpha</p><p>Beta and more</p></article>',
+    }),
+  );
+  await page.goto('/');
+  async function open() {
+    await page.getByTestId('open-reader').click();
+    await page.getByText('Attention Is All You Need', {exact: true}).click();
+    await expect(page.getByTestId('reader-marks')).toBeVisible();
+  }
+  await open();
+  const frame = page.frameLocator('iframe[title="阅读正文"]');
+  const paragraphs = frame.locator('p');
+  await paragraphs.first().evaluate(el => {
+    const selection = el.ownerDocument.getSelection()!;
+    selection.setBaseAndExtent(
+      el.firstChild!,
+      2,
+      el.nextElementSibling!.nextElementSibling!.firstChild!,
+      4,
+    );
+  });
+  await page.getByTestId('reader-note').click();
+  await page.getByTestId('annotation-text').fill('重点内容');
+  await page.getByTestId('color-green').click();
+  await page.getByTestId('annotation-save').click();
+  await expect(frame.locator('mark')).toHaveText(['😀 Alpha', 'Beta']);
+  const note = frame.locator('aside.inline-note');
+  await expect(note).toHaveCount(1);
+  await expect(frame.locator('[data-index="2"] + aside')).toContainText(
+    '重点内容',
+  );
+  await expect(paragraphs.nth(1)).toHaveText('Beta and more');
+  await note.getByRole('button', {name: '我的批注'}).click();
+  await expect(note.getByText('重点内容')).toBeHidden();
+  await note.getByRole('button', {name: '我的批注'}).click();
+  await expect(note.getByText('重点内容')).toBeVisible();
+  await note.getByText('原文').click();
+  await page.getByTestId('reader-return').click();
+  await frame
+    .locator('mark')
+    .first()
+    .evaluate(el =>
+      el.ownerDocument
+        .getSelection()!
+        .setBaseAndExtent(el.firstChild!, 3, el.firstChild!, 8),
+    );
+  await page.getByTestId('reader-highlight').click();
+  await page.getByTestId('color-yellow').click();
+  await page.getByTestId('annotation-save').click();
+  await expect(frame.locator('mark')).toHaveCount(3);
+  await page.reload();
+  await open();
+  await frame.getByText('Alpha', {exact: true}).click();
+  await expect(page.getByText('编辑', {exact: true})).toHaveCount(2);
+  await page.getByText('编辑', {exact: true}).first().click();
+  await page.getByTestId('annotation-text').fill('改过的批注');
+  await page.getByTestId('annotation-save').click();
+  await expect(note).toContainText('改过的批注');
+  await page.getByTestId('reader-marks').click();
+  await page.getByRole('button', {name: '隐藏', exact: true}).click();
+  await expect(note).toBeHidden();
+  await page.reload();
+  await open();
+  await expect(note).toHaveCount(1);
+  await expect(note).toBeHidden();
+  await page.getByTestId('reader-marks').click();
+  await page.getByRole('button', {name: '折叠', exact: true}).click();
+  await page.getByTestId('page-back').last().click();
+  await expect(note.getByText('改过的批注')).toBeHidden();
+  await note.getByText('我的批注').click();
+  await note.getByText('追问').click();
+  await expect(page.getByText('😀 Alpha Beta', {exact: true})).toBeVisible();
+  await page.getByTestId('reader-marks').click();
+  await page.getByTestId('annotation-search').fill('改过');
+  await page.getByText('删除', {exact: true}).click();
+  await page.getByText('确认删除', {exact: true}).click();
+  await expect(frame.locator('mark')).toHaveText(['Alpha']);
+  await expect(note).toHaveCount(0);
+});
+
+test('AI 批量标注后用户修改一条，撤销保留修改', async ({page}) => {
+  await page.route('https://arxiv.org/html/**', route =>
+    route.fulfill({
+      headers: {'access-control-allow-origin': '*'},
+      contentType: 'text/html',
+      body: '<article><h1>Paper</h1><p>Alpha Beta</p></article>',
+    }),
+  );
+  await page.route('**/models', route => route.fulfill({json: {data: []}}));
+  let round = 0;
+  await page.route('**/chat/completions', route => {
+    const tools = round === 0;
+    round++;
+    const delta = tools
+      ? {
+          tool_calls: ['Alpha', 'Beta'].map((quote, index) => ({
+            index,
+            id: 'mark' + index,
+            type: 'function',
+            function: {
+              name: 'reader',
+              arguments: JSON.stringify({
+                op: 'annotate',
+                ref: 'b1',
+                quote,
+                text: '批注' + quote,
+              }),
+            },
+          })),
+        }
+      : {content: '标注完毕'};
+    return route.fulfill({
+      contentType: 'text/event-stream',
+      body:
+        'data: ' +
+        JSON.stringify({
+          choices: [
+            {index: 0, delta, finish_reason: tools ? 'tool_calls' : 'stop'},
+          ],
+        }) +
+        '\n\ndata: [DONE]\n\n',
+    });
+  });
+  await page.goto('/');
+  await page.getByTestId('open-drawer').click();
+  await page.getByTestId('drawer-settings').click();
+  await page.getByTestId('settings-api-key').fill('sk-test');
+  await page.getByLabel('保存 API Key').click();
+  await page.getByTestId('page-back').click();
+  await page.getByTestId('open-reader').click();
+  await page.getByText('Attention Is All You Need', {exact: true}).click();
+  const frame = page.frameLocator('iframe');
+  await expect(frame.getByText('Alpha Beta')).toBeVisible();
+  await page.getByTestId('composer-input').fill('标出重点');
+  await page.getByTestId('composer-send').click();
+  await expect(page.getByText('标注完毕')).toBeVisible();
+  await expect(frame.locator('mark')).toHaveCount(2);
+  await expect(frame.locator('aside .body')).toHaveText([
+    '批注Alpha',
+    '批注Beta',
+  ]);
+  await page.getByTestId('group-view').click();
+  await page.getByText('编辑', {exact: true}).first().click();
+  await page.getByTestId('annotation-text').fill('用户编辑');
+  await page.getByTestId('annotation-save').click();
+  await page.getByTestId('group-undo').click();
+  await expect(frame.locator('mark')).toHaveText(['Alpha']);
+  await expect(page.getByText(/已撤销 1 条/)).toBeVisible();
+  await expect(frame.locator('aside .body')).toHaveText(['用户编辑']);
+});
