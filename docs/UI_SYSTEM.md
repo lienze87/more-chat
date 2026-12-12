@@ -83,6 +83,12 @@ export const ICONS = {
 - 分段控件的选中区域与外框保持同心，内圆角取外圆角减去内边距。颜色选项使用固定大小的圆形色块和勾选标记，选中后不改变布局。
 - 标注列表默认收起作者、类型和颜色筛选，按钮显示已启用的筛选条件数量。列表和行内批注统一使用「查看原文」和「追问」。
 
+## 阅读器组件
+
+- [ReadingLayout](../src/ui/components/reading/ReadingLayout.tsx) 负责正文和对话的布局。窄屏全屏对话时，原文视口保留半屏尺寸，并从触摸和读屏导航中隐藏，避免 iOS WebView 尺寸归零后丢失滚动位置。
+- [ReadingBar](../src/ui/components/reading/ReadingBar.tsx) 放在输入框上方，按选区和写入状态展示摘录、操作或保存反馈。换色复用标注编辑页的调色板。撤销时限取自 [READING.quickUndoMs](../src/config/appConfig.ts)。
+- [readerHtml](../src/ui/components/reading/readerHtml.ts) 在正文中渲染 MathML。高亮边界不能拆开行内公式，选区偏移按原文文本计算。批注与操作按钮不计入正文。
+
 ## 模型选择
 
 设置页的「模型」行点按后在页面内展开，不再弹对话框：请求 DeepSeek 的
