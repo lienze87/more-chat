@@ -105,8 +105,7 @@ export function saveMark(
       const operation = 'op:' + operationId;
       const prior = state.operations[operation];
       if (prior) {
-        if (prior.input !== input && prior.input !== params)
-          throw new Error('操作 ID 已用于其他标注。');
+        if (prior.input !== input) throw new Error('操作 ID 已用于其他标注。');
         receipt = prior.receipt;
       } else {
         const now = Date.now();

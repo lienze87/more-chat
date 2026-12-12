@@ -22,6 +22,7 @@ jest.mock('../../src/adapters/data/readingStorage', () => ({
 }));
 const doc: DocumentSnapshot = {
   revision: 'rev',
+  bytes: 16,
   source: 'workspace/a.md',
   title: 'Test',
   blocks: [{kind: 'paragraph', section: 'Intro', text: 'Alpha Beta Alpha'}],
@@ -39,7 +40,11 @@ beforeEach(() => {
   mockSaved.clear();
   mockSaved.set(
     'version:rev',
-    JSON.stringify({...doc, raw: 'Alpha Beta Alpha'}),
+    JSON.stringify({
+      source: doc.source,
+      revision: doc.revision,
+      raw: 'Alpha Beta Alpha',
+    }),
   );
 });
 function session() {
