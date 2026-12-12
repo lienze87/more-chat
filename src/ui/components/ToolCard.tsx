@@ -9,6 +9,8 @@ import {
 import {pathFromToolArguments} from '../../features/extensions/filePaths';
 import {hostOf} from '../../utils/url';
 import {useTheme} from '../theme/ThemeProvider';
+import {generatedHtml} from '../../features/interaction/pageTools';
+import {Button} from '../primitives/Button';
 import {AppText} from '../primitives/AppText';
 import {Card} from '../primitives/Card';
 import {Icon} from '../primitives/Icon';
@@ -17,13 +19,19 @@ import {isWebTool, presentWebToolCall} from './webToolPresentation';
 
 export interface ToolCardProps {
   call: ClientToolCall;
+  onInteract?: () => void;
   onOpenFile?: (path: string) => void;
   /** 由外层折叠容器提供底色与分割线时使用。 */
   flush?: boolean;
 }
 
 /** 客户端工具与网页工具共用一张卡片：框架、状态、路径和来源展示一致。 */
-export function ToolCard({call, onOpenFile, flush = false}: ToolCardProps) {
+export function ToolCard({
+  call,
+  onOpenFile,
+  onInteract,
+  flush = false,
+}: ToolCardProps) {
   const theme = useTheme();
   const {colors, spacing} = theme;
   const web = isWebTool(call.name);
@@ -45,7 +53,11 @@ export function ToolCard({call, onOpenFile, flush = false}: ToolCardProps) {
           tone="accent"
         />
         <AppText variant="label" numberOfLines={2} style={styles.title}>
-          {web ? webPresentation?.title : call.name || '工具调用'}
+          {web
+            ? webPresentation?.title
+            : call.name === 'page_action'
+              ? '操作页面'
+              : call.name || '工具调用'}
         </AppText>
         {running ? (
           <ActivityIndicator size="small" color={colors.accent} />
@@ -147,13 +159,22 @@ export function ToolCard({call, onOpenFile, flush = false}: ToolCardProps) {
               />
             </Pressable>
           ) : null}
+          {onInteract && generatedHtml(call, parsed) ? (
+            <Button
+              label="一起操作"
+              testID="open-interaction"
+              size="sm"
+              variant="soft"
+              onPress={onInteract}
+            />
+          ) : null}
           {failed ? (
             call.error ? (
               <AppText variant="caption" tone="danger" numberOfLines={3}>
                 {call.error}
               </AppText>
             ) : null
-          ) : call.result ? (
+          ) : call.result && call.name !== 'page_action' ? (
             <AppText variant="caption" tone="tertiary" numberOfLines={4}>
               {call.result}
             </AppText>

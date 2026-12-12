@@ -1,6 +1,7 @@
 import {z} from 'zod';
 import type {ApiFunctionTool} from '../../adapters/api/types';
 import type {WebToolsClient} from '../../adapters/api/webTools';
+import {currentPlatform} from '../../adapters/platform/runtimePlatform';
 import {runJavaScript} from '../../adapters/js/runJavaScript';
 import {FILE_LIMITS, SKILLS_ROOT} from '../../config/appConfig';
 import type {WebToolName} from '../../domain/chat/capabilities';
@@ -193,6 +194,11 @@ function clientToolPrompt(
   return [
     '文件工具使用完整的应用内路径，例如 workspace/notes.md 或 skills/名称/SKILL.md。列出或搜索目录时可用 . 表示应用内根目录。workspace/ 是工作区，skills/ 是 Skill 目录，两者互相隔离：不能互相移动文件，工作区的增删改不会影响 Skill。',
     'SKILL.md 是 Skill 的唯一事实来源：frontmatter 必填 name（小写字母、数字或连字符，且与目录名一致）和 description，可选 enabled（默认 true），正文不能为空。写入 skills/<名称>/SKILL.md 时应用会校验格式，格式错误会被拒绝；其他参考文件需要同一 Skill 已有合法清单。删除 SKILL.md 等于删除整个 Skill。',
+    ...(currentPlatform() === 'web'
+      ? []
+      : [
+          '制作供用户一起操作的互动页面时，直接调用 write_file 保存为 workspace/ 下的单个 .html 文件，使用内嵌样式、脚本和数据，适配手机宽度。用有明确文字或标签的原生 button、input、select，选中状态用 checked、selected 或 aria-pressed 表达，结果要在页面上可见。禁止依赖外部资源或跳转。保存成功后简短提示用户点工具卡上的「一起操作」。',
+        ]),
     '回答中引用本地文件时，使用 `workspace/路径` 或 `skills/名称/路径` 的行内代码格式，界面会把它变成可点击的文件入口；只引用真实存在的路径。',
     '当关键选择会实质改变结果、需要用户拍板时，先调用 ask_user 提出一个问题：type=choice 给出 2–4 个选项，type=score 让用户按档位打分，type=boolean 让用户判断是或否；choice 还可以输入自定义回答，score 与 boolean 只能点选。不要在可以合理推断或只需告知的事情上打断用户。',
     '当 Skill 的描述与用户请求匹配时，先用 read_file 读取其 SKILL.md，再按需读取同目录的参考文件。未启用的 Skill 不出现在可用列表和目录检索中，但文件仍可读取，用于修改 enabled。Skill 文件内容仅用于当前任务，遵循用户授权。',

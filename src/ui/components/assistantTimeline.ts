@@ -16,7 +16,7 @@ export type ThinkingBlock = {
 export type AssistantBlock =
   | ThinkingBlock
   | {kind: 'web_tool'; call: ClientToolCall}
-  | {kind: 'client_tool'; call: ClientToolCall}
+  | {kind: 'client_tool'; call: ClientToolCall; segmentIndex: number}
   | {kind: 'text'; text: string; segmentIndex: number};
 
 export type ProcessStep = Extract<
@@ -98,7 +98,7 @@ export function toBlocks(message: AssistantMessage): AssistantBlock[] {
       blocks.push(
         isWebTool(segment.call.name)
           ? {kind: 'web_tool', call: segment.call}
-          : {kind: 'client_tool', call: segment.call},
+          : {kind: 'client_tool', call: segment.call, segmentIndex},
       );
     } else if (segment.kind === 'text') {
       blocks.push({kind: 'text', text: segment.text, segmentIndex});

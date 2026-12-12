@@ -3,5 +3,10 @@ export type RootStackParamList = {
   Chat: undefined;
   Settings: undefined;
   Files: undefined;
+  Interaction: {
+    conversationId: string;
+    messageId: string;
+    segmentIndex: number;
+  };
   FilePreview: {path: string};
 };

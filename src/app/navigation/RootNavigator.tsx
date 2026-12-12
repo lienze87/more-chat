@@ -1,5 +1,6 @@
 import React from 'react';
 import {createNativeStackNavigator} from '@react-navigation/native-stack';
+import {InteractionScreen} from '../../ui/screens/InteractionScreen';
 import {ChatScreen} from '../../ui/screens/ChatScreen';
 import {SettingsScreen} from '../../ui/screens/SettingsScreen';
 import {FilePreviewScreen} from '../../ui/screens/FilePreviewScreen';
@@ -23,6 +24,7 @@ export function RootNavigator() {
       <Stack.Screen name="Chat" component={ChatScreen} />
       <Stack.Screen name="Settings" component={SettingsScreen} />
       <Stack.Screen name="Files" component={FilesScreen} />
+      <Stack.Screen name="Interaction" component={InteractionScreen} />
       <Stack.Screen name="FilePreview" component={FilePreviewScreen} />
     </Stack.Navigator>
   );

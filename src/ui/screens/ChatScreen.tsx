@@ -406,6 +406,16 @@ export function ChatScreen({navigation}: Props) {
                         retryReply(item.id, item.status === 'error')
                       }
                       onOpenFile={openFile}
+                      onInteract={
+                        Platform.OS !== 'web' && !streaming
+                          ? segmentIndex =>
+                              navigation.navigate('Interaction', {
+                                conversationId: conversation.id,
+                                messageId: item.id,
+                                segmentIndex,
+                              })
+                          : undefined
+                      }
                     />
                   </View>
                 );

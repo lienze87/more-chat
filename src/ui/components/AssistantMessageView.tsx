@@ -27,6 +27,7 @@ interface AssistantMessageViewProps {
   message: AssistantMessage;
   isStreaming: boolean;
   onRegenerate: () => void;
+  onInteract?: (segmentIndex: number) => void;
   /** 点击回复里的本地路径时打开文件预览。 */
   onOpenFile?: (path: string) => void;
 }
@@ -60,6 +61,7 @@ export function AssistantMessageView({
   message,
   isStreaming,
   onRegenerate,
+  onInteract,
   onOpenFile,
 }: AssistantMessageViewProps) {
   const theme = useTheme();
@@ -141,6 +143,7 @@ export function AssistantMessageView({
               key={`client-tool-${block.call.id}-${index}`}
               call={block.call}
               onOpenFile={onOpenFile}
+              onInteract={onInteract && (() => onInteract(block.segmentIndex))}
             />
           );
         }
