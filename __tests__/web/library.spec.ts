@@ -120,4 +120,7 @@ test('按索引恢复章节并从原文渲染公式，缺失索引或快照时�
   );
   await page.getByTestId('paper-1706.03762v7').click();
   await expect(page.getByTestId('reader-contents')).toBeVisible();
+  await expect(
+    page.frameLocator('iframe[title="阅读正文"]').locator('math msup'),
+  ).toBeVisible();
 });

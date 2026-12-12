@@ -24,6 +24,7 @@ pre,.formula,.table{padding:12px;background:${colors.codeBackground};color:${col
 .caption{font:15px/1.5 -apple-system,system-ui;color:${colors.textSecondary}}
 .item{display:list-item;margin-left:1em}
 button{color:${colors.accent};background:${colors.accentSoft};border:0;border-radius:12px;padding:7px 12px;font:14px system-ui}
+math[data-source]{cursor:pointer}
 mark{color:inherit;cursor:pointer;border-radius:2px}
 [data-index]{position:relative}
 .marker{position:absolute;right:100%;top:0;padding:3px;width:20px;background:none;font-weight:bold}
@@ -57,18 +58,58 @@ function emit(event){
 function mathElement(node){
   if(typeof node==='string')return document.createTextNode(node);
   const element=document.createElementNS('http://www.w3.org/1998/Math/MathML',node.tag);
-  if(node.tag==='math')element.setAttribute('display','block');
   element.append(...node.children.map(mathElement));
   return element;
+}
+function renderText(el,i,list){
+  const {text,inlineMath=[]}=blocks[i];
+  if(!list.length&&!inlineMath.length){el.textContent=text;return}
+  const boundaries=[0,text.length,...inlineMath.flatMap(m=>[m.start,m.end])];
+  for(const row of list){
+    for(const edge of [row.start,row.end]){
+      if(!inlineMath.some(m=>edge>m.start&&edge<m.end))boundaries.push(edge);
+    }
+  }
+  const cuts=Array.from(new Set(boundaries)).sort((a,b)=>a-b);
+  const children=[];
+  for(let j=1;j<cuts.length;j++){
+    const a=cuts[j-1],b=cuts[j],source=text.slice(a,b);
+    const active=list.filter(row=>row.start<b&&row.end>a);
+    const formula=inlineMath.find(m=>m.start===a);
+    let content=source;
+    if(formula){
+      content=mathElement(formula.math);
+      content.setAttribute('display','inline');
+      content.setAttribute('data-source',source);
+      content.setAttribute('data-offset',a);
+      content.setAttribute('aria-label',source);
+      if(!active.length)content.onclick=()=>{
+        if(getSelection().isCollapsed)emit({selection:{first:i,last:i,start:a,end:b}});
+      };
+    }
+    if(!active.length){children.push(content);continue}
+    const span=document.createElement('mark');
+    span.append(content);
+    span.dataset.start=a;
+    const shades=active.map(row=>palette[row.color]);
+    span.style.background=shades.length===1?shades[0]:'linear-gradient('+shades.join(',')+')';
+    span.onclick=()=>{if(getSelection().isCollapsed)emit({marks:active.map(row=>row.id)})};
+    children.push(span);
+  }
+  el.replaceChildren(...children);
 }
 const discussions=[];
 const nodes=blocks.map((block,i)=>{
   const el=document.createElement(block.level?'h'+block.level:block.kind==='code'?'pre':'p');
   if(block.equations?.length){
-    el.append(...block.equations.map(mathElement));
+    for(const equation of block.equations){
+      const math=mathElement(equation);
+      math.setAttribute('display','block');
+      el.append(math);
+    }
     el.setAttribute('aria-label',block.text);
     el.onclick=()=>emit({selection:{first:i,last:i,start:0,end:block.text.length}});
-  }else el.textContent=block.text;
+  }else renderText(el,i,[]);
   el.dataset.index=i;
   el.className=block.kind;
   main.append(el);
@@ -165,21 +206,7 @@ function drawMarks(items){
       el.style.backgroundColor=list.length?palette[list[0].color]:'';
       el.onclick=()=>list.length?open(list):emit({selection:{first:i,last:i,start:0,end:text.length}});
     }else{
-      const cuts=Array.from(new Set([0,text.length,...list.flatMap(row=>[row.start,row.end])])).sort((a,b)=>a-b);
-      const children=[];
-      for(let j=1;j<cuts.length;j++){
-        const a=cuts[j-1],b=cuts[j];
-        const active=list.filter(row=>row.start<b&&row.end>a);
-        if(!active.length){children.push(text.slice(a,b));continue}
-        const span=document.createElement('mark');
-        span.textContent=text.slice(a,b);
-        span.dataset.start=a;
-        const shades=active.map(row=>palette[row.color]);
-        span.style.background=shades.length===1?shades[0]:'linear-gradient('+shades.join(',')+')';
-        span.onclick=()=>{if(getSelection().isCollapsed)open(active)};
-        children.push(span);
-      }
-      el.replaceChildren(...children);
+      renderText(el,i,list);
     }
     if(list.some(row=>row.kind==='bookmark'&&row.range.first===i)){
       const marker=document.createElement('button');
@@ -248,14 +275,20 @@ document.addEventListener('selectionchange',()=>{
   const a=block(r.startContainer),b=block(r.endContainer);
   if(!a||!b)return;
   const first=Number(a.dataset.index),last=Number(b.dataset.index);
-  function offset(el,node,n){
+  function offset(el,node,n,isEnd=false){
+    const math=(node.nodeType===3?node.parentElement:node).closest('math[data-source]');
+    if(math)return Number(math.getAttribute('data-offset'))+(isEnd?math.getAttribute('data-source').length:0);
     const part=document.createRange();
     part.setStart(el,0);
     part.setEnd(node,n);
-    return Math.min(part.toString().length,blocks[Number(el.dataset.index)].text.length);
+    const block=blocks[Number(el.dataset.index)];
+    if(!block.inlineMath)return Math.min(part.toString().length,block.text.length);
+    const prefix=part.cloneContents();
+    prefix.querySelectorAll('math[data-source]').forEach(m=>m.replaceWith(m.getAttribute('data-source')));
+    return Math.min(prefix.textContent.length,block.text.length);
   }
   const start=blocks[first].equations?.length?0:offset(a,r.startContainer,r.startOffset);
-  const end=blocks[last].equations?.length?blocks[last].text.length:offset(b,r.endContainer,r.endOffset);
+  const end=blocks[last].equations?.length?blocks[last].text.length:offset(b,r.endContainer,r.endOffset,true);
   emit({selection:{first,last,start,end}});
 });
 let frame;

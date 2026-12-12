@@ -54,7 +54,14 @@ function equations(node: Node): MathNode[] {
   return convert(node);
 }
 
-function plainText(node: Node): string {
+type InlineSource = {start: number; text: string; node: Element};
+
+function plainText(node: Node, inline?: InlineSource[], offset = 0): string {
+  if (inline && 'tagName' in node && node.tagName === 'math') {
+    const text = plainText(node);
+    inline.push({start: offset, text, node});
+    return text;
+  }
   if ('value' in node) return node.value;
   if (!('tagName' in node) || skip.has(node.tagName)) return '';
   if (node.tagName === 'math' && attribute(node, 'alttext')) {
@@ -65,7 +72,9 @@ function plainText(node: Node): string {
   }
   if (node.tagName === 'br') return '\n';
   if (node.tagName === 'img') return attribute(node, 'alt') ?? '';
-  const text = node.childNodes.map(plainText).join('');
+  let text = '';
+  for (const child of node.childNodes)
+    text += plainText(child, inline, offset + text.length);
   if (node.tagName === 'tr') return text.trim() + '\n';
   if (node.tagName === 'td' || node.tagName === 'th') return text.trim() + '\t';
   return text;
@@ -132,7 +141,14 @@ export function parseDocument(raw: string, markdown: boolean) {
       node.childNodes.forEach(visit);
       return;
     }
-    let text = plainText(node).trim();
+    const sources: InlineSource[] = [];
+    const rawText = plainText(
+      node,
+      kind === 'formula' || kind === 'code' || kind === 'table'
+        ? undefined
+        : sources,
+    );
+    let text = rawText.trim();
     if (kind === 'table' || kind === 'formula')
       text = text.replace(/ *\n\s*/g, '\n');
     else if (kind !== 'code') text = text.replace(/\s+/g, ' ');
@@ -143,16 +159,47 @@ export function parseDocument(raw: string, markdown: boolean) {
       kind === 'formula' && text.length <= READING.blockChars
         ? equations(node)
         : undefined;
+    // 仅附加排版信息，索引始终基于原有空白归一化后的 UTF-16 文本。
+    const inline = sources.flatMap(source => {
+      const value = source.text.trim().replace(/\s+/g, ' ');
+      const start = rawText
+        .slice(
+          0,
+          source.start + source.text.length - source.text.trimStart().length,
+        )
+        .trimStart()
+        .replace(/\s+/g, ' ').length;
+      const math = equations(source.node)[0];
+      if (
+        !value ||
+        !text.startsWith(value, start) ||
+        !math ||
+        typeof math === 'string' ||
+        !math.children.length
+      )
+        return [];
+      return [{start, end: start + value.length, math}];
+    });
+    let base = 0;
     while (text) {
       let end = Math.min(text.length, READING.blockChars);
       if (end < text.length && /[\ud800-\udbff]/.test(text[end - 1])) end--;
+      const inlineMath = inline
+        .filter(item => item.start >= base && item.end <= base + end)
+        .map(item => ({
+          math: item.math,
+          start: item.start - base,
+          end: item.end - base,
+        }));
       blocks.push({
+        ...(inlineMath.length ? {inlineMath} : {}),
         kind,
         text: text.slice(0, end),
         level,
         section,
         equations: display,
       });
+      base += end;
       text = text.slice(end);
     }
   }
