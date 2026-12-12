@@ -129,9 +129,6 @@ export function DialogHost() {
         style={styles.fill}
         onPress={closeAsCancel}
         accessible={false}
-        accessibilityElementsHidden
-        importantForAccessibility="no-hide-descendants"
-        aria-hidden
         focusable={false}
         tabIndex={-1}
       >
@@ -147,8 +144,6 @@ export function DialogHost() {
             style={styles.cardWrapper}
             onPress={() => undefined}
             accessible={false}
-            accessibilityElementsHidden
-            importantForAccessibility="no-hide-descendants"
           >
             <Animated.View style={cardStyle}>
               <View
@@ -212,7 +207,11 @@ export function DialogHost() {
           PortalHost 是 AppRoot 的直接子节点，导航容器会吃掉 flex 空间；
           这里必须绝对定位盖住整屏，否则弹层会和页面各占一半高度。
         */}
-        <Content accessibilityLabel={request.title} style={styles.surface}>
+        <Content
+          accessible={false}
+          accessibilityLabel={request.title}
+          style={styles.surface}
+        >
           {layers}
         </Content>
       </Portal>
