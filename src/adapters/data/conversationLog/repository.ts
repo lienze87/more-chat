@@ -1,7 +1,6 @@
 import {strToU8} from 'fflate';
 import {CONVERSATION_LOG} from '../../../config/appConfig';
 import {
-  CONVERSATION_EVENT_VERSION,
   conversationEventSchema,
   conversationIdPattern,
   type ConversationEvent,
@@ -19,13 +18,7 @@ export interface LogCursor {
 
 export interface LogIssue {
   position: number;
-  reason:
-    | 'uncommitted'
-    | 'invalid'
-    | 'order'
-    | 'missing'
-    | 'version'
-    | 'lifecycle';
+  reason: 'uncommitted' | 'invalid' | 'order' | 'missing' | 'lifecycle';
   /** 出问题的分段名；生命周期问题由投影阶段发现，可能没有分段信息。 */
   segment?: string;
   /** 分段内从 1 开始的行号；分段级问题为 0。 */
@@ -45,25 +38,11 @@ function segments(names: string[], id: string): number[] {
     .sort((a, b) => a - b);
 }
 
-interface DecodedLine {
-  event?: ConversationEvent;
-  versionMismatch?: boolean;
-}
-
-function decode(line: string): DecodedLine {
+function decode(line: string): ConversationEvent | undefined {
   try {
-    const value: unknown = JSON.parse(line);
-    if (!value || typeof value !== 'object' || Array.isArray(value)) {
-      return {};
-    }
-    const version = (value as {schemaVersion?: unknown}).schemaVersion;
-    if (typeof version === 'number' && version !== CONVERSATION_EVENT_VERSION) {
-      return {versionMismatch: true};
-    }
-    const parsed = conversationEventSchema.safeParse(value);
-    return parsed.success ? {event: parsed.data} : {};
+    return conversationEventSchema.safeParse(JSON.parse(line)).data;
   } catch {
-    return {};
+    return undefined;
   }
 }
 
@@ -98,7 +77,7 @@ export const conversationLog = {
       texts.set(start, text);
       const newline = text?.indexOf('\n') ?? -1;
       if (!text || newline < 0) continue;
-      const event = decode(text.slice(0, newline)).event;
+      const event = decode(text.slice(0, newline));
       if (
         event?.position === start &&
         event.conversationId === id &&
@@ -149,14 +128,12 @@ export const conversationLog = {
       const tail = lines.pop();
       let invalid = false;
       for (const [index, line] of lines.entries()) {
-        const decoded = decode(line);
-        const event = decoded.event;
+        const event = decode(line);
         const expectedPosition = cursor.position + 1;
         const rootEvent =
           event?.payload.type === 'conversation.cleared' ||
           event?.payload.type === 'conversation.deleted';
         if (
-          decoded.versionMismatch ||
           !event ||
           event.conversationId !== id ||
           event.position !== expectedPosition ||
@@ -165,11 +142,7 @@ export const conversationLog = {
             expectedPosition !== 1)
         ) {
           issues.push({
-            reason: decoded.versionMismatch
-              ? 'version'
-              : event
-                ? 'order'
-                : 'invalid',
+            reason: event ? 'order' : 'invalid',
             position: expectedPosition,
             segment: name,
             line: index + 1,
