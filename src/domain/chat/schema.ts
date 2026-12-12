@@ -1,4 +1,5 @@
 import {z} from 'zod';
+import {readingSchema} from '../reading';
 
 /**
  * 对话投影及其复用字段的运行时定义。
@@ -95,6 +96,7 @@ export const userMessageSchema = baseMessageSchema.extend({
   role: z.literal('user'),
   reminder: z.string(),
   envInfo: z.string(),
+  reading: readingSchema.optional(),
 });
 export type UserMessage = z.infer<typeof userMessageSchema>;
 

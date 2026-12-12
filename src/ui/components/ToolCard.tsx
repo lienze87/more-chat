@@ -27,12 +27,15 @@ export function ToolCard({call, onOpenFile, flush = false}: ToolCardProps) {
   const theme = useTheme();
   const {colors, spacing} = theme;
   const web = isWebTool(call.name);
+  const document = call.name === 'document';
   const failed = call.status === 'failed';
   const running = call.status === 'running';
   const parsed = parseToolArguments(call);
-  const args = parsed
-    ? summarizeParsedArguments(parsed)
-    : call.argumentsText.trim();
+  const args = document
+    ? String(parsed?.query ?? '')
+    : parsed
+      ? summarizeParsedArguments(parsed)
+      : call.argumentsText.trim();
   const path = parsed ? pathFromToolArguments(parsed) : null;
   const webPresentation = web ? presentWebToolCall(call) : undefined;
 
@@ -40,12 +43,16 @@ export function ToolCard({call, onOpenFile, flush = false}: ToolCardProps) {
     <>
       <View style={styles.header}>
         <Icon
-          name={web ? 'globe' : 'tool'}
+          name={document ? 'book' : web ? 'globe' : 'tool'}
           size={theme.iconSize.sm}
           tone="accent"
         />
         <AppText variant="label" numberOfLines={2} style={styles.title}>
-          {web ? webPresentation?.title : call.name || '工具调用'}
+          {document
+            ? '查阅原文'
+            : web
+              ? webPresentation?.title
+              : call.name || '工具调用'}
         </AppText>
         {running ? (
           <ActivityIndicator size="small" color={colors.accent} />
@@ -153,7 +160,7 @@ export function ToolCard({call, onOpenFile, flush = false}: ToolCardProps) {
                 {call.error}
               </AppText>
             ) : null
-          ) : call.result ? (
+          ) : !document && call.result ? (
             <AppText variant="caption" tone="tertiary" numberOfLines={4}>
               {call.result}
             </AppText>
