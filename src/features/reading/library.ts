@@ -44,6 +44,7 @@ export async function loadDocument(
         block.equations = parsed[i].equations;
     });
   }
+  snapshot.bytes ??= strToU8(snapshot.raw).length;
   return snapshot;
 }
 
@@ -51,8 +52,10 @@ export async function importDocument(
   source: string,
   markdown?: string,
   signal?: AbortSignal,
+  budget?: {remaining: number},
 ) {
-  const raw = markdown ?? (await arxivProvider.fetch(source, signal));
+  const raw = markdown ?? (await arxivProvider.fetch(source, signal, budget));
+  if (signal?.aborted) throw new Error('下载已停止。');
   const revision = await documentHash(
     JSON.stringify([READING.parserVersion, source, raw]),
   );
@@ -61,12 +64,14 @@ export async function importDocument(
     blocks.find(block => block.level === 1)?.text ??
     source.split('/').at(-1) ??
     source;
-  const doc = {revision, source, title, blocks};
+  const doc = {revision, source, title, blocks, bytes: strToU8(raw).length};
+  if (signal?.aborted) throw new Error('下载已停止。');
   await readingStorage.set(
     'version:' + revision,
     JSON.stringify({...doc, raw}),
   );
   if (markdown === undefined) await indexPaper(doc, raw);
+  if (signal?.aborted) throw new Error('下载已停止。');
   await readingStorage.set('source:' + source, revision);
   return doc;
 }
@@ -83,12 +88,24 @@ export async function cachedDocument(source: string) {
   }
 }
 
-export async function paper(input: string, signal?: AbortSignal) {
+export async function acquirePaper(
+  input: string,
+  signal?: AbortSignal,
+  budget?: {remaining: number},
+) {
   const source = arxivProvider.resolve(input);
   if (!source) throw new Error('请输入 arXiv 链接或论文编号。');
-  return (
-    (await cachedDocument(source)) ?? importDocument(source, undefined, signal)
-  );
+  const cached = await cachedDocument(source);
+  if (signal?.aborted) throw new Error('下载已停止。');
+  if (cached) return {doc: cached, status: 'cached' as const};
+  if (budget && budget.remaining <= 0)
+    throw new Error('本次回答已达到累计下载大小上限。');
+  const doc = await importDocument(source, undefined, signal, budget);
+  return {doc, status: 'downloaded' as const};
+}
+
+export async function paper(input: string, signal?: AbortSignal) {
+  return (await acquirePaper(input, signal)).doc;
 }
 
 const paperIndex = z.object({
@@ -102,7 +119,7 @@ const paperIndex = z.object({
 async function indexPaper(doc: DocumentSnapshot, raw: string) {
   const entry = {
     title: doc.title,
-    bytes: strToU8(raw).length,
+    bytes: doc.bytes ?? strToU8(raw).length,
     sections: doc.blocks.flatMap((block, first) =>
       block.kind === 'heading' ? [{first, title: block.section}] : [],
     ),

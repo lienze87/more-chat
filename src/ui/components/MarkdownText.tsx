@@ -25,7 +25,7 @@ import type {Theme} from '../theme/tokens';
 
 interface MarkdownTextProps {
   content: string;
-  references?: Map<number, () => void>;
+  references?: Map<string, () => void>;
   annotations?: CitationAnnotation[];
   /** 点击带完整根目录的应用内文件路径时打开预览。 */
   onOpenPath?: (path: string) => void;
@@ -65,7 +65,7 @@ const scrollCode =
 const createRules = (
   citationColor: string,
   onOpenPath?: (path: string) => void,
-  references?: Map<number, () => void>,
+  references?: Map<string, () => void>,
 ): RenderRules => ({
   body: (node, children, parents, styles) =>
     renderRules.body!({...node, key: 'body'}, children, parents, styles),
@@ -112,8 +112,7 @@ const createRules = (
   ) => {
     const href = node.attributes?.href;
     if (href?.startsWith('morechat-ref:')) {
-      const id = /^morechat-ref:b(\d+)$/.exec(href);
-      const jump = id && references?.get(Number(id[1]));
+      const jump = references?.get(href.slice('morechat-ref:'.length));
       if (!jump) return <Text key={node.key}>{children}</Text>;
       return (
         <Text

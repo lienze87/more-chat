@@ -25,7 +25,9 @@ import {
 
 interface AssistantMessageViewProps {
   message: AssistantMessage;
-  references?: Map<number, () => void>;
+  references?: Map<string, () => void>;
+  onOpenRevision?: (revision: string) => void;
+  onOpenLibrary?: () => void;
   isStreaming: boolean;
   onRegenerate: () => void;
   /** 点击回复里的本地路径时打开文件预览。 */
@@ -60,6 +62,8 @@ function renderProcessStep(
 export function AssistantMessageView({
   message,
   references,
+  onOpenRevision,
+  onOpenLibrary,
   isStreaming,
   onRegenerate,
   onOpenFile,
@@ -143,6 +147,8 @@ export function AssistantMessageView({
               key={`client-tool-${block.call.id}-${index}`}
               call={block.call}
               onOpenFile={onOpenFile}
+              onOpenRevision={onOpenRevision}
+              onOpenLibrary={onOpenLibrary}
             />
           );
         }

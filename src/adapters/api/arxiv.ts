@@ -9,7 +9,11 @@ function paperUrl(input: string) {
   return match ? 'https://arxiv.org/html/' + match[1].toLowerCase() : undefined;
 }
 
-async function downloadPaper(source: string, signal?: AbortSignal) {
+async function downloadPaper(
+  source: string,
+  signal?: AbortSignal,
+  budget?: {remaining: number},
+) {
   if (paperUrl(source) !== source) throw new Error('请提供有效的 arXiv 链接。');
   const controller = new AbortController();
   const abort = () => controller.abort();
@@ -39,6 +43,14 @@ async function downloadPaper(source: string, signal?: AbortSignal) {
       const {value, done} = await reader.read();
       if (done) break;
       size += value.byteLength;
+      if (budget) {
+        const remainingBeforeChunk = budget.remaining;
+        budget.remaining = Math.max(0, budget.remaining - value.byteLength);
+        if (value.byteLength > remainingBeforeChunk) {
+          await reader.cancel();
+          throw new Error('本次回答已达到累计下载大小上限。');
+        }
+      }
       if (size > READING.maxBytes) {
         await reader.cancel();
         throw new Error('论文超过导入大小上限。');
@@ -46,6 +58,12 @@ async function downloadPaper(source: string, signal?: AbortSignal) {
       content += decoder.decode(value, {stream: true});
     }
     return content + decoder.decode();
+  } catch (error) {
+    if (controller.signal.aborted)
+      throw new Error(signal?.aborted ? '下载已停止。' : '下载超时，请重试。', {
+        cause: error,
+      });
+    throw error;
   } finally {
     clearTimeout(timeout);
     signal?.removeEventListener('abort', abort);

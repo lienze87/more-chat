@@ -7,6 +7,9 @@ import {
   summarizeParsedArguments,
 } from '../../domain/chat/toolCall';
 import {pathFromToolArguments} from '../../features/extensions/filePaths';
+import {downloadReceipt} from '../../features/reading/download';
+import {formatFileSize} from '../../utils/fileMeta';
+import {Button} from '../primitives/Button';
 import {hostOf} from '../../utils/url';
 import {useTheme} from '../theme/ThemeProvider';
 import {AppText} from '../primitives/AppText';
@@ -17,15 +20,25 @@ import {isWebTool, presentWebToolCall} from './webToolPresentation';
 
 export interface ToolCardProps {
   call: ClientToolCall;
+  onOpenRevision?: (revision: string) => void;
+  onOpenLibrary?: () => void;
   onOpenFile?: (path: string) => void;
   /** 由外层折叠容器提供底色与分割线时使用。 */
   flush?: boolean;
 }
 
 /** 客户端工具与网页工具共用一张卡片：框架、状态、路径和来源展示一致。 */
-export function ToolCard({call, onOpenFile, flush = false}: ToolCardProps) {
+export function ToolCard({
+  call,
+  onOpenFile,
+  onOpenRevision,
+  onOpenLibrary,
+  flush = false,
+}: ToolCardProps) {
   const theme = useTheme();
   const {colors, spacing} = theme;
+  const receipt = downloadReceipt(call);
+  const download = call.name === 'download';
   const web = isWebTool(call.name);
   const document = call.name === 'document';
   const failed = call.status === 'failed';
@@ -43,16 +56,24 @@ export function ToolCard({call, onOpenFile, flush = false}: ToolCardProps) {
     <>
       <View style={styles.header}>
         <Icon
-          name={document ? 'book' : web ? 'globe' : 'tool'}
+          name={
+            download ? 'download' : document ? 'book' : web ? 'globe' : 'tool'
+          }
           size={theme.iconSize.sm}
           tone="accent"
         />
         <AppText variant="label" numberOfLines={2} style={styles.title}>
-          {document
-            ? '查阅原文'
-            : web
-              ? webPresentation?.title
-              : call.name || '工具调用'}
+          {download
+            ? receipt
+              ? receipt.status === 'cached'
+                ? '已在阅读资料库'
+                : '已保存到阅读资料库'
+              : '下载论文'
+            : document
+              ? '查阅原文'
+              : web
+                ? webPresentation?.title
+                : call.name || '工具调用'}
         </AppText>
         {running ? (
           <ActivityIndicator size="small" color={colors.accent} />
@@ -63,7 +84,34 @@ export function ToolCard({call, onOpenFile, flush = false}: ToolCardProps) {
         )}
       </View>
 
-      {web ? (
+      {receipt ? (
+        <>
+          <AppText>{receipt.title}</AppText>
+          <AppText variant="footnote" tone="secondary">
+            {receipt.document_id + ' · HTML · ' + formatFileSize(receipt.size)}
+          </AppText>
+          <View style={{flexDirection: 'row', flexWrap: 'wrap'}}>
+            {onOpenRevision ? (
+              <Button
+                label="打开原文"
+                testID="download-open"
+                size="sm"
+                variant="plain"
+                onPress={() => onOpenRevision(receipt.revision_id)}
+              />
+            ) : null}
+            {onOpenLibrary ? (
+              <Button
+                label="查看资料库"
+                testID="download-library"
+                size="sm"
+                variant="plain"
+                onPress={onOpenLibrary}
+              />
+            ) : null}
+          </View>
+        </>
+      ) : web ? (
         <>
           {webPresentation?.detail ? (
             <AppText variant="caption" tone="secondary" numberOfLines={2}>

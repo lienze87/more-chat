@@ -518,6 +518,7 @@ async function runCompletion(params: {
   const skills = await useSkillsStore.getState().refresh();
   const lastMessage = params.requestConversation.messages.at(-1);
   const clientTools = createClientTools(skills, modelSupportsImages(model), {
+    messages: params.requestConversation.messages,
     reading: lastMessage?.role === 'user' ? lastMessage.reading : undefined,
     enabledWebTools: new Set(
       enabledWebToolCapabilities(settings).map(capability => capability.tool),

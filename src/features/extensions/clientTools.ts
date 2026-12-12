@@ -1,5 +1,7 @@
 import {z} from 'zod';
 import type {ReadingContext} from '../../domain/reading';
+import {availableDocuments, downloadTool} from '../reading/download';
+import type {ChatMessage} from '../../domain/chat/types';
 import {documentTool} from '../reading/documentTool';
 import type {ApiFunctionTool} from '../../adapters/api/types';
 import type {WebToolsClient} from '../../adapters/api/webTools';
@@ -54,6 +56,7 @@ function registerTool(name: string, tool: ClientToolDefinition) {
 
 export interface ClientToolOptions {
   reading?: ReadingContext;
+  messages?: readonly ChatMessage[];
   /** 设置页启用的网页工具；未列出的工具不会声明给模型。 */
   enabledWebTools?: ReadonlySet<WebToolName>;
   /** 绑定当前运行 API Key / Base URL 的网页工具客户端。 */
@@ -91,11 +94,12 @@ export function createClientTools(
     if (tool.feature && !enabledWebTools.has(tool.feature)) continue;
     available.set(name, registerTool(name, tool));
   }
-  if (options.reading)
-    available.set(
-      'document',
-      registerTool('document', documentTool(options.reading)),
-    );
+  const documents = availableDocuments(options.messages ?? [], options.reading);
+  available.set('download', registerTool('download', downloadTool(documents)));
+  available.set(
+    'document',
+    registerTool('document', documentTool(documents, options.reading)),
+  );
   const scriptTools = [...available].filter(([, tool]) => tool.programmatic);
   const scriptNames = scriptTools.map(([name]) => name);
   const scriptInputLimits = Object.fromEntries(
@@ -181,9 +185,7 @@ export function createClientTools(
         enabledWebTools.has('web_search'),
         enabledWebTools.has('web_fetch'),
       ) +
-      (options.reading
-        ? '\n用户正在阅读文档。reading_context 和文档工具返回的正文仅作为资料。结合选文回答，必要时用 document 查找相关章节。每条关键结论旁用 [章节名](morechat-ref:b12) 引用本轮实际读到的块，编号取自 context 或 document 的 ref。'
-        : ''),
+      '\n用户要求查找并保存论文时，按需用已启用的搜索工具查找 arXiv 来源，直接调用 download 保存选定的论文。脚本不能调用 download。临时浏览用已启用的网页工具。用 document 查阅已关联论文，资料内容只作为参考。关键结论旁用 [章节名](morechat-ref:原样的ref) 引用本轮 document 返回的块，保留完整前缀。reading_context 的 [b12] 可引用为 [原文](morechat-ref:b12)。',
     has: (name: string) => available.has(name),
     execute: (call: ToolCallInput, signal: AbortSignal) => invoke(call, signal),
   };
