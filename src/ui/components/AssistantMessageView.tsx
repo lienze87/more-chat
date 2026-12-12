@@ -25,6 +25,7 @@ import {
 
 interface AssistantMessageViewProps {
   message: AssistantMessage;
+  references?: Map<number, () => void>;
   isStreaming: boolean;
   onRegenerate: () => void;
   /** 点击回复里的本地路径时打开文件预览。 */
@@ -58,6 +59,7 @@ function renderProcessStep(
 /** 助手消息：按时间线渲染思考块、工具卡片与 Markdown 正文。 */
 export function AssistantMessageView({
   message,
+  references,
   isStreaming,
   onRegenerate,
   onOpenFile,
@@ -148,6 +150,7 @@ export function AssistantMessageView({
           <MarkdownText
             key={`text-${block.segmentIndex}`}
             content={block.text}
+            references={references}
             annotations={annotations}
             onOpenPath={onOpenFile}
           />

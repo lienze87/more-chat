@@ -19,6 +19,7 @@ interface ChatComposerProps {
   onSend: () => void;
   onStop: () => void;
   streaming: boolean;
+  onFocus?: () => void;
   bottomInset: number;
 }
 
@@ -33,6 +34,7 @@ export function ChatComposer({
   onSend,
   onStop,
   streaming,
+  onFocus,
   bottomInset,
 }: ChatComposerProps) {
   const theme = useTheme();
@@ -114,7 +116,10 @@ export function ChatComposer({
                 setInputWidth(event.nativeEvent.layout.width);
               }
             }}
-            onFocus={() => setFocused(true)}
+            onFocus={() => {
+              setFocused(true);
+              onFocus?.();
+            }}
             onBlur={() => setFocused(false)}
             placeholder="输入消息…"
             placeholderTextColor={colors.textTertiary}
