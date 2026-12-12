@@ -245,7 +245,7 @@ export function removeConversationHistory(
   });
 }
 
-/** 清空全部会话日志，包括界面上不可见的损坏或旧版本日志。 */
+/** 清空全部会话日志，包括界面上不可见的损坏日志。 */
 export function removeAllConversationData(): Promise<void> {
   return enqueue(async () => {
     await requireWriter();
@@ -267,14 +267,6 @@ async function restoreSession(
   const facts = await readFacts(id);
   const first = facts.events[0];
   const deleted = first?.payload.type === 'conversation.deleted';
-  if (!deleted && facts.issues.some(issue => issue.reason === 'version')) {
-    // 版本不匹配的日志无法投影，直接丢弃，避免会话永久 blocked。
-    if (!writable) {
-      return {error: '存在不兼容的旧版本对话日志，当前页面无法清理。'};
-    }
-    await conversationLog.remove(id);
-    return {error: '已丢弃不兼容的旧版本对话日志。'};
-  }
   if (!facts.projection.conversation) {
     // 删除标记或纯未提交尾部可以直接清理；其余空日志保留原始分段并列出空会话，
     // 避免误删可能仍可恢复的后续分段。

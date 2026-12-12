@@ -27,8 +27,7 @@
 - `run.started` 提交成功后发起生成。流式增量按批提交后显示，工具开始事件提交后
   执行，工具结果提交后继续下一轮。原生写入完成以文件 API 返回并关闭句柄为准。
 - Web 用 Web Locks 分配写入权。未拿到锁或浏览器缺少 Web Locks 的页面以只读方式启动。
-- 事件日志只写入并读取版本 1。启动时遇到不支持的 `schemaVersion` 会直接丢弃该
-  会话日志，而不是标记为损坏。
+- 事件日志只写入并读取版本 1。所有未通过当前事件校验的记录统一记为 `invalid`。
 
 标题只由 `conversation.title.updated` 回显，不从用户正文或助手消息推导。
 首轮发送先提交兜底标题，模型返回 `delta.title` 后提交自动标题，手动重命名提交用户标题。
@@ -60,9 +59,8 @@
 
 ## 读取问题
 
-读取问题的 `reason` 包括 `missing`、`uncommitted`、`invalid`、`order`、`version` 和
-`lifecycle`，依次表示分段不可读、尾部未提交、事件无效、位置或归属不一致、
-`schemaVersion` 不支持及生命周期冲突；问题会尽量带上 `segment` 和 `line` 便于定位，
+读取问题的 `reason` 包括 `missing`、`uncommitted`、`invalid`、`order` 和
+`lifecycle`，依次表示分段不可读、尾部未提交、事件无效、位置或归属不一致及生命周期冲突；问题会尽量带上 `segment` 和 `line` 便于定位，
 `lifecycle` 可能没有分段信息。
 
 ## 验证

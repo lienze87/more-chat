@@ -346,7 +346,7 @@ it('removes every log segment on clear-all, including undeclared ids', async () 
   });
 });
 
-it('discards logs written by an unsupported schema version', async () => {
+it('handles invalid schema versions like other unreadable logs', async () => {
   const {id} = await start();
   const name = [...files.keys()][0];
   files.set(
@@ -362,9 +362,9 @@ it('discards logs written by an unsupported schema version', async () => {
 
   await store().hydrate();
 
-  expect(files.size).toBe(0);
-  expect(store().conversations).toEqual([]);
-  expect(store().storageError).toContain('旧版本');
+  expect(files.has(name)).toBe(true);
+  expect(store().conversations).toMatchObject([{id, title: '无法读取的对话'}]);
+  expect(store().storageError).toContain('无法读取');
 });
 
 it.each([true, false])(

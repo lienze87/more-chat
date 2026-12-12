@@ -173,7 +173,7 @@ it('reports unsupported schema versions and can remove the whole conversation', 
 
   expect(log.events).toEqual([]);
   expect(log.issues).toEqual([
-    {reason: 'version', position: 1, segment: segment(1), line: 1},
+    {reason: 'invalid', position: 1, segment: segment(1), line: 1},
   ]);
 
   await conversationLog.remove(id);
