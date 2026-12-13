@@ -41,7 +41,9 @@ export const READING = {
   wideWidth: 900,
   panelRatio: 0.2,
   scroll: {collapsePx: 32, expandPx: 64, reversalPx: 8, cooldownMs: 300},
-  parserVersion: 1,
+  parserVersion: 2,
+  mathMaxExpand: 500,
+  mathMaxSize: 20,
 } as const;
 
 export const MAX_INPUT_LENGTH = 8000;

@@ -1,3 +1,4 @@
+import {moveLocalSource} from '../reading/localSources';
 import {fileStorage} from '../../adapters/files/fileStorage';
 import {listSkillPaths as listStoredSkillPaths} from '../../adapters/files/skillFiles';
 import {listWorkspacePaths} from '../../adapters/files/workspaceFiles';
@@ -64,10 +65,12 @@ export function createWorkspacePort({
     },
     async remove(path) {
       await fileStorage.remove(path);
+      await moveLocalSource(path);
       await notify([path]);
     },
     async rename(from, to, overwrite) {
       await fileStorage.rename(from, to, overwrite);
+      await moveLocalSource(from, to);
       await notify([from, to]);
     },
     stat: path => fileStorage.stat(path),

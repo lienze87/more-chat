@@ -1,5 +1,8 @@
 import {READING} from '../../src/config/appConfig';
-import {parseDocument} from '../../src/features/reading/parseDocument';
+import {
+  analysisParts,
+  parseDocument,
+} from '../../src/features/reading/parseDocument';
 
 const root =
   '<math alttext="\\sqrt{d_{k}}"><msqrt><msub><mi>d</mi><mi>k</mi></msub></msqrt></math>';
@@ -57,4 +60,25 @@ it('arXiv 插图复用图注坐标，限制到当前论文并保留宽高比', (
   expect(
     parseDocument('![alt](https://example.org/a.jpg)', true)[0].images,
   ).toBeUndefined();
+});
+
+it('TeX 支持行内、块级和根式，代码和货币不参与排版', () => {
+  const blocks = parseDocument(
+    '😀 $d_k$ 和 \\(\\sqrt{x}\\)\n\n$$x^2$$\n\n$5 和 $10\n\n~~~\n  $d_k$\n\n~~~',
+    true,
+  );
+  expect(
+    blocks[0].inlineMath?.map(m => blocks[0].text.slice(m.start, m.end)),
+  ).toEqual(['$d_k$', '\\(\\sqrt{x}\\)']);
+  expect(blocks[1]).toMatchObject({kind: 'formula', text: '$$x^2$$'});
+  expect(blocks[1].equations).toHaveLength(1);
+  expect(blocks[2].inlineMath).toBeUndefined();
+  expect(blocks[3].text).toBe('  $d_k$\n');
+  expect(blocks[3].inlineMath).toBeUndefined();
+});
+
+it('生成内容保留行内代码，重复公式只在正文排版', () => {
+  const parts = analysisParts('`$x$` and $x$');
+  expect(parts?.[0]).toBe('`$x$` and ');
+  expect(parts?.[1]).toMatchObject({source: '$x$', display: false});
 });

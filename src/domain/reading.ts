@@ -35,6 +35,13 @@ export interface ReadingBlock {
   images?: ReadingImage[];
   trailingImages?: ReadingImage[];
   equations?: MathNode[];
+  spans?: {
+    start: number;
+    end: number;
+    tag: string;
+    file?: string;
+    url?: string;
+  }[];
   inlineMath?: {start: number; end: number; math: MathNode}[];
   kind:
     | 'heading'

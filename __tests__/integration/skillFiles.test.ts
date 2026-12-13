@@ -1,3 +1,10 @@
+import {
+  prepareMarkdown,
+  loadDocument,
+  savePosition,
+  loadPosition,
+} from '../../src/features/reading/library';
+import {createWorkspacePort} from '../../src/features/extensions/workspacePort';
 import {fileStorage} from '../../src/adapters/files/fileStorage';
 import {FILE_LIMITS, JAVASCRIPT_LIMITS} from '../../src/config/appConfig';
 import type {ClientToolCall} from '../../src/domain/chat/types';
@@ -5,6 +12,20 @@ import {FileToolError} from '../../src/features/extensions/fileToolError';
 import {createClientTools} from '../../src/features/extensions/clientTools';
 import {useSkillsStore} from '../../src/features/extensions/skillsStore';
 
+jest.mock('../../src/adapters/data/documentHash', () => ({
+  documentHash: async (raw: string) =>
+    require('node:crypto').createHash('sha256').update(raw).digest('hex'),
+}));
+const mockStorage = new Map<string, string>();
+jest.mock('../../src/adapters/data/readingStorage', () => ({
+  readingStorage: {
+    keys: async () => [...mockStorage.keys()],
+    get: async (key: string) => mockStorage.get(key),
+    set: async (key: string, value: string) => mockStorage.set(key, value),
+    update: async (key: string, change: (prev: string | null) => string) =>
+      mockStorage.set(key, change(mockStorage.get(key) ?? null)),
+  },
+}));
 jest.mock('../../src/adapters/files/fileStorage', () => {
   const files = new Map<string, string>();
   return {
@@ -783,4 +804,47 @@ it('cancels a script save while waiting to check the workspace', async () => {
     finishList?.([]);
     jest.restoreAllMocks();
   }
+});
+
+it('工作区改名和覆盖沿用来源版本，历史快照独立，旧路径可重用', async () => {
+  const port = createWorkspacePort();
+  const a = 'workspace/a.md',
+    b = 'workspace/b.md';
+  const raw = '# same';
+  await port.write(a, raw);
+  await port.write(b, raw);
+  const original = await (await prepareMarkdown(a, raw)).accept();
+  const replaced = await (await prepareMarkdown(b, raw)).accept();
+  expect(replaced.revision).not.toBe(original.revision);
+  await savePosition(original.revision, {first: 0, last: 0, fraction: 0.5});
+  const {execute} = createClientTools([], true);
+  await execute(call('move_path', {from: a, to: b, overwrite: true}), signal);
+  const moved = await prepareMarkdown(b, raw);
+  expect(moved.current?.revision).toBe(original.revision);
+  expect(moved.doc.revision).toBe(original.revision);
+  expect((await loadDocument(original.revision)).source).toBe(b);
+  expect((await loadPosition(moved.doc.revision)).fraction).toBe(0.5);
+  expect((await loadDocument(replaced.revision)).title).toBe('same');
+  await port.write(a, raw);
+  expect((await prepareMarkdown(a, raw)).current).toBeUndefined();
+  await port.remove(b);
+  expect((await prepareMarkdown(b, raw)).current).toBeUndefined();
+});
+it('旧版路径指针在改名后仍能按原始代码偏移回放', async () => {
+  const a = 'workspace/old.md',
+    b = 'workspace/renamed.md';
+  const raw = '~~~\n  abc\n~~~';
+  await fileStorage.write(a, raw);
+  mockStorage.set('source:' + a, 'legacy');
+  mockStorage.set(
+    'version:legacy',
+    JSON.stringify({revision: 'legacy', source: a, raw}),
+  );
+  await createWorkspacePort().rename(a, b, false);
+  const candidate = await prepareMarkdown(b, raw);
+  expect(candidate.current?.blocks[0].text).toBe('abc');
+  expect(candidate.doc.blocks[0].text).toBe('  abc');
+  expect((await prepareMarkdown(b, raw)).current?.revision).toBe('legacy');
+  await candidate.accept();
+  expect((await loadDocument('legacy')).blocks[0].text).toBe('abc');
 });

@@ -1,3 +1,9 @@
+import {markdown as markdownParser} from './math';
+import {
+  imageMimeType,
+  localFilePathFromHref,
+  toLocalFileLink,
+} from '../extensions/filePaths';
 import MarkdownIt from 'markdown-it';
 import {parseFragment, type DefaultTreeAdapterTypes} from 'parse5';
 import {READING} from '../../config/appConfig';
@@ -56,25 +62,43 @@ function equations(node: Node): MathNode[] {
 
 type InlineSource = {start: number; text: string; node: Element};
 
-function plainText(node: Node, inline?: InlineSource[], offset = 0): string {
+function plainText(
+  node: Node,
+  inline?: InlineSource[],
+  offset = 0,
+  version: number = READING.parserVersion,
+): string {
   if (inline && 'tagName' in node && node.tagName === 'math') {
-    const text = plainText(node);
+    const text = plainText(node, undefined, 0, version);
     inline.push({start: offset, text, node});
     return text;
   }
   if ('value' in node) return node.value;
   if (!('tagName' in node) || skip.has(node.tagName)) return '';
   if (node.tagName === 'math' && attribute(node, 'alttext')) {
-    return attribute(node, 'alttext')!
+    const alt = attribute(node, 'alttext')!;
+    if (
+      version >= 2 &&
+      (alt.startsWith('$') || alt.startsWith('\\[') || alt.startsWith('\\('))
+    )
+      return alt;
+    return alt
       .replace(/\\(?:mathrm|text|operatorname|mathbf)\{([^{}]*)\}/g, '$1')
-      .replace(/\\sqrt\{(d_\{k\})\}/g, '√$1')
+      .replace(
+        version === 1
+          ? /\\sqrt\{(d_\{k\})\}/g
+          : /\\sqrt\{(\w+(?:_\{\w+\})?)\}/g,
+        '√$1',
+      )
       .replace(/_\{(\w+)\}/g, '_$1');
   }
   if (node.tagName === 'br') return '\n';
   if (node.tagName === 'img') return attribute(node, 'alt') ?? '';
   let text = '';
   for (const child of node.childNodes)
-    text += plainText(child, inline, offset + text.length);
+    text += plainText(child, inline, offset + text.length, version);
+  if (inline && ['a', 'em', 'strong', 'code', 's'].includes(node.tagName))
+    inline.push({start: offset, text, node});
   if (node.tagName === 'tr') return text.trim() + '\n';
   if (node.tagName === 'td' || node.tagName === 'th') return text.trim() + '\t';
   return text;
@@ -145,8 +169,17 @@ function paperImage(node: Element, source: string): ReadingImage | undefined {
   }
 }
 
-export function parseDocument(raw: string, markdown: boolean, paperUrl = '') {
-  const html = markdown ? new MarkdownIt({html: false}).render(raw) : raw;
+export function parseDocument(
+  raw: string,
+  markdown: boolean,
+  paperUrl = '',
+  version: number = READING.parserVersion,
+) {
+  const html = markdown
+    ? (version === 1 ? new MarkdownIt({html: false}) : markdownParser).render(
+        raw,
+      )
+    : raw;
   const root = parseFragment(html);
   const body = markdown ? root : article(root.childNodes);
   if (!body) throw new Error('没有找到论文正文，请检查原文链接。');
@@ -156,6 +189,15 @@ export function parseDocument(raw: string, markdown: boolean, paperUrl = '') {
   function collectImages(node: Node) {
     if (!('tagName' in node) || skip.has(node.tagName)) return;
     if (node.tagName === 'img') {
+      if (markdown) {
+        const src = localFilePathFromHref(
+          attribute(node, 'src') ?? '',
+          paperUrl,
+        );
+        if (src && imageMimeType(src))
+          pending.push({src, alt: attribute(node, 'alt') || src});
+        return;
+      }
       const image = paperImage(node, paperUrl);
       if (image) pending.push(image);
     } else node.childNodes.forEach(collectImages);
@@ -177,8 +219,17 @@ export function parseDocument(raw: string, markdown: boolean, paperUrl = '') {
         blocks.push({text: authors.join(' · '), kind: 'caption', section});
       return;
     }
-    const kind = blockType(node);
-    if (!markdown && (kind || node.tagName === 'img')) collectImages(node);
+    let kind = blockType(node);
+    if (markdown && kind === 'paragraph' && node.childNodes.length === 1) {
+      const only = node.childNodes[0];
+      if (
+        'tagName' in only &&
+        only.tagName === 'math' &&
+        attribute(only, 'display') === 'block'
+      )
+        kind = 'formula';
+    }
+    if (kind || node.tagName === 'img') collectImages(node);
     if (!kind) {
       node.childNodes.forEach(visit);
       return;
@@ -189,11 +240,18 @@ export function parseDocument(raw: string, markdown: boolean, paperUrl = '') {
       kind === 'formula' || kind === 'code' || kind === 'table'
         ? undefined
         : sources,
+      0,
+      version,
     );
-    let text = rawText.trim();
+    let text =
+      kind === 'code' && version >= 2
+        ? rawText.replace(/\n$/, '')
+        : rawText.trim();
     if (kind === 'table' || kind === 'formula')
       text = text.replace(/ *\n\s*/g, '\n');
     else if (kind !== 'code') text = text.replace(/\s+/g, ' ');
+    if (!text && markdown && version >= 2 && pending.length)
+      text = pending[0].alt;
     if (!text) return;
     const level = kind === 'heading' ? Number(node.tagName[1]) : undefined;
     if (level) section = text.slice(0, 200);
@@ -202,6 +260,7 @@ export function parseDocument(raw: string, markdown: boolean, paperUrl = '') {
         ? equations(node)
         : undefined;
     // 仅附加排版信息，索引始终基于原有空白归一化后的 UTF-16 文本。
+    const spans: NonNullable<ReadingBlock['spans']> = [];
     const inline = sources.flatMap(source => {
       const value = source.text.trim().replace(/\s+/g, ' ');
       const start = rawText
@@ -211,6 +270,26 @@ export function parseDocument(raw: string, markdown: boolean, paperUrl = '') {
         )
         .trimStart()
         .replace(/\s+/g, ' ').length;
+      if (source.node.tagName !== 'math') {
+        if (!value || !text.startsWith(value, start)) return [];
+        const href = attribute(source.node, 'href');
+        const file = markdown
+          ? href
+            ? localFilePathFromHref(href, paperUrl)
+            : source.node.tagName === 'code'
+              ? toLocalFileLink(value, paperUrl)
+              : null
+          : null;
+        const url = href && /^https?:\/\//i.test(href) ? href : undefined;
+        spans.push({
+          start,
+          end: start + value.length,
+          tag: source.node.tagName,
+          file: file ?? undefined,
+          url,
+        });
+        return [];
+      }
       const math = equations(source.node)[0];
       if (
         !value ||
@@ -226,6 +305,19 @@ export function parseDocument(raw: string, markdown: boolean, paperUrl = '') {
     while (text) {
       let end = Math.min(text.length, READING.blockChars);
       if (end < text.length && /[\ud800-\udbff]/.test(text[end - 1])) end--;
+      const crossing = inline.find(
+        m => m.start > base && m.start < base + end && m.end > base + end,
+      );
+      if (crossing && version >= 2) end = crossing.start - base;
+      const fragments = spans
+        .filter(m => m.start < base + end && m.end > base)
+        .map(m => ({
+          tag: m.tag,
+          file: m.file,
+          url: m.url,
+          start: Math.max(0, m.start - base),
+          end: Math.min(end, m.end - base),
+        }));
       const inlineMath = inline
         .filter(item => item.start >= base && item.end <= base + end)
         .map(item => ({
@@ -234,6 +326,7 @@ export function parseDocument(raw: string, markdown: boolean, paperUrl = '') {
           end: item.end - base,
         }));
       blocks.push({
+        ...(fragments.length ? {spans: fragments} : {}),
         ...(pending.length ? {images: pending} : {}),
         ...(inlineMath.length ? {inlineMath} : {}),
         kind,
@@ -253,4 +346,32 @@ export function parseDocument(raw: string, markdown: boolean, paperUrl = '') {
   const titleIndex = blocks.findIndex(block => block.level === 1);
   if (!markdown && titleIndex > 0) blocks.push(...blocks.splice(0, titleIndex));
   return blocks;
+}
+
+export function analysisParts(text: string) {
+  if (!/[$\\]/.test(text)) return;
+  const parts: (string | {math: MathNode; source: string; display: boolean})[] =
+    [];
+  let cursor = 0;
+  for (const token of markdownParser.parseInline(text, {})[0].children ?? []) {
+    if (token.type !== 'tex') continue;
+    const start: number = token.meta.start;
+    if (start < cursor || !text.startsWith(token.content, start)) continue;
+    const html = markdownParser.renderer.renderInline(
+      [token],
+      markdownParser.options,
+      {},
+    );
+    const math = parseFragment(html).childNodes.flatMap(equations)[0];
+    if (!math) continue;
+    parts.push(text.slice(cursor, start), {
+      math,
+      source: token.content,
+      display: html.includes('display="block"'),
+    });
+    cursor = start + token.content.length;
+  }
+  if (!cursor) return;
+  parts.push(text.slice(cursor));
+  return parts;
 }
