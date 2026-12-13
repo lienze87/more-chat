@@ -76,7 +76,7 @@ test('跨章节选文提问、引用往返和恢复阅读', async ({page}) => {
     );
   });
   await page.getByTestId('reader-解释').click();
-  const citation = page.getByText('方法章节', {exact: true});
+  const citation = page.getByText('§ Definition', {exact: true});
   await expect(citation).toBeVisible();
   expect(sent).toContain('is attention?\\nSecond');
   await citation.click();
