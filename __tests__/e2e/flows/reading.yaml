@@ -27,6 +27,13 @@ tags:
     id: 'reader-navigation'
 - assertVisible:
     id: 'reader-preview'
+- tapOn:
+    id: 'reader-display'
+- tapOn: '解析与总结'
+- tapOn: '批量处理'
+- tapOn: '分段解析本节'
+- assertVisible: '开始处理'
+- tapOn: '取消'
 - takeScreenshot: reading-default
 - swipe:
     start: 50%, 62%
