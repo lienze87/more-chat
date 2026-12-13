@@ -79,7 +79,9 @@ test('跨段批注、重叠选文、离线重开与编辑删除', async ({page})
   await page.reload();
   await open();
   await frame.getByText('Alpha', {exact: true}).click();
-  await expect(page.getByText('编辑', {exact: true})).toHaveCount(2);
+  await expect(page.getByTestId('annotation-more')).toHaveCount(2);
+  await expect(page.getByText('编辑', {exact: true})).toHaveCount(0);
+  await page.getByTestId('annotation-more').first().click();
   await page.getByText('编辑', {exact: true}).first().click();
   await page.getByTestId('annotation-text').fill('改过的批注');
   await page.getByTestId('annotation-save').click();
@@ -92,6 +94,7 @@ test('跨段批注、重叠选文、离线重开与编辑删除', async ({page})
   await expect(note).toHaveCount(1);
   await expect(note).toBeHidden();
   await page.getByTestId('reader-marks').click();
+  await page.getByTestId('annotation-filters').click();
   await page.getByRole('button', {name: '折叠', exact: true}).click();
   await page.getByTestId('page-back').last().click();
   await expect(note.getByText('改过的批注')).toBeHidden();
@@ -106,6 +109,7 @@ test('跨段批注、重叠选文、离线重开与编辑删除', async ({page})
   await page.getByRole('button', {name: '全部', exact: true}).click();
   await filters.click();
   await page.getByTestId('annotation-search').fill('改过');
+  await page.getByTestId('annotation-more').click();
   await page.getByText('删除', {exact: true}).click();
   await page.getByText('确认删除', {exact: true}).click();
   await expect(frame.locator('mark')).toHaveText(['Alpha']);
@@ -175,6 +179,7 @@ test('AI 批量标注后用户修改一条，撤销保留修改', async ({page})
     '批注Beta',
   ]);
   await page.getByTestId('group-view').click();
+  await page.getByTestId('annotation-more').first().click();
   await page.getByText('编辑', {exact: true}).first().click();
   await page.getByTestId('annotation-text').fill('用户编辑');
   await page.getByTestId('annotation-save').click();

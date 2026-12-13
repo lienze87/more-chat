@@ -26,6 +26,7 @@ import {Divider} from '../../primitives/Divider';
 import {PageHeader, Screen, ContentColumn} from '../../primitives/Screen';
 import {SegmentedControl} from '../../primitives/SegmentedControl';
 import {SearchField} from '../../primitives/SearchField';
+import {IconButton} from '../../primitives/IconButton';
 import {Icon} from '../../primitives/Icon';
 import {webPointer} from '../../primitives/interaction';
 import {TextField} from '../../primitives/TextField';
@@ -99,7 +100,7 @@ export function Palette({
 
 export function AnnotationPanel({reader}: {reader: Reader}) {
   const {doc, sheet, marks} = reader;
-  const {spacing, radius, colors: theme} = useTheme();
+  const {spacing, radius, controlSize, colors: theme} = useTheme();
   const [edit, setEdit] = useState<Mark>();
   const [color, setColor] = useState(reader.markColor);
   const [text, setText] = useState('');
@@ -110,6 +111,7 @@ export function AnnotationPanel({reader}: {reader: Reader}) {
   const [filter, setFilter] = useState<MarkColor>();
   const [error, setError] = useState('');
   const [busy, setBusy] = useState(false);
+  const [more, setMore] = useState<string>();
   const [removing, setRemoving] = useState<string>();
   if (!sheet || !doc) return null;
   const range = edit?.range ?? sheet.range;
@@ -220,20 +222,6 @@ export function AnnotationPanel({reader}: {reader: Reader}) {
                 </>
               ) : (
                 <>
-                  {!sheet.ids && !sheet.groupId ? (
-                    <>
-                      <AppText variant="label">行内批注</AppText>
-                      <SegmentedControl
-                        options={[
-                          {value: 'expanded', label: '展开'},
-                          {value: 'collapsed', label: '折叠'},
-                          {value: 'hidden', label: '隐藏'},
-                        ]}
-                        value={reader.noteMode}
-                        onChange={reader.changeNoteMode}
-                      />
-                    </>
-                  ) : null}
                   {!sheet.ids ? (
                     <>
                       <SearchField
@@ -278,6 +266,21 @@ export function AnnotationPanel({reader}: {reader: Reader}) {
                       </View>
                       {showFilters ? (
                         <>
+                          {!sheet.ids && !sheet.groupId ? (
+                            <>
+                              <AppText variant="label">行内批注</AppText>
+                              <SegmentedControl
+                                options={[
+                                  {value: 'expanded', label: '展开'},
+                                  {value: 'collapsed', label: '折叠'},
+                                  {value: 'hidden', label: '隐藏'},
+                                ]}
+                                value={reader.noteMode}
+                                onChange={reader.changeNoteMode}
+                              />
+                            </>
+                          ) : null}
+
                           <SegmentedControl
                             options={[
                               {value: 'all', label: '全部'},
@@ -319,34 +322,43 @@ export function AnnotationPanel({reader}: {reader: Reader}) {
                   {items.map(item => (
                     <View key={item.id} style={{gap: spacing.sm}}>
                       <Divider />
-                      <AppText tone="secondary" variant="footnote">
-                        {item.author === 'user' ? '我的' : 'AI'} ·{' '}
-                        {kindLabels[item.kind]} ·{' '}
-                        {doc.blocks[item.range.first]?.section}
-                      </AppText>
-                      <AppText
+                      <Pressable
                         accessibilityRole="button"
+                        accessibilityHint="定位到对应原文"
+                        testID="annotation-jump"
                         onPress={() => reader.jumpMark(item.range)}
-                        numberOfLines={3}
+                        style={[
+                          webPointer,
+                          {gap: spacing.sm, minHeight: controlSize.touch},
+                        ]}
+                      >
+                        <AppText tone="secondary" variant="footnote">
+                          {item.author === 'user' ? '我的' : 'AI'} ·{' '}
+                          {kindLabels[item.kind]} ·{' '}
+                          {doc.blocks[item.range.first]?.section}
+                        </AppText>
+                        <AppText
+                          numberOfLines={3}
+                          style={{
+                            padding: spacing.md,
+                            borderRadius: radius.md,
+                            overflow: 'hidden',
+                            borderLeftWidth: spacing.xs,
+                            borderLeftColor: theme.marks[item.color],
+                            backgroundColor: theme.surfaceMuted,
+                          }}
+                        >
+                          {item.quote}
+                        </AppText>
+                        {item.text ? <AppText>{item.text}</AppText> : null}
+                      </Pressable>
+                      <View
                         style={{
-                          padding: spacing.md,
-                          borderRadius: radius.md,
-                          overflow: 'hidden',
-                          borderLeftWidth: spacing.xs,
-                          borderLeftColor: theme.marks[item.color],
-                          backgroundColor: theme.surfaceMuted,
+                          flexDirection: 'row',
+                          alignItems: 'center',
+                          justifyContent: 'space-between',
                         }}
                       >
-                        {item.quote}
-                      </AppText>
-                      {item.text ? <AppText>{item.text}</AppText> : null}
-                      <View style={{flexDirection: 'row', flexWrap: 'wrap'}}>
-                        <Button
-                          label="查看原文"
-                          size="sm"
-                          variant="plain"
-                          onPress={() => reader.jumpMark(item.range)}
-                        />
                         <Button
                           label="追问"
                           size="sm"
@@ -357,42 +369,64 @@ export function AnnotationPanel({reader}: {reader: Reader}) {
                             close();
                           }}
                         />
-                        <Button
-                          label="编辑"
-                          size="sm"
-                          variant="plain"
+                        <IconButton
+                          name="more"
+                          accessibilityLabel={
+                            more === item.id ? '收起标注操作' : '更多标注操作'
+                          }
+                          testID="annotation-more"
                           onPress={() => {
-                            setEdit(item);
-                            setColor(item.color);
-                            setText(item.text);
+                            setRemoving(undefined);
+                            setMore(more === item.id ? undefined : item.id);
                           }}
                         />
-                        <Button
-                          label={removing === item.id ? '确认删除' : '删除'}
-                          size="sm"
-                          variant="dangerSoft"
-                          disabled={busy}
-                          onPress={() =>
-                            removing === item.id
-                              ? void submit({
-                                  op: 'remove',
-                                  id: item.id,
-                                  version: item.version,
-                                })
-                              : setRemoving(item.id)
-                          }
-                        />
-                        {item.groupId && !sheet.groupId ? (
+                      </View>
+                      {more === item.id ? (
+                        <View
+                          style={{
+                            flexDirection: 'row',
+                            flexWrap: 'wrap',
+                            backgroundColor: theme.surfaceMuted,
+                            borderRadius: radius.md,
+                          }}
+                        >
                           <Button
-                            label="查看同组标注"
+                            label="编辑"
                             size="sm"
                             variant="plain"
+                            onPress={() => {
+                              setEdit(item);
+                              setColor(item.color);
+                              setText(item.text);
+                            }}
+                          />
+                          <Button
+                            label={removing === item.id ? '确认删除' : '删除'}
+                            size="sm"
+                            variant="dangerSoft"
+                            disabled={busy}
                             onPress={() =>
-                              reader.setSheet({groupId: item.groupId})
+                              removing === item.id
+                                ? void submit({
+                                    op: 'remove',
+                                    id: item.id,
+                                    version: item.version,
+                                  })
+                                : setRemoving(item.id)
                             }
                           />
-                        ) : null}
-                      </View>
+                          {item.groupId && !sheet.groupId ? (
+                            <Button
+                              label="查看同组标注"
+                              size="sm"
+                              variant="plain"
+                              onPress={() =>
+                                reader.setSheet({groupId: item.groupId})
+                              }
+                            />
+                          ) : null}
+                        </View>
+                      ) : null}
                     </View>
                   ))}
                   {sheet.groupId && items.length ? (
