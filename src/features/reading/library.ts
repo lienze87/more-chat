@@ -24,7 +24,11 @@ function parseOriginal({
   source,
   raw,
 }: z.infer<typeof originalSchema>): DocumentSnapshot {
-  const blocks = parseDocument(raw, source.startsWith(WORKSPACE_ROOT + '/'));
+  const blocks = parseDocument(
+    raw,
+    source.startsWith(WORKSPACE_ROOT + '/'),
+    source,
+  );
   const title =
     blocks.find(block => block.level === 1)?.text ??
     source.split('/').at(-1) ??

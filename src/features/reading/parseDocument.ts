@@ -1,7 +1,7 @@
 import MarkdownIt from 'markdown-it';
 import {parseFragment, type DefaultTreeAdapterTypes} from 'parse5';
 import {READING} from '../../config/appConfig';
-import type {MathNode, ReadingBlock} from '../../domain/reading';
+import type {MathNode, ReadingBlock, ReadingImage} from '../../domain/reading';
 
 type Node = DefaultTreeAdapterTypes.ChildNode;
 type Element = DefaultTreeAdapterTypes.Element;
@@ -113,12 +113,53 @@ function blockType(node: Element): ReadingBlock['kind'] | undefined {
   }
 }
 
-export function parseDocument(raw: string, markdown: boolean) {
+function paperImage(node: Element, source: string): ReadingImage | undefined {
+  const src = attribute(node, 'src');
+  const id = source.match(
+    /^https:\/\/arxiv\.org\/html\/(\d{4}\.\d{4,5}(?:v\d+)?)$/,
+  )?.[1];
+  if (!src || !id) return;
+  try {
+    const relative = /^(?:\.\/)?\d{4}\.\d{4,5}(?:v\d+)?\//.test(src);
+    const url = new URL(src, relative ? source : source + '/');
+    const paper = url.pathname.match(
+      /^\/html\/(\d{4}\.\d{4,5}(?:v\d+)?)\/.+\.(png|jpe?g|gif|webp|svg)$/i,
+    )?.[1];
+    if (
+      url.origin !== 'https://arxiv.org' ||
+      url.username ||
+      url.password ||
+      !paper ||
+      (paper !== id && paper.split('v')[0] !== id)
+    )
+      return;
+    const ratio =
+      Number(attribute(node, 'width')) / Number(attribute(node, 'height'));
+    return {
+      src: url.href,
+      alt: attribute(node, 'alt') || '论文插图',
+      ratio: Number.isFinite(ratio) && ratio > 0 ? ratio : undefined,
+    };
+  } catch {
+    return;
+  }
+}
+
+export function parseDocument(raw: string, markdown: boolean, paperUrl = '') {
   const html = markdown ? new MarkdownIt({html: false}).render(raw) : raw;
   const root = parseFragment(html);
   const body = markdown ? root : article(root.childNodes);
   if (!body) throw new Error('没有找到论文正文，请检查原文链接。');
   const blocks: ReadingBlock[] = [];
+  // 插图附着到相邻正文块，保持旧快照的块编号与标注偏移。
+  let pending: ReadingImage[] = [];
+  function collectImages(node: Node) {
+    if (!('tagName' in node) || skip.has(node.tagName)) return;
+    if (node.tagName === 'img') {
+      const image = paperImage(node, paperUrl);
+      if (image) pending.push(image);
+    } else node.childNodes.forEach(collectImages);
+  }
   let section = '';
   function visit(node: Node) {
     if (!('tagName' in node) || skip.has(node.tagName)) return;
@@ -137,6 +178,7 @@ export function parseDocument(raw: string, markdown: boolean) {
       return;
     }
     const kind = blockType(node);
+    if (!markdown && (kind || node.tagName === 'img')) collectImages(node);
     if (!kind) {
       node.childNodes.forEach(visit);
       return;
@@ -192,6 +234,7 @@ export function parseDocument(raw: string, markdown: boolean) {
           end: item.end - base,
         }));
       blocks.push({
+        ...(pending.length ? {images: pending} : {}),
         ...(inlineMath.length ? {inlineMath} : {}),
         kind,
         text: text.slice(0, end),
@@ -199,12 +242,14 @@ export function parseDocument(raw: string, markdown: boolean) {
         section,
         equations: display,
       });
+      pending = [];
       base += end;
       text = text.slice(end);
     }
   }
   body.childNodes.forEach(visit);
   if (!blocks.length) throw new Error('文档没有可阅读的正文。');
+  if (pending.length) blocks[blocks.length - 1].trailingImages = pending;
   const titleIndex = blocks.findIndex(block => block.level === 1);
   if (!markdown && titleIndex > 0) blocks.push(...blocks.splice(0, titleIndex));
   return blocks;
