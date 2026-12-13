@@ -8,7 +8,6 @@ import {
 } from '../../domain/chat/toolCall';
 import {pathFromToolArguments} from '../../features/extensions/filePaths';
 import {downloadReceipt} from '../../features/reading/download';
-import {formatFileSize} from '../../utils/fileMeta';
 import {Button} from '../primitives/Button';
 import {hostOf} from '../../utils/url';
 import {useTheme} from '../theme/ThemeProvider';
@@ -52,6 +51,40 @@ export function ToolCard({
   const path = parsed ? pathFromToolArguments(parsed) : null;
   const webPresentation = web ? presentWebToolCall(call) : undefined;
 
+  if (receipt)
+    return (
+      <Card variant="muted" style={styles.card} testID="client-tool-download">
+        <AppText variant="title">{receipt.title}</AppText>
+        <AppText variant="footnote" tone="secondary">
+          arXiv · {receipt.document_id.replace(/^arxiv:/, '')} · 已保存到资料库
+        </AppText>
+        <View style={{flexDirection: 'row', flexWrap: 'wrap'}}>
+          {onOpenRevision ? (
+            <Button
+              label="打开原文"
+              icon="book"
+              testID="download-open"
+              size="sm"
+              variant="plain"
+              onPress={() => onOpenRevision(receipt.revision_id)}
+            />
+          ) : null}
+          {onOpenLibrary ? (
+            <Button
+              label="查看资料库"
+              testID="download-library"
+              size="sm"
+              variant="plain"
+              onPress={onOpenLibrary}
+            />
+          ) : null}
+        </View>
+      </Card>
+    );
+  const details =
+    call.name === 'document' && call.status === 'completed'
+      ? documentDetails(call.result)
+      : [];
   const body = (
     <>
       <View style={styles.header}>
@@ -64,11 +97,7 @@ export function ToolCard({
         />
         <AppText variant="label" numberOfLines={2} style={styles.title}>
           {download
-            ? receipt
-              ? receipt.status === 'cached'
-                ? '已在阅读资料库'
-                : '已保存到阅读资料库'
-              : '下载论文'
+            ? '下载论文'
             : document
               ? call.name === 'reader'
                 ? '管理标注'
@@ -86,34 +115,7 @@ export function ToolCard({
         )}
       </View>
 
-      {receipt ? (
-        <>
-          <AppText>{receipt.title}</AppText>
-          <AppText variant="footnote" tone="secondary">
-            {receipt.document_id + ' · HTML · ' + formatFileSize(receipt.size)}
-          </AppText>
-          <View style={{flexDirection: 'row', flexWrap: 'wrap'}}>
-            {onOpenRevision ? (
-              <Button
-                label="打开原文"
-                testID="download-open"
-                size="sm"
-                variant="plain"
-                onPress={() => onOpenRevision(receipt.revision_id)}
-              />
-            ) : null}
-            {onOpenLibrary ? (
-              <Button
-                label="查看资料库"
-                testID="download-library"
-                size="sm"
-                variant="plain"
-                onPress={onOpenLibrary}
-              />
-            ) : null}
-          </View>
-        </>
-      ) : web ? (
+      {web ? (
         <>
           {webPresentation?.detail ? (
             <AppText variant="caption" tone="secondary" numberOfLines={2}>
@@ -173,6 +175,11 @@ export function ToolCard({
               {args}
             </AppText>
           ) : null}
+          {details.map((line, index) => (
+            <AppText key={index} variant="footnote" tone="secondary">
+              {line}
+            </AppText>
+          ))}
           {path && onOpenFile ? (
             <Pressable
               accessibilityRole="link"
@@ -233,6 +240,31 @@ export function ToolCard({
   );
 }
 
+function documentDetails(result?: string) {
+  if (!result) return [];
+  try {
+    const data = JSON.parse(result);
+    if (Array.isArray(data.documents))
+      return ['关联文档 ' + data.documents.length + ' 篇'];
+    if (!Array.isArray(data.blocks)) return [];
+    const lines: string[] = typeof data.title === 'string' ? [data.title] : [];
+    if (!data.blocks.length) lines.push('未找到相关段落');
+    for (const block of data.blocks) {
+      if (!Number.isSafeInteger(block?.index)) continue;
+      lines.push(
+        'b' +
+          block.index +
+          ' · ' +
+          (block.section || '正文') +
+          ' — ' +
+          String(block.text ?? '').slice(0, 100),
+      );
+    }
+    return lines;
+  } catch {
+    return [];
+  }
+}
 const styles = StyleSheet.create({
   container: {paddingHorizontal: 12, paddingVertical: 8},
   card: {marginBottom: 10},

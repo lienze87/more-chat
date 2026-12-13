@@ -54,7 +54,7 @@ AssistantMessage {
 }
 ```
 
-`segments` 保留模型输出的真实顺序：思考 → 搜索 → 思考 → 阅读网页 → 回答。UI 把相邻 thinking 合并为可折叠块，网页工具（`web_search` / `web_fetch`）渲染为带来源的卡片并参与过程折叠，其他客户端工具渲染为通用卡片，text 渲染为 Markdown。
+`segments` 保留模型输出的真实顺序：思考 → 搜索 → 思考 → 阅读网页 → 回答。UI 把相邻 thinking 合并为可折叠块，网页工具（`web_search` / `web_fetch`）渲染为带来源的卡片并参与过程折叠，论文查阅也参与过程折叠，同一回答按版本合并重复下载卡片。其他工具按类型展示操作或结果，text 渲染为 Markdown。
 
 消息模型和事件契约分别在 [`schema.ts`](../src/domain/chat/schema.ts) 和 [`conversationEvent.ts`](../src/domain/chat/conversationEvent.ts) 用 Zod 定义；[`conversationProjection.ts`](../src/features/chat/conversationProjection.ts) 的 `applyConversationEvent` 把已提交事件归并为消息。写入和冷启动读取使用同一事件契约。
 

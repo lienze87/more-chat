@@ -111,13 +111,17 @@ test('新对话查找并下载论文，跨轮检索、离线回放和会话隔�
   }
   await ask('查找并保存注意力论文');
   await expect(page.getByText('已保存论文', {exact: true})).toBeVisible();
-  await expect(page.getByTestId('download-open')).toHaveCount(2);
+  await expect(page.getByTestId('download-open')).toHaveCount(1);
   await expect(page.locator('iframe')).toHaveCount(0);
   await page.getByTestId('download-library').first().click();
   await expect(page.getByTestId('paper-1706.03762v7')).toBeVisible();
   await page.getByTestId('page-back').click();
   await ask('解释缩放');
   await expect(page.getByText('缩放依据', {exact: true})).toBeVisible();
+  await expect(page.getByTestId('client-tool-document')).toHaveCount(0);
+  await page.getByText('已查阅原文 2 次').click();
+  await expect(page.getByTestId('client-tool-document')).toHaveCount(2);
+  await expect(page.getByText(/b\d+ · Scaling/)).toBeVisible();
   await page.getByTestId('new-conversation').click();
   await ask('列出关联文档');
   await expect(page.getByText('此会话没有论文', {exact: true})).toBeVisible();

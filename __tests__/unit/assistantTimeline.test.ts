@@ -169,3 +169,40 @@ describe('groupToolProcess', () => {
     ]);
   });
 });
+
+it('下载前后的查阅和思考共用一个过程，文件操作分隔过程且失败记录可回放', () => {
+  const call = {...webSearchCall, name: 'document'};
+  const blocks = toBlocks(
+    message([
+      toolSegment(call),
+      {
+        kind: 'thinking',
+        id: 'reason',
+        step: 1,
+        text: '比较两个段落',
+        startedAt: 1,
+        done: true,
+      },
+      toolSegment({...call, id: 'download', name: 'download'}),
+      toolSegment({...call, id: 'second'}),
+      toolSegment({...call, id: 'failed', status: 'failed', error: '无法读取'}),
+      toolSegment({...call, id: 'file', name: 'read_file'}),
+      toolSegment({...call, id: 'last'}),
+    ]),
+  );
+  const groups = groupToolProcess(blocks);
+  expect(groups).toMatchObject([
+    {kind: 'client_tool', call: {id: 'download'}},
+    {
+      kind: 'process',
+      steps: [
+        {kind: 'document_tool'},
+        {kind: 'thinking'},
+        {kind: 'document_tool'},
+        {kind: 'document_tool', call: {status: 'failed'}},
+      ],
+    },
+    {kind: 'client_tool', call: {id: 'file'}},
+    {kind: 'process', steps: [{kind: 'document_tool', call: {id: 'last'}}]},
+  ]);
+});

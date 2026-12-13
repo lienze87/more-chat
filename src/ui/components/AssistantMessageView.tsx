@@ -2,6 +2,7 @@ import React, {useCallback, useEffect, useMemo, useRef, useState} from 'react';
 import {ActivityIndicator, StyleSheet, View} from 'react-native';
 import type {AssistantMessage} from '../../domain/chat/types';
 import {DEFAULT_REFUSAL_MESSAGE} from '../../config/appConfig';
+import {downloadReceipt} from '../../features/reading/download';
 import {copyText} from '../../adapters/platform/clipboard';
 import {useTheme} from '../theme/ThemeProvider';
 import {AppText} from '../primitives/AppText';
@@ -40,7 +41,7 @@ function renderProcessStep(
   isStreaming: boolean,
   flush = false,
 ) {
-  return step.kind === 'web_tool' ? (
+  return step.kind !== 'thinking' ? (
     <ToolCard
       key={`web-tool-${step.call.id}-${index}`}
       call={step.call}
@@ -70,7 +71,18 @@ export function AssistantMessageView({
 }: AssistantMessageViewProps) {
   const theme = useTheme();
   const {colors, spacing} = theme;
-  const blocks = useMemo(() => toBlocks(message), [message]);
+  const blocks = useMemo(() => {
+    const downloads = new Set<string>();
+    return toBlocks(message).filter(block => {
+      if (block.kind !== 'client_tool' || block.call.name !== 'download')
+        return true;
+      const receipt = downloadReceipt(block.call);
+      if (!receipt) return true;
+      if (downloads.has(receipt.revision_id)) return false;
+      downloads.add(receipt.revision_id);
+      return true;
+    });
+  }, [message]);
   const textBlocks = blocks.filter(
     (block): block is Extract<AssistantBlock, {kind: 'text'}> =>
       block.kind === 'text',
@@ -120,7 +132,7 @@ export function AssistantMessageView({
             <ToolProcessDisclosure
               key={`process-${index}`}
               calls={block.steps.flatMap(step =>
-                step.kind === 'web_tool' ? [step.call] : [],
+                step.kind !== 'thinking' ? [step.call] : [],
               )}
             >
               {block.steps.map((step, stepIndex) => (
@@ -133,7 +145,11 @@ export function AssistantMessageView({
             </ToolProcessDisclosure>
           );
         }
-        if (block.kind === 'thinking' || block.kind === 'web_tool') {
+        if (
+          block.kind === 'thinking' ||
+          block.kind === 'web_tool' ||
+          block.kind === 'document_tool'
+        ) {
           return renderProcessStep(block, index, isStreaming);
         }
         if (block.kind === 'client_tool') {
