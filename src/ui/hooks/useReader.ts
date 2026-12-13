@@ -35,6 +35,12 @@ import {
 } from '../../features/reading/annotations';
 import type {MarkColor, MarkKind} from '../../domain/annotations';
 import {readerHtml} from '../components/reading/readerHtml';
+import {
+  emptyContent,
+  loadContent,
+  useContent,
+} from '../../features/reading/content';
+import {analysisMenu, manageAnalysis} from '../components/reading/analysisMenu';
 
 type Panel = 'closed' | 'half' | 'full';
 type Session = {
@@ -76,6 +82,9 @@ export function useReader(
   const [panel, setPanel] = useState<Panel>('closed');
   const [markColor, setMarkColor] = useState<MarkColor>('yellow');
   const [selection, setSelection] = useState<TextRange>();
+  const followup = useRef<
+    {range: TextRange; analysis: ReadingContext['analysis']} | undefined
+  >(undefined);
   const [ready, setReady] = useState(false);
   const [loading, setLoading] = useState(false);
   const [back, setBack] = useState<ReadingPosition[]>([]);
@@ -128,6 +137,27 @@ export function useReader(
       send.current(JSON.stringify({...data, revision: doc?.revision})),
     [doc?.revision],
   );
+
+  const content = useContent(state =>
+    doc ? (state[doc.revision] ?? emptyContent) : emptyContent,
+  );
+  const sent = useRef(emptyContent.items);
+  useEffect(() => {
+    if (doc)
+      void loadContent(doc.revision).catch(() =>
+        showAlert('无法加载解析', '请重新打开文档。'),
+      );
+  }, [doc]);
+  useEffect(() => {
+    if (!ready || !doc) return;
+    const previous = sent.current;
+    const changes = Object.entries(content.items).filter(
+      ([id, item]) => previous[id] !== item,
+    );
+    const removed = Object.keys(previous).filter(id => !content.items[id]);
+    post({analysis: {changes, removed, modes: content.modes}});
+    sent.current = content.items;
+  }, [doc, ready, content.items, content.modes, post]);
 
   function close() {
     generation.current++;
@@ -213,11 +243,17 @@ export function useReader(
       setCompact(event.compact);
     } else if (event.ready) {
       setReady(true);
+      sent.current = content.items;
       post({
         discussions: showDiscussions ? [...discussions.keys()] : [],
         showImages,
         marks: highlights,
         noteMode,
+        analysis: {
+          changes: Object.entries(content.items),
+          removed: [],
+          modes: content.modes,
+        },
         jump: session?.target,
       });
     } else if (
@@ -238,6 +274,18 @@ export function useReader(
         excerpt(doc, result.data).trim()
       )
         setSelection(result.data);
+    } else if (event.analysisId) {
+      const item = content.items[event.analysisId];
+      if (!item) return;
+      if (event.action === 'ask') {
+        followup.current = {
+          range: item.range,
+          analysis: {kind: item.kind, text: item.text},
+        };
+        setSelection(item.range);
+        setPanel('half');
+      } else if (event.action === 'original') jumpMark(item.range);
+      else if (event.action === 'manage') manageAnalysis(doc, item);
     } else if (event.original || event.ask) {
       const item = marks.find(
         mark => mark.id === (event.original ?? event.ask),
@@ -350,6 +398,9 @@ export function useReader(
     showDiscussions,
     setShowDiscussions,
     hasDiscussions: discussions.size > 0,
+    analysis: () => {
+      if (doc) analysisMenu(doc, selection?.first ?? position.current.first);
+    },
     changeNoteMode: (mode: NoteMode) => {
       if (!doc) return;
       setNoteMode(mode);
@@ -390,8 +441,13 @@ export function useReader(
       setSheet({kind, range});
     },
     openPaper: (url: string) => open(() => paper(url)),
-    snapshot: () =>
-      doc ? readingContext(doc, position.current, selection) : undefined,
+    snapshot: () => {
+      if (!doc) return;
+      const context = readingContext(doc, position.current, selection);
+      if (selection && followup.current?.range === selection)
+        context.analysis = followup.current.analysis;
+      return context;
+    },
     openRevision: (revision: string, target?: number) =>
       open(() => loadDocument(revision), target),
     reference: (reading: ReadingContext, target: number) =>

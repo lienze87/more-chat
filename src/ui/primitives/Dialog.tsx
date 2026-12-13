@@ -5,6 +5,8 @@ import {
   Modal,
   Platform,
   Pressable,
+  ScrollView,
+  useWindowDimensions,
   StyleSheet,
   View,
 } from 'react-native';
@@ -246,6 +248,7 @@ function DialogBody({
 }) {
   const theme = useTheme();
   const {colors, spacing} = theme;
+  const {height} = useWindowDimensions();
   if (request.prompt) {
     // key 让队列里的下一个输入框重新挂载，不复用上一个的草稿与校验错误。
     return <PromptBody key={request.id} request={request} onClose={onClose} />;
@@ -258,7 +261,7 @@ function DialogBody({
     request.tone === 'danger' ||
     actions.some(button => button.style === 'destructive');
 
-  return (
+  const body = (
     <View>
       <View
         style={[
@@ -348,6 +351,16 @@ function DialogBody({
         </View>
       )}
     </View>
+  );
+  return isMenu ? (
+    <ScrollView
+      style={{maxHeight: height - spacing.xxl * 2}}
+      keyboardShouldPersistTaps="handled"
+    >
+      {body}
+    </ScrollView>
+  ) : (
+    body
   );
 }
 

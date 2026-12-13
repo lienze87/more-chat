@@ -165,19 +165,51 @@ function inlineNote(item){
     body.hidden=!open;
     toggle.setAttribute('aria-expanded',String(open));
   }
-  const label=item.author==='user'?'我的批注':'AI 批注';
+  const generated=item.kind==='summary'||item.kind==='explanation';
+  const label=generated?(item.kind==='summary'?'章节总结':'AI 解析'):item.author==='user'?'我的批注':'AI 批注';
   const toggle=noteButton(label,()=>{
     expand(body.hidden);
     visible();
   });
   toggle.className='toggle';
-  const original=noteButton('查看原文',()=>emit({original:item.id}));
-  const ask=noteButton('追问',()=>emit({ask:item.id}));
-  const more=noteButton('•••',()=>emit({marks:[item.id]}));
-  more.setAttribute('aria-label','管理批注');
+  const action=(name,fallback)=>emit(generated?{analysisId:item.id,action:name}:fallback);
+  const original=noteButton('查看原文',()=>action('original',{original:item.id}));
+  const ask=noteButton('追问',()=>action('ask',{ask:item.id}));
+  const more=noteButton('•••',()=>action('manage',{marks:[item.id]}));
+  more.setAttribute('aria-label',generated?'管理 '+label:'管理批注');
   header.append(toggle,original,ask,more);
   note.append(header,body);
   return {note,body,expand};
+}
+const analysisItems=new Map();
+function drawAnalysis({changes,removed,modes}){
+  for(const id of removed){
+    analysisItems.get(id)?.note.remove();
+    analysisItems.delete(id);
+  }
+  for(const [id,item] of changes){
+    const anchor=nodes[item.kind==='summary'?item.range.first:item.range.last];
+    if(!anchor)continue;
+    let entry=analysisItems.get(id);
+    if(!entry){
+      entry=inlineNote({...item,id});
+      entry.kind=item.kind;
+      entry.note.dataset.analysis=item.kind;
+      entry.note.style.borderColor='${colors.accentBorder}';
+      const summary=anchor.nextElementSibling;
+      if(item.kind==='explanation'&&summary?.dataset.analysis==='summary')summary.after(entry.note);
+      else anchor.after(entry.note);
+      analysisItems.set(id,entry);
+    }
+    entry.body.textContent=item.text;
+  }
+  for(const entry of analysisItems.values()){
+    const mode=modes[entry.kind];
+    if(mode===entry.mode)continue;
+    entry.mode=mode;
+    entry.note.hidden=mode==='hidden';
+    entry.expand(mode==='expanded');
+  }
 }
 function drawNotes(items,mode){
   const retained=new Set();
@@ -283,12 +315,13 @@ function receive(e){
     covered=data.covered;
     visible();
   }
-  if(data.discussions||data.marks){
+  if(data.discussions||data.marks||data.analysis){
     // 新增批注或讨论时保持第一段可见原文的屏幕位置。
     const anchor=nodes.find(el=>el.getBoundingClientRect().bottom>0);
     const before=anchor?.getBoundingClientRect().top;
     if(data.showImages!==undefined)main.classList.toggle('hide-images',!data.showImages);
     if(data.discussions)discussions.forEach((button,i)=>button.style.display=data.discussions.includes(i)?'block':'none');
+    if(data.analysis)drawAnalysis(data.analysis);
     if(data.marks){
       drawMarks(data.marks);
       drawNotes(data.marks,data.noteMode);
