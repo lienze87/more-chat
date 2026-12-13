@@ -83,7 +83,14 @@ test('跨章节选文提问、引用往返和恢复阅读', async ({page}) => {
   await expect(frame.getByText('Scaled dot product')).toBeInViewport();
   await page.getByTestId('reader-return').click();
   await expect(paragraph).toBeInViewport();
-  await frame.getByRole('button', {name: '查看讨论'}).first().click();
+  const discussion = frame.getByRole('button', {name: '查看讨论'}).first();
+  await expect(discussion).toBeVisible();
+  await page.getByTestId('reader-display').click();
+  await page.getByText('隐藏讨论入口', {exact: true}).click();
+  await expect(discussion).toBeHidden();
+  await page.getByTestId('reader-display').click();
+  await page.getByText('显示讨论入口', {exact: true}).click();
+  await discussion.click();
   await expect(page.getByTestId('reader-source')).toBeInViewport();
   await page.reload();
   await page.getByTestId('open-drawer').click();

@@ -1,6 +1,7 @@
 import {test, expect} from 'playwright/test';
 
 test('新对话查找并下载论文，跨轮检索、离线回放和会话隔离', async ({page}) => {
+  await page.setViewportSize({width: 390, height: 844});
   const url = 'https://arxiv.org/abs/1706.03762v7';
   let downloads = 0;
   let step = 0;
@@ -29,7 +30,9 @@ test('新对话查找并下载论文，跨轮检索、离线回放和会话隔�
       body:
         '<article><h1>Attention Is All You Need</h1><p>Introduction</p>' +
         '<p>Test paragraph</p>'.repeat(30) +
-        '<h2>Scaling</h2><p>Dot product variance</p></article>',
+        '<h2>Scaling</h2><p>Dot product variance</p>' +
+        '<p>More text after the target</p>'.repeat(30) +
+        '</article>',
     });
   });
   await page.route('**/chat/completions', async route => {
@@ -132,9 +135,33 @@ test('新对话查找并下载论文，跨轮检索、离线回放和会话隔�
     .first()
     .click();
   await page.context().setOffline(true);
-  await page.getByText('缩放依据', {exact: true}).click();
-  await expect(
-    page.frameLocator('iframe').getByText('Dot product variance'),
-  ).toBeInViewport();
+  const link = page.getByText('缩放依据', {exact: true});
+  await expect(page.locator('iframe')).toHaveCount(0);
+  await link.click();
+  const target = page.frameLocator('iframe').getByText('Dot product variance');
+  const panel = page.getByTestId('reader-panel');
+  const height = () => panel.evaluate(el => el.clientHeight);
+  await expect.poll(height).toBeCloseTo(422, -1);
+  await expect(page.getByTestId('composer-input')).toBeInViewport({ratio: 1});
+  await expect(link).toBeInViewport();
+  await expect(target).toBeInViewport();
+  const box = await target.boundingBox();
+  const toolbar = await page.getByTestId('reader-navigation').boundingBox();
+  expect(box!.y + box!.height).toBeLessThan(toolbar!.y);
+  await page.mouse.move(170, 150);
+  await page.mouse.wheel(0, 320);
+  await expect.poll(height).toBeLessThan(100);
+  await page.waitForTimeout(310);
+  await page.mouse.wheel(0, -100);
+  await expect(page.getByTestId('reader-preview')).toBeVisible();
+  await expect.poll(height).toBeCloseTo(169, -1);
+  await page.getByTestId('page-back').click();
+  await expect(page.locator('iframe')).toHaveCount(0);
+  await expect(link).toBeInViewport();
+  await link.click();
+  await expect(target).toBeInViewport();
+  await expect.poll(height).toBeCloseTo(422, -1);
+  await expect(page.getByTestId('composer-input')).toBeInViewport({ratio: 1});
+  await expect(link).toBeInViewport();
   expect(downloads).toBe(1);
 });

@@ -21,22 +21,50 @@ tags:
     id: 'reader-contents'
 - tapOn:
     text: '.*3.2.1.*Scaled Dot-Product Attention.*'
+- assertVisible:
+    id: 'reader-panel'
+- assertVisible:
+    id: 'reader-navigation'
+- assertVisible:
+    id: 'reader-preview'
+- takeScreenshot: reading-default
+- swipe:
+    start: 50%, 62%
+    end: 50%, 26%
+    duration: 650
+- assertNotVisible:
+    id: 'reader-preview'
+- takeScreenshot: reading-compact
+- swipe:
+    start: 50%, 24%
+    end: 50%, 48%
+    duration: 650
+- assertVisible:
+    id: 'reader-preview'
 - tapOn:
-    id: 'reader-expand'
+    id: 'reader-contents'
+- tapOn:
+    text: '.*3.2.1.*Scaled Dot-Product Attention.*'
+- swipe:
+    start: 50%, 82%
+    end: 50%, 56%
+    duration: 600
+- assertVisible: '收起阅读对话'
 - assertVisible:
     id: 'composer-input'
-- assertVisible:
+- longPressOn:
     id: 'reader-panel-handle'
-- tapOn:
-    id: 'reader-expand'
 - assertNotVisible:
-    id: 'reader-expand'
+    id: 'reader-navigation'
 - tapOn:
-    id: 'reader-collapse'
+    id: 'reader-panel-handle'
 - assertVisible:
-    id: 'reader-expand'
+    id: 'reader-navigation'
 - tapOn:
-    id: 'reader-collapse'
+    id: 'reader-panel-handle'
+- assertVisible: '展开阅读对话'
+- assertVisible:
+    id: 'composer-input'
 - takeScreenshot: reading-attention
 - tapOn:
     id: 'reader-marks'
