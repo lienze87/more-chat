@@ -27,6 +27,9 @@ tags:
     id: 'reader-navigation'
 - assertVisible:
     id: 'reader-preview'
+- waitForAnimationToEnd
+- assertVisible:
+    id: 'reader-toolbar'
 - tapOn:
     id: 'reader-display'
 - tapOn: '解析与总结'

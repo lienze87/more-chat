@@ -125,7 +125,7 @@ export function ReaderNavigation({
   if (wide)
     return (
       <PageHeader
-        title={status || doc.title}
+        title={status ? doc.title + ' · ' + status : doc.title}
         onBack={reader.close}
         trailing={actions}
       />
@@ -169,18 +169,25 @@ export function ReaderNavigation({
             alignItems: 'center',
             gap: spacing.xs,
             justifyContent: 'center',
-            minHeight: compact ? controlSize.compactCircle : controlSize.touch,
+            minHeight: controlSize.touch,
             paddingHorizontal: spacing.md,
           }}
         >
-          <AppText
-            variant={compact ? 'footnote' : 'label'}
-            tone="secondary"
-            numberOfLines={1}
-            style={{flexShrink: 1}}
-          >
-            {status || doc.title}
-          </AppText>
+          <View style={{flexShrink: 1, alignItems: 'center'}}>
+            <AppText
+              variant={compact ? 'footnote' : 'label'}
+              tone="secondary"
+              numberOfLines={1}
+              style={{flexShrink: 1}}
+            >
+              {doc.title}
+            </AppText>
+            {status ? (
+              <AppText variant="footnote" numberOfLines={1}>
+                {status}
+              </AppText>
+            ) : null}
+          </View>
           <Icon name="more" size={iconSize.sm} tone="secondary" />
         </View>
       </Pressable>

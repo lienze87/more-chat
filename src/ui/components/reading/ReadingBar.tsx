@@ -1,5 +1,6 @@
 import React, {useEffect, useRef, useState} from 'react';
 import {Pressable, ScrollView, StyleSheet, View} from 'react-native';
+import {sameRange} from '../../../domain/reading';
 import {READING} from '../../../config/appConfig';
 import type {MarkAction} from '../../../domain/annotations';
 import {saveMark} from '../../../features/reading/annotations';
@@ -22,7 +23,7 @@ export function ReadingBar({
   compact,
 }: {
   reader: ReturnType<typeof useReader>;
-  ask: (question: string) => void;
+  ask?: (question: string) => void;
   compact: boolean;
 }) {
   const {colors, spacing, radius} = useTheme();
@@ -60,7 +61,7 @@ export function ReadingBar({
         result.version
       ) {
         setRecent({id: result.id, version: result.version, kind: action.kind});
-        if (selected.current === selection) reader.clear();
+        if (selection && sameRange(selected.current, selection)) reader.clear();
       } else if (
         action.op === 'update' &&
         result.version &&
@@ -214,16 +215,26 @@ export function ReadingBar({
             })
           }
         />
+        {!ask ? (
+          <AppText variant="footnote" tone="secondary">
+            请求处理中
+          </AppText>
+        ) : null}
         {['解释', '翻译'].map(label => (
           <Button
             key={label}
+            disabled={!ask}
             label={label}
-            accessibilityLabel={'发送请求：' + label + '选文'}
+            accessibilityLabel={
+              ask
+                ? '发送请求：' + label + '选文'
+                : label + '暂不可用，正在处理请求'
+            }
             icon="spark"
             variant="plain"
             size="sm"
             testID={'reader-' + label}
-            onPress={() => ask(label + '这段选文。')}
+            onPress={() => ask?.(label + '这段选文。')}
           />
         ))}
       </ScrollView>
@@ -275,6 +286,11 @@ export function ReadingExcerpt({
           </AppText>
         ) : null}
         <AppText variant="label" numberOfLines={1}>
+          {reader.analysisSource
+            ? reader.analysisSource.kind === 'summary'
+              ? '章节总结 · '
+              : 'AI 解析 · '
+            : ''}
           {excerpt(doc, selection)}
         </AppText>
       </Pressable>

@@ -62,7 +62,7 @@ test('选文解析、独立显示、批量暂停后刷新并仅请求缺失段�
     const content = JSON.stringify({
       items: items.map(item => ({
         id: item.id,
-        text: '解析<em>' + item.id + '</em>',
+        text: '解析<em>' + item.id + '</em> $x^2$',
       })),
     });
     await route.fulfill({
@@ -106,6 +106,57 @@ test('选文解析、独立显示、批量暂停后刷新并仅请求缺失段�
   await click('开始处理');
   await expect(notes).toContainText('解析<em>b2</em>');
   await expect(notes.locator('em')).toHaveCount(0);
+  await expect(page.getByText('开始处理', {exact: true})).toBeHidden();
+  await expect(notes.locator('math msup')).toHaveCount(1);
+  const ask = notes.getByText('追问');
+  const toolbar = page.getByTestId('reader-toolbar');
+  await expect
+    .poll(async () => {
+      const box = await ask.boundingBox();
+      return (
+        !!box &&
+        box.y >= 0 &&
+        box.y + box.height <= (await toolbar.boundingBox())!.y
+      );
+    })
+    .toBe(true);
+  const center = await ask.boundingBox();
+  expect(
+    await page.evaluate(
+      box =>
+        document.elementFromPoint(box.x + box.width / 2, box.y + box.height / 2)
+          ?.tagName,
+      center!,
+    ),
+  ).toBe('IFRAME');
+  await page.mouse.click(
+    center!.x + center!.width / 2,
+    center!.y + center!.height / 2,
+  );
+  await expect(page.getByTestId('reader-提问')).toContainText('AI 解析');
+  await frame.getByText('Alpha').evaluate(el => {
+    const selection = el.ownerDocument.getSelection()!;
+    selection.removeAllRanges();
+    selection.selectAllChildren(el);
+    el.ownerDocument.dispatchEvent(new Event('selectionchange'));
+  });
+  expect(chatRequests).toBe(0);
+  await expect(page.getByTestId('reader-提问')).toContainText('AI 解析');
+  await page.getByTestId('reader-panel-handle').click();
+  await page.getByLabel('移除选文').click();
+  await expect(page.getByTestId('reader-提问')).toBeHidden();
+  await expect
+    .poll(() =>
+      frame
+        .getByText('Alpha')
+        .evaluate(el => el.ownerDocument.getSelection()!.rangeCount),
+    )
+    .toBe(0);
+  await frame
+    .getByText('Alpha')
+    .evaluate(el => el.ownerDocument.getSelection()!.selectAllChildren(el));
+  await expect(page.getByTestId('reader-提问')).toContainText('Alpha');
+  await expect(page.getByTestId('reader-提问')).not.toContainText('AI 解析');
   await page.getByLabel('移除选文').click();
   await menu();
   await click('批量处理');
@@ -147,6 +198,17 @@ test('选文解析、独立显示、批量暂停后刷新并仅请求缺失段�
     .first()
     .getByText('追问')
     .click();
+  await expect(page.getByTestId('reader-提问')).toContainText('章节总结');
+  await frame
+    .locator('h2')
+    .first()
+    .evaluate(el => {
+      const s = el.ownerDocument.getSelection()!;
+      s.setBaseAndExtent(el, 0, el.ownerDocument.querySelectorAll('p')[1], 1);
+      el.ownerDocument.dispatchEvent(new Event('selectionchange'));
+    });
+  await expect(page.getByTestId('reader-提问')).toContainText('章节总结');
+  expect(chatRequests).toBe(0);
   await page.getByTestId('composer-input').fill('请解析本节');
   await page.getByTestId('composer-send').click();
   await expect(page.getByTestId('analysis-proposal')).toBeVisible();

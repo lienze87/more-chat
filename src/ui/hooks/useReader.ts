@@ -10,6 +10,7 @@ import {READING} from '../../config/appConfig';
 import type {Conversation} from '../../domain/chat/types';
 import {
   rangeSchema,
+  sameRange,
   type DocumentSnapshot,
   type ReadingContext,
   type ReadingPosition,
@@ -94,10 +95,20 @@ export function useReader(
   const [compact, setCompact] = useState(false);
   const [panel, setPanel] = useState<Panel>('closed');
   const [markColor, setMarkColor] = useState<MarkColor>('yellow');
-  const [selection, setSelection] = useState<TextRange>();
-  const followup = useRef<
-    {range: TextRange; analysis: ReadingContext['analysis']} | undefined
-  >(undefined);
+  type Draft = {
+    revision: string;
+    range: TextRange;
+    analysis?: ReadingContext['analysis'];
+  };
+  const [draft, setDraft] = useState<Draft>();
+  function setSelection(
+    range?: TextRange,
+    analysis?: ReadingContext['analysis'],
+  ) {
+    setDraft(
+      range && doc ? {revision: doc.revision, range, analysis} : undefined,
+    );
+  }
   const [ready, setReady] = useState(false);
   const [loading, setLoading] = useState(false);
   const [back, setBack] = useState<ReadingPosition[]>([]);
@@ -107,6 +118,8 @@ export function useReader(
   const generation = useRef(0);
   const doc =
     session?.conversationId === conversationId ? session?.doc : undefined;
+  const selected = doc && draft?.revision === doc.revision ? draft : undefined;
+  const selection = selected?.range;
   const [sheet, setSheet] = useState<{
     ids?: string[];
     kind?: MarkKind;
@@ -182,16 +195,16 @@ export function useReader(
     sent.current = content.items;
   }, [doc, ready, content.items, content.modes, post]);
 
-  function close() {
+  const close = useCallback(() => {
     generation.current++;
     Keyboard.dismiss();
     setSheet(null);
     setSession(undefined);
-    setSelection(undefined);
+    setDraft(undefined);
     setBack([]);
     setLoading(false);
     setPanel('closed');
-  }
+  }, []);
   useEffect(
     () => () => {
       generation.current++;
@@ -209,7 +222,7 @@ export function useReader(
       },
     );
     return () => subscription.remove();
-  }, [doc, panel]);
+  }, [doc, panel, close]);
 
   const discussions = useMemo(
     () => discussionIndex(conversations, doc, selection),
@@ -295,16 +308,17 @@ export function useReader(
         doc.blocks[result.data.last] &&
         excerpt(doc, result.data).trim()
       )
-        setSelection(result.data);
+        setDraft(current =>
+          current?.revision === doc.revision &&
+          sameRange(current.range, result.data)
+            ? current
+            : {revision: doc.revision, range: result.data},
+        );
     } else if (event.analysisId) {
       const item = content.items[event.analysisId];
       if (!item) return;
       if (event.action === 'ask') {
-        followup.current = {
-          range: item.range,
-          analysis: {kind: item.kind, text: item.text},
-        };
-        setSelection(item.range);
+        setSelection(item.range, {kind: item.kind, text: item.text});
         setPanel('half');
       } else if (event.action === 'original') jumpMark(item.range);
       else if (event.action === 'manage') manageAnalysis(doc, item);
@@ -326,7 +340,7 @@ export function useReader(
       const reveal = ({id, index}: (typeof indexes)[number]) => {
         if (id !== conversationId) {
           setSession(current => current && {...current, conversationId: id});
-          setSelection(undefined);
+          setSelection();
         }
         setPanel('half');
         showDiscussion(id, index);
@@ -448,6 +462,7 @@ export function useReader(
     setPanel,
     wide,
     selection,
+    analysisSource: selected?.analysis,
     setSelection,
     clear,
     marks,
@@ -473,8 +488,7 @@ export function useReader(
     snapshot: () => {
       if (!doc) return;
       const context = readingContext(doc, position.current, selection);
-      if (selection && followup.current?.range === selection)
-        context.analysis = followup.current.analysis;
+      if (selected?.analysis) context.analysis = selected.analysis;
       return context;
     },
     openRevision: (revision: string, target?: number) =>

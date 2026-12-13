@@ -24,6 +24,14 @@ export const readingSchema = z.object({
 
 export type ReadingContext = z.infer<typeof readingSchema>;
 export type TextRange = z.infer<typeof rangeSchema>;
+export function sameRange(a: TextRange | undefined, b: TextRange) {
+  return (
+    a?.first === b.first &&
+    a.last === b.last &&
+    a.start === b.start &&
+    a.end === b.end
+  );
+}
 export type MathNode = string | {tag: string; children: MathNode[]};
 export interface ReadingImage {
   src: string;
