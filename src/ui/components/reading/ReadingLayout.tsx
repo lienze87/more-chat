@@ -1,20 +1,16 @@
 import React, {useEffect, useMemo, useState} from 'react';
 import {
   Keyboard,
+  Platform,
   PanResponder,
   Pressable,
   StyleSheet,
   View,
 } from 'react-native';
-import Animated, {
-  useAnimatedStyle,
-  useSharedValue,
-  withTiming,
-} from 'react-native-reanimated';
 import {READING} from '../../../config/appConfig';
 import {stripMarkdown} from '../../../utils/text';
 import {AppText} from '../../primitives/AppText';
-import {motion} from '../../theme/tokens';
+
 import type {useReader} from '../../hooks/useReader';
 import {ReaderNavigation} from './ReaderNavigation';
 import {ContentColumn} from '../../primitives/Screen';
@@ -25,7 +21,7 @@ import {ReadingBar, ReadingExcerpt} from './ReadingBar';
 
 interface Props {
   reader: ReturnType<typeof useReader>;
-  ask: (question: string) => void;
+  ask?: (question: string) => void;
   focusInput: () => void;
   keyboardVisible: boolean;
   lastMessage?: string;
@@ -68,27 +64,13 @@ export function ReadingLayout({
   // 紧凑时用工具栏下方和输入框上方的留白补足手柄热区。
   const gap = closed && !compact ? spacing.xxl : spacing.lg;
   const handleDepth = compact ? controlSize.touch - gap : grip;
-  const sheetHeight = useSharedValue(height);
-  useEffect(() => {
-    sheetHeight.value =
-      dragHeight ??
-      (overlay
-        ? withTiming(restHeight, {
-            duration: motion.duration.enter,
-            easing: motion.easeOut,
-          })
-        : height);
-  }, [dragHeight, overlay, height, restHeight, sheetHeight]);
-  const sheetStyle = useAnimatedStyle(() => ({height: sheetHeight.value}));
-  const toolbarStyle = useAnimatedStyle(() => ({
-    bottom: sheetHeight.value + gap,
-  }));
-  const handleStyle = useAnimatedStyle(() => ({
-    bottom: sheetHeight.value - handleDepth,
-  }));
+  const sheetHeight = dragHeight ?? restHeight;
+  const toolbarStyle = {bottom: sheetHeight + gap};
+  const handleStyle = {bottom: sheetHeight - handleDepth};
+  const sheetStyle = {height: sheetHeight};
   const covered =
     overlay && height
-      ? Math.min(1, (restHeight + gap + toolbarHeight) / height)
+      ? Math.min(1, (sheetHeight + gap + toolbarHeight) / height)
       : 0;
   const scrollMode =
     !overlay ||
@@ -152,19 +134,35 @@ export function ReadingLayout({
           pointerEvents={full || dragging ? 'none' : 'auto'}
           accessibilityElementsHidden={!!full}
           importantForAccessibility={full ? 'no-hide-descendants' : 'auto'}
-          style={split ? {flex: 1} : StyleSheet.absoluteFill}
+          style={
+            split
+              ? {flex: 1}
+              : [
+                  StyleSheet.absoluteFill,
+                  {
+                    // Web 的 hidden 仍允许焦点滚动外层，clip 只裁剪，不创建滚动容器。
+                    overflow:
+                      Platform.OS === 'web' ? ('clip' as 'hidden') : 'hidden',
+                    bottom: height * covered,
+                  },
+                ]
+          }
         >
           {split ? <ReaderNavigation reader={reader} /> : null}
-          <ReaderFrame
-            key={doc.revision}
-            html={reader.html}
-            send={reader.send}
-            receive={reader.receive}
-          />
+          <View style={split ? {flex: 1} : {height, flexShrink: 0}}>
+            <ReaderFrame
+              key={doc.revision}
+              html={reader.html}
+              send={reader.send}
+              receive={reader.receive}
+            />
+          </View>
         </View>
       ) : null}
       {overlay ? (
-        <Animated.View
+        <View
+          testID="reader-toolbar"
+          collapsable={false}
           onLayout={event => setToolbarHeight(event.nativeEvent.layout.height)}
           style={[
             {
@@ -183,9 +181,9 @@ export function ReadingLayout({
             ask={ask}
             compact={keyboardVisible}
           />
-        </Animated.View>
+        </View>
       ) : null}
-      <Animated.View
+      <View
         testID={overlay ? 'reader-panel' : undefined}
         style={[
           overlay
@@ -293,9 +291,9 @@ export function ReadingLayout({
           ) : null}
           {footer}
         </View>
-      </Animated.View>
+      </View>
       {overlay ? (
-        <Animated.View
+        <View
           {...drag.panHandlers}
           style={[
             {
@@ -322,7 +320,7 @@ export function ReadingLayout({
             }}
             style={[{flex: 1}, webPointer]}
           />
-        </Animated.View>
+        </View>
       ) : null}
     </View>
   );

@@ -99,6 +99,7 @@ export function PageHeader({
             styles.headerRow,
             {
               paddingHorizontal: spacing.xs,
+              minHeight: controlSize.touch + 2 * spacing.xs,
               paddingVertical: spacing.xs,
             },
           ]}

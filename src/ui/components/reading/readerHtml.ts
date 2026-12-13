@@ -33,7 +33,8 @@ a{color:${colors.accent};text-decoration:underline;cursor:pointer}
 .table .cell{display:table-cell;vertical-align:top;min-width:6em;padding:4px;border-bottom:1px solid ${colors.border}}
 mark{color:inherit;cursor:pointer;border-radius:2px}
 [data-index]{position:relative}
-.marker{position:absolute;right:100%;top:0;padding:3px;width:20px;background:none;font-weight:bold}
+[data-index]:has(.marker){padding-right:48px;min-height:48px}
+.marker{position:absolute;right:0;top:0;padding:3px;width:48px;height:48px;background:none;font-weight:bold}
 .discussion{min-height:48px;display:none;margin:0 0 1em}
 .inline-note{border-left:3px solid;padding-left:13px;margin:-.5em 0 1.5em;font:16px/1.65 -apple-system,system-ui;color:${colors.textSecondary}}
 .inline-note header{display:flex;align-items:center;gap:4px}
@@ -45,8 +46,8 @@ mark{color:inherit;cursor:pointer;border-radius:2px}
 .inline-note .toggle[aria-expanded=false]::before{content:'▸'}
 .inline-note header,.marker,.discussion{user-select:none;-webkit-user-select:none}
 details{font:15px/1.55 system-ui;margin:18px 0}
-summary{color:${colors.accent};cursor:pointer;padding:8px 0}
-nav button{min-height:48px;display:block;text-align:left;background:transparent;cursor:pointer;padding:10px 0}
+summary{min-height:48px;box-sizing:border-box;line-height:32px;color:${colors.accent};cursor:pointer;padding:8px 0}
+nav button{min-width:48px;min-height:48px;display:block;text-align:left;background:transparent;cursor:pointer;padding:10px 0}
 .focus{background:${colors.accentSoft};box-shadow:-3px 0 ${colors.accent}}
 ::selection{background:${colors.accentBorder}}
 </style></head><body><main>
@@ -350,7 +351,8 @@ function jump(i,start){
   el.classList.add('focus');
   if(el!==block){
     el.scrollIntoView({block:'center',inline:'nearest'});
-    scrollBy(0,innerHeight*Math.min(covered,0.5)/2);
+    const box=el.getBoundingClientRect();
+    scrollBy(0,box.top-(innerHeight*(1-covered)-box.height)/2);
   }
   else scrollTo(0,Math.max(0,block.offsetTop-16));
   setTimeout(()=>el.classList.remove('focus'),${READING.highlightMs});
@@ -367,11 +369,14 @@ function receive(e){
     localImages.delete(data.image);
   }
   if(data.scrollMode!==undefined && data.scrollMode!==scrollMode){
+    if(data.scrollMode==='half')cooldownUntil=0;
     scrollMode=data.scrollMode;
     resetScroll();
   }
   if(data.covered!==undefined){
     covered=data.covered;
+    main.style.paddingBottom=(Math.max(0.55,covered)*innerHeight+16)+'px';
+    document.documentElement.style.scrollPaddingBottom=(covered*innerHeight)+'px';
     visible();
   }
   if(data.discussions||data.marks||data.analysis){
@@ -390,6 +395,16 @@ function receive(e){
       if(shift){resetScroll();scrollBy(0,shift)}
     }
     visible();
+  }
+  if(data.reveal&&!toc.open&&covered<1){
+    const note=analysisItems.get(data.reveal)?.note;
+    if(note&&!note.hidden){
+      const box=note.querySelector('header').getBoundingClientRect();
+      const bottom=innerHeight*(1-covered);
+      if(box.top<0||box.bottom>bottom){
+        resetScroll();scrollBy(0,box.top-Math.max(0,(bottom-box.height)/2));
+      }
+    }
   }
   if(data.jump!==undefined)jump(data.jump,data.start);
   if(data.restore)restore(data.restore);

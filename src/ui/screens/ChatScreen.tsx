@@ -256,7 +256,7 @@ export function ChatScreen({navigation, route}: Props) {
         setImporting(false);
         if (!(error instanceof RunCommitError && error.inputCommitted)) {
           if (!override) setInput(draft => draft || text);
-          if (selection) reader.setSelection(selection);
+          if (selection) reader.setSelection(selection, snapshot?.analysis);
         }
         if (error instanceof MissingApiKeyError) {
           promptForApiKey();
@@ -404,7 +404,7 @@ export function ChatScreen({navigation, route}: Props) {
         <ReadingLayout
           reader={reader}
           lastMessage={isStreaming ? '正在生成回答…' : messages.at(-1)?.content}
-          ask={text => void submit(text)}
+          ask={isStreaming || importing ? undefined : text => void submit(text)}
           focusInput={() => composer.current?.focus()}
           keyboardVisible={keyboardVisible || webKeyboardInset > 0}
           footer={
