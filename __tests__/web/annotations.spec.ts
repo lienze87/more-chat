@@ -61,7 +61,17 @@ test('跨段批注、重叠选文、离线重开与编辑删除', async ({page})
         .getSelection()!
         .setBaseAndExtent(el.firstChild!, 3, el.firstChild!, 8),
     );
-  await page.getByTestId('reader-highlight').click();
+  const sheet = page.getByTestId('reader-panel');
+  await expect(sheet.getByTestId('reader-提问')).toBeVisible();
+  const highlight = page.getByTestId('reader-highlight');
+  await expect
+    .poll(async () => {
+      const action = await highlight.boundingBox();
+      const grip = await page.getByTestId('reader-panel-handle').boundingBox();
+      return action!.y + action!.height <= grip!.y;
+    })
+    .toBe(true);
+  await highlight.click();
   await expect(page.getByTestId('annotation-save')).toHaveCount(0);
   await page.getByTestId('quick-color').click();
   await page.getByTestId('color-yellow').click();
@@ -74,8 +84,8 @@ test('跨段批注、重叠选文、离线重开与编辑删除', async ({page})
   await page.getByTestId('annotation-text').fill('改过的批注');
   await page.getByTestId('annotation-save').click();
   await expect(note).toContainText('改过的批注');
-  await page.getByTestId('reader-marks').click();
-  await page.getByRole('button', {name: '隐藏', exact: true}).click();
+  await page.getByTestId('reader-display').click();
+  await page.getByText('隐藏批注', {exact: true}).click();
   await expect(note).toBeHidden();
   await page.reload();
   await open();
@@ -220,9 +230,14 @@ test('行内公式前后保留选文坐标，快捷换色、撤销和面板切�
   const input = page.getByTestId('composer-input');
   await expect(input).toBeFocused();
   await input.fill('保留我的草稿');
-  await page.getByTestId('reader-expand').click();
-  await page.getByTestId('reader-collapse').click();
-  await page.getByTestId('reader-collapse').click();
+  const handle = page.getByTestId('reader-panel-handle');
+  const navigation = page.getByTestId('reader-navigation');
+  await expect(navigation).toBeVisible();
+  await handle.click({delay: 650});
+  await expect(navigation).toBeHidden();
+  await handle.click();
+  await expect(navigation).toBeVisible();
+  await handle.click();
   await expect(input).toHaveValue('保留我的草稿');
   await expect(quote).toContainText('后文 d_k 结尾');
   await page.getByTestId('reader-bookmark').click();
@@ -230,4 +245,91 @@ test('行内公式前后保留选文坐标，快捷换色、撤销和面板切�
   await page.getByTestId('quick-undo').click();
   await expect(para.locator('.marker')).toHaveCount(0);
   await expect(input).toHaveValue('保留我的草稿');
+});
+
+test('论文插图与滚动联动保持正文视口稳定', async ({page}) => {
+  await page.setViewportSize({width: 390, height: 844});
+  await page.route('https://arxiv.org/html/**', route =>
+    route.request().resourceType() === 'image'
+      ? route.fulfill({
+          contentType: 'image/svg+xml',
+          body: '<svg xmlns="http://www.w3.org/2000/svg" width="120" height="60"/>',
+        })
+      : route.fulfill({
+          headers: {'access-control-allow-origin': '*'},
+          contentType: 'text/html',
+          body:
+            '<article><h1>Paper</h1><figure><img src="1706.03762v7/a.svg" width="120" height="60"><figcaption>Figure 1</figcaption></figure>' +
+            '<p>正文</p>'.repeat(60) +
+            '</article>',
+        }),
+  );
+  await page.goto('/');
+  await importPaper(page);
+  const frame = page.locator('iframe[title="阅读正文"]');
+  const img = frame.contentFrame().locator('img');
+  await expect
+    .poll(() => img.evaluate(el => (el as HTMLImageElement).naturalWidth))
+    .toBe(120);
+  await page.getByTestId('reader-display').click();
+  await page.getByText('隐藏插图', {exact: true}).click();
+  await expect(img).toBeHidden();
+  await page.getByTestId('reader-display').click();
+  await page.getByText('显示插图', {exact: true}).click();
+  await expect(img).toBeVisible();
+  const panel = page.getByTestId('reader-panel');
+  const height = () => panel.evaluate(el => el.clientHeight);
+  const preview = page.getByTestId('reader-preview');
+  await expect(preview).toBeVisible();
+  await expect.poll(height).toBeLessThan(180);
+  await expect.poll(height).toBeGreaterThan(155);
+  const navigation = page.getByTestId('reader-navigation');
+  const toolbar = await navigation.boundingBox();
+  expect(toolbar!.y + toolbar!.height).toBeLessThan(
+    (await panel.boundingBox())!.y,
+  );
+  const viewport = await frame.boundingBox();
+  await frame.hover({position: {x: 140, y: 300}});
+  const scrollY = () =>
+    img.evaluate(el => el.ownerDocument.defaultView!.scrollY);
+  async function wheel(delta: number) {
+    const before = await scrollY();
+    await page.mouse.wheel(0, delta);
+    await expect.poll(scrollY).toBe(before + delta);
+  }
+  await wheel(20);
+  await wheel(-4);
+  await wheel(14);
+  await expect(preview).toBeVisible();
+  await wheel(2);
+  await expect(preview).toBeHidden();
+  await wheel(400);
+  await expect.poll(height).toBeLessThan(100);
+  await expect
+    .poll(async () => (await navigation.boundingBox())!.y)
+    .toBeGreaterThan(toolbar!.y);
+  await expect(page.getByTestId('composer-input')).toBeInViewport({ratio: 1});
+  expect(await frame.boundingBox()).toEqual(viewport);
+  await page.waitForTimeout(310);
+  await wheel(-40);
+  await wheel(12);
+  await wheel(-45);
+  await expect(preview).toBeHidden();
+  await wheel(-19);
+  await expect(preview).toBeVisible();
+  await expect.poll(height).toBeGreaterThan(155);
+  expect(await scrollY()).toBeGreaterThan(0);
+  await page.getByTestId('reader-panel-handle').click();
+  await expect.poll(height).toBeGreaterThan(400);
+  await page.mouse.move(140, 180);
+  await wheel(60);
+  await expect.poll(height).toBeLessThan(100);
+  await page.getByTestId('reader-contents').click();
+  await expect.poll(scrollY).toBe(0);
+  await expect(preview).toBeHidden();
+  await page.setViewportSize({width: 1120, height: 844});
+  await expect(navigation).toBeHidden();
+  await expect(page.getByTestId('reader-panel-handle')).toBeHidden();
+  await expect(page.getByTestId('reader-contents')).toBeVisible();
+  await expect(page.getByTestId('composer-input')).toBeVisible();
 });

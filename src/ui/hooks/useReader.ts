@@ -1,4 +1,4 @@
-import {useEffect, useMemo, useRef, useState} from 'react';
+import {useCallback, useEffect, useMemo, useRef, useState} from 'react';
 import {BackHandler, Keyboard, useWindowDimensions} from 'react-native';
 import {arxivProvider} from '../../adapters/api/arxiv';
 import {READING} from '../../config/appConfig';
@@ -70,6 +70,9 @@ export function useReader(
 ) {
   const {colors} = useTheme();
   const [session, setSession] = useState<Session>();
+  const [showImages, setShowImages] = useState(true);
+  const [showDiscussions, setShowDiscussions] = useState(true);
+  const [compact, setCompact] = useState(false);
   const [panel, setPanel] = useState<Panel>('closed');
   const [markColor, setMarkColor] = useState<MarkColor>('yellow');
   const [selection, setSelection] = useState<TextRange>();
@@ -120,8 +123,11 @@ export function useReader(
     () => (session ? readerHtml(session.doc, colors, session.initial) : ''),
     [session, colors],
   );
-  const post = (data: object) =>
-    send.current(JSON.stringify({...data, revision: doc?.revision}));
+  const post = useCallback(
+    (data: object) =>
+      send.current(JSON.stringify({...data, revision: doc?.revision})),
+    [doc?.revision],
+  );
 
   function close() {
     generation.current++;
@@ -182,10 +188,11 @@ export function useReader(
     send.current(
       JSON.stringify({
         revision: doc?.revision,
-        discussions: JSON.parse(discussionIds),
+        discussions: showDiscussions ? JSON.parse(discussionIds) : [],
+        showImages,
       }),
     );
-  }, [doc, discussionIds]);
+  }, [doc, discussionIds, showDiscussions, showImages]);
 
   const timer = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
   useEffect(() => {
@@ -200,10 +207,15 @@ export function useReader(
     if (!doc) return;
     const event = JSON.parse(data);
     if (event.revision !== doc.revision) return;
-    if (event.ready) {
+    if (typeof event.compact === 'boolean') {
+      if (wide || selection || sheet || panel === 'full') return;
+      if (event.compact && panel === 'half') setPanel('closed');
+      setCompact(event.compact);
+    } else if (event.ready) {
       setReady(true);
       post({
-        discussions: [...discussions.keys()],
+        discussions: showDiscussions ? [...discussions.keys()] : [],
+        showImages,
         marks: highlights,
         noteMode,
         jump: session?.target,
@@ -292,6 +304,9 @@ export function useReader(
         setSelection(undefined);
         setNoteMode(mode);
         setReady(false);
+        setShowImages(true);
+        setShowDiscussions(true);
+        setCompact(false);
         setSession({doc: document, initial, target, conversationId});
       }
       setSheet(groupId ? {groupId} : null);
@@ -330,6 +345,11 @@ export function useReader(
   return {
     doc,
     noteMode,
+    showImages,
+    setShowImages,
+    showDiscussions,
+    setShowDiscussions,
+    hasDiscussions: discussions.size > 0,
     changeNoteMode: (mode: NoteMode) => {
       if (!doc) return;
       setNoteMode(mode);
@@ -339,10 +359,12 @@ export function useReader(
     },
     html,
     receive,
+    post,
     send,
     loading,
     close,
     panel,
+    compact,
     setPanel,
     wide,
     selection,

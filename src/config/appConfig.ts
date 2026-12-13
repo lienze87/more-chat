@@ -29,6 +29,8 @@ export const READING = {
   highlightMs: 2200,
   quickUndoMs: 8000,
   wideWidth: 900,
+  panelRatio: 0.2,
+  scroll: {collapsePx: 32, expandPx: 64, reversalPx: 8, cooldownMs: 300},
   parserVersion: 1,
 } as const;
 

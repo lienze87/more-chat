@@ -297,42 +297,7 @@ export function ChatScreen({navigation, route}: Props) {
     [conversation, promptForApiKey],
   );
 
-  const header = reader.doc ? (
-    <PageHeader
-      title={reader.doc.title}
-      onBack={reader.close}
-      trailing={
-        <>
-          {reader.previous ? (
-            <IconButton
-              name="returnPosition"
-              tone="accent"
-              accessibilityLabel="返回阅读位置"
-              testID="reader-return"
-              onPress={reader.previous}
-            />
-          ) : null}
-          <IconButton
-            name="annotations"
-            accessibilityLabel="查看标注"
-            testID="reader-marks"
-            disabled={!reader.ready}
-            onPress={() => {
-              Keyboard.dismiss();
-              reader.setSheet({});
-            }}
-          />
-          <IconButton
-            name="contents"
-            accessibilityLabel="文章目录"
-            disabled={!reader.ready}
-            testID={reader.ready ? 'reader-contents' : undefined}
-            onPress={reader.contents}
-          />
-        </>
-      }
-    />
-  ) : (
+  const header = reader.doc ? null : (
     <PageHeader
       title={conversation?.title ?? 'MoreChat'}
       leading={
@@ -427,6 +392,7 @@ export function ChatScreen({navigation, route}: Props) {
       >
         <ReadingLayout
           reader={reader}
+          lastMessage={isStreaming ? '正在生成回答…' : messages.at(-1)?.content}
           ask={text => void submit(text)}
           focusInput={() => composer.current?.focus()}
           keyboardVisible={keyboardVisible || webKeyboardInset > 0}

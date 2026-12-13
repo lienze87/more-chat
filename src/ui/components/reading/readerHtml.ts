@@ -238,28 +238,36 @@ function drawMarks(items){
   }
   marked=fragments;
 }
+let covered=0;
 function visible(){
+  const bottom=innerHeight*(1-covered);
+  if(bottom<=0)return;
   if(!innerHeight||!innerWidth||toc.open)return;
   let first=nodes.findIndex(node=>node.getBoundingClientRect().bottom>0);
   if(first<0)first=nodes.length-1;
-  else if(first>0&&nodes[first].getBoundingClientRect().top>=innerHeight)first--;
+  else if(first>0&&nodes[first].getBoundingClientRect().top>=bottom)first--;
   let last=first;
-  while(last+1<nodes.length&&nodes[last+1].getBoundingClientRect().top<innerHeight)last++;
+  while(last+1<nodes.length&&nodes[last+1].getBoundingClientRect().top<bottom)last++;
   const box=nodes[first].getBoundingClientRect();
   emit({position:{first,last,fraction:first===0&&scrollY===0?0:Math.min(1,Math.max(0,-box.top/box.height))}});
 }
 function restore(p){
+  resetScroll();
   const el=nodes[p.first];
   if(el)scrollTo(0,p.first===0&&!p.fraction?0:el.offsetTop+p.fraction*el.offsetHeight);
   visible();
 }
 function jump(i,start){
+  resetScroll();
   const block=nodes[i];
   if(!block)return;
   toc.open=false;
   const el=start===undefined?block:block.querySelector('mark[data-start="'+start+'"]')||block;
   el.classList.add('focus');
-  if(el!==block)el.scrollIntoView({block:'center',inline:'nearest'});
+  if(el!==block){
+    el.scrollIntoView({block:'center',inline:'nearest'});
+    scrollBy(0,innerHeight*Math.min(covered,0.5)/2);
+  }
   else scrollTo(0,Math.max(0,block.offsetTop-16));
   setTimeout(()=>el.classList.remove('focus'),${READING.highlightMs});
   visible();
@@ -267,22 +275,34 @@ function jump(i,start){
 function receive(e){
   const data=JSON.parse(e.data);
   if(data.revision!==revision)return;
+  if(data.scrollMode!==undefined && data.scrollMode!==scrollMode){
+    scrollMode=data.scrollMode;
+    resetScroll();
+  }
+  if(data.covered!==undefined){
+    covered=data.covered;
+    visible();
+  }
   if(data.discussions||data.marks){
     // 新增批注或讨论时保持第一段可见原文的屏幕位置。
     const anchor=nodes.find(el=>el.getBoundingClientRect().bottom>0);
     const before=anchor?.getBoundingClientRect().top;
+    if(data.showImages!==undefined)main.classList.toggle('hide-images',!data.showImages);
     if(data.discussions)discussions.forEach((button,i)=>button.style.display=data.discussions.includes(i)?'block':'none');
     if(data.marks){
       drawMarks(data.marks);
       drawNotes(data.marks,data.noteMode);
     }
-    if(anchor&&scrollY>0&&!toc.open)scrollBy(0,anchor.getBoundingClientRect().top-before);
+    if(anchor&&scrollY>0&&!toc.open){
+      const shift=anchor.getBoundingClientRect().top-before;
+      if(shift){resetScroll();scrollBy(0,shift)}
+    }
     visible();
   }
   if(data.jump!==undefined)jump(data.jump,data.start);
   if(data.restore)restore(data.restore);
   if(data.clear)getSelection().removeAllRanges();
-  if(data.toc){toc.open=true;scrollTo(0,0)}
+  if(data.toc){resetScroll();toc.open=true;scrollTo(0,0)}
 }
 window.addEventListener('message',receive);
 document.addEventListener('message',receive);
@@ -311,8 +331,47 @@ document.addEventListener('selectionchange',()=>{
   emit({selection:{first,last,start,end}});
 });
 let frame;
-addEventListener('scroll',()=>{cancelAnimationFrame(frame);frame=requestAnimationFrame(visible)});
-addEventListener('resize',visible);
+const thresholds=${JSON.stringify(READING.scroll)};
+let scrollMode=null,origin=null,peak=0,cooldownUntil=0;
+let previousY=offsetY();
+function resetScroll(){origin=null}
+function offsetY(){
+  return Math.max(0,Math.min(scrollY,document.documentElement.scrollHeight-innerHeight));
+}
+function beginScroll(){
+  if(!scrollMode||toc.open||origin!==null)return;
+  // Chromium 的被动 wheel 监听器可能在首段位移后才执行。
+  origin=peak=previousY;
+}
+addEventListener('touchstart',resetScroll,{passive:true});
+addEventListener('touchmove',e=>{
+  if(e.touches.length===1)beginScroll();
+  else resetScroll();
+},{passive:true});
+addEventListener('wheel',e=>{if(!e.ctrlKey&&e.deltaY)beginScroll()},{passive:true});
+function trackScroll(){
+  const y=previousY=offsetY();
+  visible();
+  if(origin===null)return;
+  if(toc.open||!getSelection()?.isCollapsed){resetScroll();return}
+  if(performance.now()<cooldownUntil){origin=peak=y;return}
+  // 同向取最远点，微小反向位移不会重复计入累计距离。
+  const direction=Math.sign(peak-origin);
+  if(!direction||direction*(y-peak)>0)peak=y;
+  else if(direction*(peak-y)>=thresholds.reversalPx){
+    origin=peak;
+    peak=y;
+  }
+  const distance=peak-origin;
+  const collapse=scrollMode!=='compact';
+  if(collapse ? distance>=thresholds.collapsePx : distance<=-thresholds.expandPx){
+    resetScroll();
+    cooldownUntil=performance.now()+thresholds.cooldownMs;
+    emit({compact:collapse});
+  }
+}
+addEventListener('scroll',()=>{cancelAnimationFrame(frame);frame=requestAnimationFrame(trackScroll)});
+addEventListener('resize',()=>{resetScroll();visible()});
 restore(${JSON.stringify(position)});
 emit({ready:true});
 </script></body></html>`;
