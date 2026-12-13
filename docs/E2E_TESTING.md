@@ -83,7 +83,8 @@ node scripts/run-maestro.mjs test __tests__/e2e/flows --include-tags=smoke --tes
 | `open-drawer`                    | 首页左上角“打开对话列表”   |
 | `composer-input`                 | 消息输入框                 |
 | `composer-send`                  | 发送按钮（空输入时为禁用） |
-| `drawer-library`                 | 抽屉底部“资料库”           |
+| `drawer-files`                   | 抽屉底部“文件管理”         |
+| `files-library`                  | 文件管理根目录“资料库”     |
 | `settings-category-capabilities` | 设置首页“对话能力”         |
 | `drawer-settings`                | 抽屉底部“设置”             |
 | `settings-web-search`            | 设置页“联网搜索”开关       |

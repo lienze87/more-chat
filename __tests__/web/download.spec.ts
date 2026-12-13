@@ -116,8 +116,16 @@ test('新对话查找并下载论文，跨轮检索、离线回放和会话隔�
   await expect(page.getByText('已保存论文', {exact: true})).toBeVisible();
   await expect(page.getByTestId('download-open')).toHaveCount(1);
   await expect(page.locator('iframe')).toHaveCount(0);
-  await page.getByTestId('download-library').first().click();
+  await page.getByTestId('open-drawer').click();
+  await page.getByTestId('drawer-files').click();
+  await page.getByTestId('files-library').click();
   await expect(page.getByTestId('paper-1706.03762v7')).toBeVisible();
+  await page.getByTestId('page-back').click();
+  await page.getByTestId('page-back').click();
+  // 下载卡片中的「查看资料库」进入同一个文件管理分区。
+  await page.getByTestId('download-library').last().click();
+  await expect(page.getByTestId('paper-1706.03762v7')).toBeVisible();
+  await page.getByTestId('page-back').click();
   await page.getByTestId('page-back').click();
   await ask('解释缩放');
   await expect(page.getByText('§ Scaling', {exact: true})).toBeVisible();

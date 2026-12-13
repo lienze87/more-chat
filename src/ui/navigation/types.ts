@@ -3,8 +3,7 @@ export type RootStackParamList = {
   Chat: {revision?: string} | undefined;
   Settings: undefined;
   SettingsDetail: {category: keyof typeof settingsCategories};
-  Files: undefined;
-  Library: {conversationId?: string} | undefined;
+  Files: {path?: string; conversationId?: string} | undefined;
   FilePreview: {path: string};
 };
 

@@ -57,6 +57,7 @@ import {arxivProvider} from '../../adapters/api/arxiv';
 import {paper} from '../../features/reading/library';
 import {answerReferences, readingContext} from '../../features/reading/context';
 import {motion} from '../theme/tokens';
+import {LIBRARY_ROOT} from '../../config/appConfig';
 
 type Props = NativeStackScreenProps<RootStackParamList, 'Chat'>;
 
@@ -355,13 +356,9 @@ export function ChatScreen({navigation, route}: Props) {
           showAlert('清空消息失败', describeError(error)),
         );
       }}
-      onOpenLibrary={() => {
-        setDrawerVisible(false);
-        navigation.navigate('Library', {conversationId: conversation?.id});
-      }}
       onOpenFiles={() => {
         setDrawerVisible(false);
-        navigation.navigate('Files');
+        navigation.navigate('Files', {conversationId: conversation?.id});
       }}
       onOpenSettings={() => {
         setDrawerVisible(false);
@@ -564,7 +561,8 @@ export function ChatScreen({navigation, route}: Props) {
                         references={references}
                         onOpenRevision={reader.openRevision}
                         onOpenLibrary={() =>
-                          navigation.navigate('Library', {
+                          navigation.navigate('Files', {
+                            path: LIBRARY_ROOT,
                             conversationId: conversation?.id,
                           })
                         }

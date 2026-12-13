@@ -90,7 +90,7 @@ describe('browseDirectory', () => {
 });
 
 describe('searchAppFiles', () => {
-  it('matches relative paths case-insensitively across roots', async () => {
+  it('matches file names case-insensitively across roots', async () => {
     const {workspace} = createTestWorkspace({
       'workspace/reports/Weekly.md': 'a',
       'workspace/reports/notes.txt': 'b',
@@ -123,7 +123,7 @@ describe('searchAppFiles', () => {
     });
   });
 
-  it('ignores the internal roots when matching', async () => {
+  it('matches skill directory names instead of path segments', async () => {
     const {workspace} = createTestWorkspace({
       'workspace/a.md': 'a',
       'workspace/reports/weekly.md': 'b',
@@ -133,10 +133,14 @@ describe('searchAppFiles', () => {
       {total: 0},
     );
     await expect(searchAppFiles(workspace, 'reports')).resolves.toMatchObject({
-      total: 1,
+      total: 0,
     });
     await expect(searchAppFiles(workspace, 'skills')).resolves.toMatchObject({
       total: 0,
+    });
+    await expect(searchAppFiles(workspace, 'notes')).resolves.toMatchObject({
+      total: 1,
+      entries: [{path: 'skills/notes', name: 'notes', type: 'directory'}],
     });
   });
 });

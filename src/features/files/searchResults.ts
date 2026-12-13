@@ -1,16 +1,19 @@
-import {SKILLS_ROOT, WORKSPACE_ROOT} from '../../config/appConfig';
-import type {BrowserEntry} from './workspaceBrowser';
+import {
+  LIBRARY_ROOT,
+  SKILLS_ROOT,
+  WORKSPACE_ROOT,
+} from '../../config/appConfig';
 
-export interface SearchGroup {
+export interface SearchGroup<T extends {path: string}> {
   directory: string;
-  entries: BrowserEntry[];
+  entries: T[];
 }
 
 /** 搜索结果按文件所在目录分组，保持传入顺序（搜索层已按路径排序）。 */
-export function groupSearchResults(
-  entries: readonly BrowserEntry[],
-): SearchGroup[] {
-  const groups = new Map<string, BrowserEntry[]>();
+export function groupSearchResults<T extends {path: string}>(
+  entries: readonly T[],
+): SearchGroup<T>[] {
+  const groups = new Map<string, T[]>();
   for (const entry of entries) {
     const directory = directoryOf(entry.path);
     const group = groups.get(directory);
@@ -47,6 +50,9 @@ export function searchGroupLabel(directory: string): string {
   }
   if (directory.startsWith(`${SKILLS_ROOT}/`)) {
     return `技能 / ${directory.slice(SKILLS_ROOT.length + 1)}`;
+  }
+  if (directory === LIBRARY_ROOT) {
+    return '资料库';
   }
   return directory;
 }
