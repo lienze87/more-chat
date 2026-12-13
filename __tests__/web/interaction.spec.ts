@@ -60,6 +60,7 @@ test('设置页模型选择：内联单选列表写回设置，自定义名称�
 
   await openDrawer(page);
   await page.getByTestId('drawer-settings').click();
+  await page.getByTestId('settings-category-api').click();
 
   // 没有 API Key 时不会请求接口；先保存一个假 Key 让列表能拉到。
   await page.getByTestId('settings-api-key').fill('sk-test');
@@ -88,4 +89,27 @@ test('设置页模型选择：内联单选列表写回设置，自定义名称�
 
   await row.click();
   await expect(page.getByRole('radio', {name: 'my-model'})).toHaveCount(0);
+});
+
+test('设置首页按分类进入详情，逐级返回不丢失导航', async ({page}) => {
+  await page.setViewportSize({width: 390, height: 844});
+  await openDrawer(page);
+  await page.getByTestId('drawer-settings').click();
+  await expect(page.getByTestId('settings-api-key')).toHaveCount(0);
+  for (const [category, field] of Object.entries({
+    api: 'DeepSeek API Key',
+    capabilities: '读取网页',
+    profile: '所在地',
+    instructions: '附加内容',
+    appearance: '主题',
+    data: '恢复默认设置',
+    about: '数据存储',
+  })) {
+    await page.getByTestId('settings-category-' + category).click();
+    await expect(page.getByText(field, {exact: true})).toBeVisible();
+    await page.getByTestId('page-back').last().click();
+    await expect(page.getByTestId('settings-category-api')).toBeVisible();
+  }
+  await page.getByTestId('page-back').click();
+  await expect(page.getByTestId('new-conversation')).toBeVisible();
 });

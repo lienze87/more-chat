@@ -10,7 +10,7 @@ import {
 } from 'react-native';
 import {useSafeAreaInsets} from 'react-native-safe-area-context';
 import type {NativeStackScreenProps} from '@react-navigation/native-stack';
-import type {RootStackParamList} from '../navigation/types';
+import {settingsCategories, type RootStackParamList} from '../navigation/types';
 import {
   type ReasoningEffort,
   type SafetyLevel,
@@ -49,6 +49,55 @@ type Props = NativeStackScreenProps<RootStackParamList, 'Settings'>;
 const docsUrl = 'https://api-docs.deepseek.com/zh-cn/guides/build_a_chatbot/';
 
 export function SettingsScreen({navigation}: Props) {
+  const {spacing} = useTheme();
+  const {bottom} = useSafeAreaInsets();
+  const {model, themeMode, language} = useSettingsStore(
+    state => state.settings,
+  );
+  const values: Partial<Record<keyof typeof settingsCategories, string>> = {
+    api: model,
+    profile: language,
+    appearance: {system: '跟随系统', light: '浅色', dark: '深色'}[themeMode],
+    about: APP_VERSION,
+  };
+  const groups = [
+    ['api', 'capabilities', 'profile', 'instructions', 'appearance'],
+    ['data', 'about'],
+  ] as const;
+  return (
+    <Screen edges={['top']}>
+      <PageHeader title="设置" onBack={navigation.goBack} />
+      <ScrollView contentContainerStyle={{paddingBottom: bottom + spacing.lg}}>
+        <ContentColumn style={{padding: spacing.lg, gap: spacing.xl}}>
+          {groups.map(group => (
+            <Card padding="none" key={group[0]}>
+              {group.map((category, i) => (
+                <React.Fragment key={category}>
+                  {i > 0 ? <Divider inset={spacing.lg} /> : null}
+                  <ListRow
+                    label={settingsCategories[category]}
+                    testID={'settings-category-' + category}
+                    value={values[category]}
+                    right={<Icon name="chevronRight" tone="tertiary" />}
+                    onPress={() =>
+                      navigation.push('SettingsDetail', {category})
+                    }
+                  />
+                </React.Fragment>
+              ))}
+            </Card>
+          ))}
+        </ContentColumn>
+      </ScrollView>
+    </Screen>
+  );
+}
+
+export function SettingsDetailScreen({
+  navigation,
+  route,
+}: NativeStackScreenProps<RootStackParamList, 'SettingsDetail'>) {
+  const {category} = route.params;
   const theme = useTheme();
   const insets = useSafeAreaInsets();
   const settings = useSettingsStore(state => state.settings);
@@ -141,7 +190,10 @@ export function SettingsScreen({navigation}: Props) {
 
   return (
     <Screen edges={['top']}>
-      <PageHeader title="设置" onBack={() => navigation.goBack()} />
+      <PageHeader
+        title={settingsCategories[category]}
+        onBack={navigation.goBack}
+      />
       <ScrollView
         contentContainerStyle={{
           paddingBottom: insets.bottom + theme.spacing.huge,
@@ -156,314 +208,320 @@ export function SettingsScreen({navigation}: Props) {
             paddingTop: theme.spacing.lg,
           }}
         >
-          <Section
-            title="接口"
-            footer={
-              web
-                ? 'API Key 仅用于当前页面，刷新后需重新填写。'
-                : 'API Key 由系统凭据存储保护。'
-            }
-          >
-            <View
-              style={{
-                paddingHorizontal: theme.spacing.lg,
-                paddingTop: theme.spacing.md,
-              }}
+          {category === 'api' ? (
+            <Section
+              footer={
+                web
+                  ? 'API Key 仅用于当前页面，刷新后需重新填写。'
+                  : 'API Key 由系统凭据存储保护。'
+              }
             >
-              <TextField
-                label="DeepSeek API Key"
-                testID="settings-api-key"
-                value={keyDraft}
-                onChangeText={setKeyDraft}
-                onSubmitEditing={commitKey}
-                editable={!savingApiKey}
-                secureTextEntry={!revealKey}
-                placeholder="sk-..."
-              />
-              <View style={styles.row}>
-                <AppText
-                  variant="footnote"
-                  tone="tertiary"
-                  accessibilityLiveRegion="polite"
-                  style={styles.flex}
-                >
-                  {keyStatus}
-                </AppText>
-                <IconButton
-                  name={revealKey ? 'eyeOff' : 'eye'}
-                  accessibilityLabel={
-                    revealKey ? '隐藏 API Key' : '显示 API Key'
-                  }
-                  onPress={() => setRevealKey(value => !value)}
+              <View
+                style={{
+                  paddingHorizontal: theme.spacing.lg,
+                  paddingTop: theme.spacing.md,
+                }}
+              >
+                <TextField
+                  label="DeepSeek API Key"
+                  testID="settings-api-key"
+                  value={keyDraft}
+                  onChangeText={setKeyDraft}
+                  onSubmitEditing={commitKey}
+                  editable={!savingApiKey}
+                  secureTextEntry={!revealKey}
+                  placeholder="sk-..."
                 />
-                <Button
-                  label="保存"
-                  accessibilityLabel="保存 API Key"
-                  size="sm"
-                  variant="plain"
-                  disabled={!canSaveKey}
-                  onPress={commitKey}
-                />
-              </View>
-              {apiKeyError ? (
-                <AppText
-                  variant="footnote"
-                  tone="danger"
-                  accessibilityLiveRegion="polite"
-                  style={{paddingBottom: theme.spacing.md}}
-                >
-                  {apiKeyError}
-                </AppText>
-              ) : null}
-            </View>
-            <Divider inset={theme.spacing.lg} />
-            <TextSetting
-              label="Base URL"
-              value={settings.baseUrl}
-              keyboardType="url"
-              onCommit={value => updateSettings({baseUrl: value})}
-            />
-            <Divider inset={theme.spacing.lg} />
-            <ListRow
-              label="模型"
-              value={settings.model}
-              testID="settings-model"
-              accessibilityState={{expanded: modelExpanded}}
-              right={<DisclosureChevron expanded={modelExpanded} />}
-              onPress={toggleModels}
-            />
-            {modelExpanded ? (
-              <Reveal>
-                <Divider inset={theme.spacing.lg} />
-                <View
-                  accessibilityRole="radiogroup"
-                  style={{paddingVertical: theme.spacing.sm}}
-                >
-                  {modelOptions.map(model => (
-                    <ModelOption
-                      key={model}
-                      name={model}
-                      selected={model === settings.model}
-                      onPress={() => updateSettings({model})}
-                    />
-                  ))}
-                </View>
-                {modelsLoading ? (
+                <View style={styles.row}>
                   <AppText
                     variant="footnote"
                     tone="tertiary"
                     accessibilityLiveRegion="polite"
-                    style={styles.modelStatus}
+                    style={styles.flex}
                   >
-                    正在获取模型列表…
+                    {keyStatus}
+                  </AppText>
+                  <IconButton
+                    name={revealKey ? 'eyeOff' : 'eye'}
+                    accessibilityLabel={
+                      revealKey ? '隐藏 API Key' : '显示 API Key'
+                    }
+                    onPress={() => setRevealKey(value => !value)}
+                  />
+                  <Button
+                    label="保存"
+                    accessibilityLabel="保存 API Key"
+                    size="sm"
+                    variant="plain"
+                    disabled={!canSaveKey}
+                    onPress={commitKey}
+                  />
+                </View>
+                {apiKeyError ? (
+                  <AppText
+                    variant="footnote"
+                    tone="danger"
+                    accessibilityLiveRegion="polite"
+                    style={{paddingBottom: theme.spacing.md}}
+                  >
+                    {apiKeyError}
                   </AppText>
                 ) : null}
-                {modelsError ? (
-                  <View style={[styles.row, styles.modelStatus]}>
-                    <AppText
-                      variant="footnote"
-                      tone="danger"
-                      style={styles.flex}
-                    >
-                      {modelsError}
-                    </AppText>
-                    <Button
-                      label="重试"
-                      variant="plain"
-                      size="sm"
-                      onPress={fetchModels}
-                    />
+              </View>
+              <Divider inset={theme.spacing.lg} />
+              <TextSetting
+                label="Base URL"
+                value={settings.baseUrl}
+                keyboardType="url"
+                onCommit={value => updateSettings({baseUrl: value})}
+              />
+              <Divider inset={theme.spacing.lg} />
+              <ListRow
+                label="模型"
+                value={settings.model}
+                testID="settings-model"
+                accessibilityState={{expanded: modelExpanded}}
+                right={<DisclosureChevron expanded={modelExpanded} />}
+                onPress={toggleModels}
+              />
+              {modelExpanded ? (
+                <Reveal>
+                  <Divider inset={theme.spacing.lg} />
+                  <View
+                    accessibilityRole="radiogroup"
+                    style={{paddingVertical: theme.spacing.sm}}
+                  >
+                    {modelOptions.map(model => (
+                      <ModelOption
+                        key={model}
+                        name={model}
+                        selected={model === settings.model}
+                        onPress={() => updateSettings({model})}
+                      />
+                    ))}
                   </View>
-                ) : null}
-                <Divider inset={theme.spacing.lg} />
-                <View style={styles.customModel}>
-                  <TextField
-                    label="自定义模型"
-                    testID="settings-model-custom"
-                    value={modelDraft}
-                    onChangeText={value => {
-                      setModelDraft(value);
-                      setModelInputError(undefined);
-                    }}
-                    onSubmitEditing={commitModelDraft}
-                    placeholder="输入模型名称"
-                  />
-                  {modelInputError ? (
-                    <AppText
-                      variant="footnote"
-                      tone="danger"
-                      accessibilityLiveRegion="polite"
-                    >
-                      {modelInputError}
-                    </AppText>
-                  ) : null}
-                  <View style={styles.row}>
+                  {modelsLoading ? (
                     <AppText
                       variant="footnote"
                       tone="tertiary"
-                      style={styles.flex}
+                      accessibilityLiveRegion="polite"
+                      style={styles.modelStatus}
                     >
-                      接口未列出的模型也可以直接填写，保存后用于下一次对话。
+                      正在获取模型列表…
                     </AppText>
-                    <Button
-                      label="保存"
-                      variant="plain"
-                      size="sm"
-                      onPress={commitModelDraft}
+                  ) : null}
+                  {modelsError ? (
+                    <View style={[styles.row, styles.modelStatus]}>
+                      <AppText
+                        variant="footnote"
+                        tone="danger"
+                        style={styles.flex}
+                      >
+                        {modelsError}
+                      </AppText>
+                      <Button
+                        label="重试"
+                        variant="plain"
+                        size="sm"
+                        onPress={fetchModels}
+                      />
+                    </View>
+                  ) : null}
+                  <Divider inset={theme.spacing.lg} />
+                  <View style={styles.customModel}>
+                    <TextField
+                      label="自定义模型"
+                      testID="settings-model-custom"
+                      value={modelDraft}
+                      onChangeText={value => {
+                        setModelDraft(value);
+                        setModelInputError(undefined);
+                      }}
+                      onSubmitEditing={commitModelDraft}
+                      placeholder="输入模型名称"
                     />
+                    {modelInputError ? (
+                      <AppText
+                        variant="footnote"
+                        tone="danger"
+                        accessibilityLiveRegion="polite"
+                      >
+                        {modelInputError}
+                      </AppText>
+                    ) : null}
+                    <View style={styles.row}>
+                      <AppText
+                        variant="footnote"
+                        tone="tertiary"
+                        style={styles.flex}
+                      >
+                        接口未列出的模型也可以直接填写，保存后用于下一次对话。
+                      </AppText>
+                      <Button
+                        label="保存"
+                        variant="plain"
+                        size="sm"
+                        onPress={commitModelDraft}
+                      />
+                    </View>
                   </View>
-                </View>
-              </Reveal>
-            ) : null}
-          </Section>
+                </Reveal>
+              ) : null}
+            </Section>
+          ) : null}
 
-          <Section
-            title="对话能力"
-            footer="联网搜索与阅读链接由本机直接请求 DeepSeek Search / Fetch API，按成功请求单独计费；关闭后不会向模型声明对应工具。"
-          >
-            <SwitchRow
-              label="深度思考"
-              description="先推理再回答，适合复杂问题"
-              value={settings.thinking}
-              onValueChange={value => updateSettings({thinking: value})}
-            />
-            {settings.thinking ? (
-              <Reveal>
-                <Divider inset={theme.spacing.lg} />
-                <Control label="推理强度">
-                  <SegmentedControl<ReasoningEffort>
-                    options={[
-                      {label: '低', value: 'low'},
-                      {label: '高', value: 'high'},
-                      {label: '最高', value: 'max'},
-                    ]}
-                    value={settings.reasoningEffort}
-                    onChange={value => updateSettings({reasoningEffort: value})}
-                  />
-                </Control>
-              </Reveal>
-            ) : null}
-            <Divider inset={theme.spacing.lg} />
-            <SwitchRow
-              label="联网搜索"
-              description="直接调用 DeepSeek Search API 获取搜索结果与摘要"
-              testID="settings-web-search"
-              value={settings.webSearch}
-              onValueChange={value => updateSettings({webSearch: value})}
-            />
-            <Divider inset={theme.spacing.lg} />
-            <SwitchRow
-              label="阅读链接"
-              description="直接调用 DeepSeek Fetch API 读取网页正文"
-              testID="settings-read-url"
-              value={settings.readUrl}
-              onValueChange={value => updateSettings({readUrl: value})}
-            />
-            <Divider inset={theme.spacing.lg} />
-            <Control label="内容安全">
-              <SegmentedControl<SafetyLevel>
-                options={[
-                  {label: '基础风控', value: 'high'},
-                  {label: 'API 默认', value: 'low'},
-                ]}
-                value={settings.safetyLevel}
-                onChange={value => updateSettings({safetyLevel: value})}
+          {category === 'capabilities' ? (
+            <Section footer="联网搜索与读取网页由本机直接请求 DeepSeek Search / Fetch API，按成功请求单独计费；关闭后不会向模型声明对应工具。">
+              <SwitchRow
+                label="深度思考"
+                description="先推理再回答，适合复杂问题"
+                value={settings.thinking}
+                onValueChange={value => updateSettings({thinking: value})}
               />
-            </Control>
-            <Divider inset={theme.spacing.lg} />
-            <SwitchRow
-              label="自动生成标题"
-              description="首轮对话后由模型生成简短标题"
-              value={settings.autoTitle}
-              onValueChange={value => updateSettings({autoTitle: value})}
-            />
-          </Section>
-
-          <Section
-            title="用户信息"
-            footer="每次提问都会附上日期、语言和所在地，帮助模型结合你的情况回答。"
-          >
-            <Control label="语言">
-              <SegmentedControl<'中文' | 'English'>
-                options={[
-                  {label: '中文', value: '中文'},
-                  {label: 'English', value: 'English'},
-                ]}
-                value={settings.language}
-                onChange={value => updateSettings({language: value})}
+              {settings.thinking ? (
+                <Reveal>
+                  <Divider inset={theme.spacing.lg} />
+                  <Control label="推理强度">
+                    <SegmentedControl<ReasoningEffort>
+                      options={[
+                        {label: '低', value: 'low'},
+                        {label: '高', value: 'high'},
+                        {label: '最高', value: 'max'},
+                      ]}
+                      value={settings.reasoningEffort}
+                      onChange={value =>
+                        updateSettings({reasoningEffort: value})
+                      }
+                    />
+                  </Control>
+                </Reveal>
+              ) : null}
+              <Divider inset={theme.spacing.lg} />
+              <SwitchRow
+                label="联网搜索"
+                description="直接调用 DeepSeek Search API 获取搜索结果与摘要"
+                testID="settings-web-search"
+                value={settings.webSearch}
+                onValueChange={value => updateSettings({webSearch: value})}
               />
-            </Control>
-            <Divider inset={theme.spacing.lg} />
-            <TextSetting
-              label="所在地"
-              value={settings.location}
-              placeholder="例如：上海（可留空）"
-              onCommit={value => saveText('location', value)}
-              submitOnly
-              description={
-                web
-                  ? '按回车保存。可以包含逗号，如“中国, 上海”。'
-                  : '按键盘上的「完成」保存。可以包含逗号，如“中国, 上海”。'
-              }
-            />
-          </Section>
-
-          <Section
-            title="附加提示词"
-            footer="内置系统提示词始终随请求发送；这里的内容会追加在它后面，适合补充风格、领域或回答格式要求。"
-          >
-            <TextSetting
-              label="附加内容"
-              value={settings.systemPrompt}
-              multiline
-              placeholder="例如：回答时先给结论，再展开说明。"
-              onCommit={value => saveText('systemPrompt', value)}
-              submitOnly
-              description={
-                web
-                  ? '按回车保存，Shift + 回车换行。'
-                  : '按键盘上的「完成」保存，点「换行」插入新行。'
-              }
-            />
-          </Section>
-
-          <Section title="外观">
-            <Control label="主题">
-              <SegmentedControl<ThemeMode>
-                options={[
-                  {label: '跟随系统', value: 'system'},
-                  {label: '浅色', value: 'light'},
-                  {label: '深色', value: 'dark'},
-                ]}
-                value={settings.themeMode}
-                onChange={value => updateSettings({themeMode: value})}
+              <Divider inset={theme.spacing.lg} />
+              <SwitchRow
+                label="读取网页"
+                description="直接调用 DeepSeek Fetch API 读取网页正文"
+                testID="settings-read-url"
+                value={settings.readUrl}
+                onValueChange={value => updateSettings({readUrl: value})}
               />
-            </Control>
-          </Section>
+              <Divider inset={theme.spacing.lg} />
+              <Control label="内容安全">
+                <SegmentedControl<SafetyLevel>
+                  options={[
+                    {label: '基础风控', value: 'high'},
+                    {label: 'API 默认', value: 'low'},
+                  ]}
+                  value={settings.safetyLevel}
+                  onChange={value => updateSettings({safetyLevel: value})}
+                />
+              </Control>
+              <Divider inset={theme.spacing.lg} />
+              <SwitchRow
+                label="自动生成标题"
+                description="首轮对话后由模型生成简短标题"
+                value={settings.autoTitle}
+                onValueChange={value => updateSettings({autoTitle: value})}
+              />
+            </Section>
+          ) : null}
 
-          <Section title="数据">
-            <ActionRow
-              label={`清空全部对话（${conversationCount}）`}
-              onPress={confirmClearAll}
-              destructive
-            />
-            <Divider inset={theme.spacing.lg} />
-            <ActionRow label="恢复默认设置" onPress={confirmReset} />
-          </Section>
+          {category === 'profile' ? (
+            <Section footer="每次提问都会附上日期、语言和所在地，帮助模型结合你的情况回答。">
+              <Control label="语言">
+                <SegmentedControl<'中文' | 'English'>
+                  options={[
+                    {label: '中文', value: '中文'},
+                    {label: 'English', value: 'English'},
+                  ]}
+                  value={settings.language}
+                  onChange={value => updateSettings({language: value})}
+                />
+              </Control>
+              <Divider inset={theme.spacing.lg} />
+              <TextSetting
+                label="所在地"
+                value={settings.location}
+                placeholder="例如：上海（可留空）"
+                onCommit={value => saveText('location', value)}
+                submitOnly
+                description={
+                  web
+                    ? '按回车保存。可以包含逗号，如“中国, 上海”。'
+                    : '按键盘上的「完成」保存。可以包含逗号，如“中国, 上海”。'
+                }
+              />
+            </Section>
+          ) : null}
 
-          <Section title="关于">
-            <ListRow label="版本" value={APP_VERSION} />
-            <Divider inset={theme.spacing.lg} />
-            <ActionRow
-              label="DeepSeek Chatbot 构建指南"
-              onPress={() => openExternalUrl(docsUrl)}
-            />
-            <Divider inset={theme.spacing.lg} />
-            <ListRow
-              label="数据存储"
-              description="对话事件与设置均保存在本机"
-            />
-          </Section>
+          {category === 'instructions' ? (
+            <Section footer="内置系统提示词始终随请求发送；这里的内容会追加在它后面，适合补充风格、领域或回答格式要求。">
+              <TextSetting
+                label="附加内容"
+                value={settings.systemPrompt}
+                multiline
+                placeholder="例如：回答时先给结论，再展开说明。"
+                onCommit={value => saveText('systemPrompt', value)}
+                submitOnly
+                description={
+                  web
+                    ? '按回车保存，Shift + 回车换行。'
+                    : '按键盘上的「完成」保存，点「换行」插入新行。'
+                }
+              />
+            </Section>
+          ) : null}
+
+          {category === 'appearance' ? (
+            <Section>
+              <Control label="主题">
+                <SegmentedControl<ThemeMode>
+                  options={[
+                    {label: '跟随系统', value: 'system'},
+                    {label: '浅色', value: 'light'},
+                    {label: '深色', value: 'dark'},
+                  ]}
+                  value={settings.themeMode}
+                  onChange={value => updateSettings({themeMode: value})}
+                />
+              </Control>
+            </Section>
+          ) : null}
+
+          {category === 'data' ? (
+            <Section>
+              <ActionRow
+                label={`清空全部对话（${conversationCount}）`}
+                onPress={confirmClearAll}
+                destructive
+              />
+              <Divider inset={theme.spacing.lg} />
+              <ActionRow label="恢复默认设置" onPress={confirmReset} />
+            </Section>
+          ) : null}
+
+          {category === 'about' ? (
+            <Section>
+              <ListRow label="版本" value={APP_VERSION} />
+              <Divider inset={theme.spacing.lg} />
+              <ActionRow
+                label="DeepSeek Chatbot 构建指南"
+                onPress={() => openExternalUrl(docsUrl)}
+              />
+              <Divider inset={theme.spacing.lg} />
+              <ListRow
+                label="数据存储"
+                description="对话事件与设置均保存在本机"
+              />
+            </Section>
+          ) : null}
         </ContentColumn>
       </ScrollView>
     </Screen>
@@ -525,20 +583,15 @@ function ModelOption({
 }
 
 function Section({
-  title,
   footer,
   children,
 }: {
-  title: string;
   footer?: string;
   children: React.ReactNode;
 }) {
   const {spacing} = useTheme();
   return (
     <View style={{gap: spacing.sm}}>
-      <AppText variant="label" tone="secondary">
-        {title}
-      </AppText>
       <Card padding="none">{children}</Card>
       {footer ? (
         <AppText variant="footnote" tone="secondary">

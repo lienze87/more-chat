@@ -49,7 +49,7 @@
 - 系统提示词固定在最前：`buildSystemPrompt` 把 `src/config/defaultSystemPrompt.ts` 的内置提示词与设置页内容拼成一条 `system` 消息，有本轮工具说明时，把它追加到同一条消息。
 - `title` 仅在会话首轮且开启「自动标题」时发送；标题在最后一个 chunk 的 `delta.title` 返回。
 - `reasoning_effort` 仅在开启思考时发送。
-- 设置页关闭「联网搜索」或「阅读链接」时，对应客户端工具不会出现在 `tools` 中；其余客户端工具（文件、`code_exec`、`ask_user`）仍会声明。声明顺序与 `toolDefinitions` 的注册顺序一致。
+- 在「设置 → 对话能力」关闭「联网搜索」或「读取网页」时，对应客户端工具不会出现在 `tools` 中；其余客户端工具（文件、`code_exec`、`ask_user`）仍会声明。声明顺序与 `toolDefinitions` 的注册顺序一致。
 - 声明工具/安全/标题后，服务端会忽略 `temperature`、`top_p` 等参数，客户端不设置它们。
 - 历史 assistant 消息按 [回传规则](#回传) 从已保存的消息和工具子轮次构造。
 

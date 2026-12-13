@@ -12,6 +12,8 @@ tags:
     visible:
       text: '对话能力'
     timeout: 5000
+- tapOn:
+    id: 'settings-category-capabilities'
 - scrollUntilVisible:
     element:
       id: 'settings-web-search'
@@ -37,5 +39,7 @@ tags:
     id: 'settings-read-url'
     checked: true
 - takeScreenshot: settings-web-tools
+- tapOn:
+    id: 'page-back'
 - tapOn:
     id: 'page-back'

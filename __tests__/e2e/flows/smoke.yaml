@@ -18,6 +18,8 @@ tags:
     visible:
       text: '对话能力'
     timeout: 5000
+- tapOn:
+    id: 'settings-category-capabilities'
 - scrollUntilVisible:
     element:
       text: '联网搜索'
@@ -27,6 +29,8 @@ tags:
     id: 'settings-web-search'
 - assertVisible:
     id: 'settings-read-url'
+- tapOn:
+    id: 'page-back'
 - tapOn:
     id: 'page-back'
 - extendedWaitUntil:

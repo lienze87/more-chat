@@ -100,8 +100,10 @@ test('新对话查找并下载论文，跨轮检索、离线回放和会话隔�
   await page.goto('/');
   await page.getByTestId('open-drawer').click();
   await page.getByTestId('drawer-settings').click();
+  await page.getByTestId('settings-category-api').click();
   await page.getByTestId('settings-api-key').fill('sk-test');
   await page.getByLabel('保存 API Key').click();
+  await page.getByTestId('page-back').last().click();
   await page.getByTestId('page-back').click();
   async function ask(text: string) {
     await page.getByTestId('composer-input').fill(text);
