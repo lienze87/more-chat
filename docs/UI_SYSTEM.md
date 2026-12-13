@@ -85,13 +85,19 @@ export const ICONS = {
 
 ## 阅读器组件
 
-- [ReadingLayout](../src/ui/components/reading/ReadingLayout.tsx) 负责正文和对话的布局。窄屏全屏对话时，原文视口保留半屏尺寸，并从触摸和读屏导航中隐藏，避免 iOS WebView 尺寸归零后丢失滚动位置。
-- [ReadingBar](../src/ui/components/reading/ReadingBar.tsx) 放在输入框上方，按选区和写入状态展示摘录、操作或保存反馈。换色复用标注编辑页的调色板。撤销时限取自 [READING.quickUndoMs](../src/config/appConfig.ts)。
+- [ReadingLayout](../src/ui/components/reading/ReadingLayout.tsx) 负责正文和对话的布局。窄屏对话覆盖在固定尺寸的正文视口上，按面板和悬浮工具栏的高度扣除遮挡范围。全屏对话时，正文从触摸和读屏导航中隐藏。
+- [ReadingBar](../src/ui/components/reading/ReadingBar.tsx) 中的摘录紧邻输入框。窄屏的选文操作和保存反馈与 [阅读导航](../src/ui/components/reading/ReaderNavigation.tsx) 一起悬浮在手柄上方。宽屏保留正文顶栏和输入区上方的选文操作。换色复用标注编辑页的调色板。撤销时限取自 [READING.quickUndoMs](../src/config/appConfig.ts)。
 - [readerHtml](../src/ui/components/reading/readerHtml.ts) 在正文中渲染 MathML。高亮边界不能拆开行内公式，选区偏移按原文文本计算。批注与操作按钮不计入正文。
+
+## 导航和设置
+
+聊天顶栏保留侧边栏入口、会话标题和新建对话。侧边栏底部依次展示资料库、文件和设置。资料库的最近阅读和其他论文不重复，搜索时隐藏分组。阅读标题胶囊打开显示菜单，宽屏通过顶栏更多按钮进入。标注条目点按定位，常驻追问和更多操作。
+
+设置首页列出接口与模型、对话能力、用户信息、自定义指令、外观、数据管理和关于。分类详情使用同一导航栈，返回时回到入口页面。
 
 ## 模型选择
 
-设置页的「模型」行点按后在页面内展开，不再弹对话框：请求 DeepSeek 的
+「接口与模型」中的「模型」行点按后在页面内展开，不再弹对话框：请求 DeepSeek 的
 `GET /models` 接口（`adapters/api/modelsClient`，按 Base URL + API Key 缓存）后
 显示单选列表，当前项用圆点与强调色标记；接口未列出的当前模型会补在列表首位。
 加载中显示「正在获取模型列表…」，失败在展开区内显示错误与「重试」按钮。
