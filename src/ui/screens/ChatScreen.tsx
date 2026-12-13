@@ -102,14 +102,27 @@ export function ChatScreen({navigation, route}: Props) {
 
   const isStreaming = streaming?.conversationId === conversation?.id;
   const messages = conversation?.messages ?? [];
+  const openFile = useCallback(
+    (path: string) => {
+      Keyboard.dismiss();
+      navigation.navigate('FilePreview', {path});
+    },
+    [navigation],
+  );
+
   const conversations = useChatStore(state => state.conversations);
-  const reader = useReader(conversation?.id, conversations, (id, index) => {
-    if (id !== conversation?.id) setActiveId(id);
-    beginUserScroll();
-    requestAnimationFrame(() =>
-      listRef.current?.scrollToIndex({index, animated: false}),
-    );
-  });
+  const reader = useReader(
+    conversation?.id,
+    conversations,
+    (id, index) => {
+      if (id !== conversation?.id) setActiveId(id);
+      beginUserScroll();
+      requestAnimationFrame(() =>
+        listRef.current?.scrollToIndex({index, animated: false}),
+      );
+    },
+    openFile,
+  );
   const revision = route.params?.revision;
   useEffect(() => {
     if (revision && conversation?.id) {
@@ -202,14 +215,6 @@ export function ChatScreen({navigation, route}: Props) {
       await createAndSelect();
     },
     [activeId, createAndSelect, resetFollowing],
-  );
-
-  const openFile = useCallback(
-    (path: string) => {
-      Keyboard.dismiss();
-      navigation.navigate('FilePreview', {path});
-    },
-    [navigation],
   );
 
   const submit = useCallback(

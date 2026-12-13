@@ -1,7 +1,9 @@
+import {readLocalImage} from '../../features/extensions/appFiles';
+import {Formula} from './Formula';
+import {markdown as markdownItInstance} from '../../features/reading/math';
 import React, {memo, useMemo} from 'react';
-import {ScrollView, Text, View} from 'react-native';
+import {Image, ScrollView, Text, View} from 'react-native';
 import Markdown, {
-  MarkdownIt,
   parser,
   renderRules,
   type ASTNode,
@@ -24,14 +26,14 @@ import {useTheme} from '../theme/ThemeProvider';
 import type {Theme} from '../theme/tokens';
 
 interface MarkdownTextProps {
+  source?: string;
   content: string;
   references?: Map<string, {label: string; jump: () => void}>;
   annotations?: CitationAnnotation[];
-  /** 点击带完整根目录的应用内文件路径时打开预览。 */
+  /** 文件内可打开同目录链接，对话中需提供完整应用内路径。 */
   onOpenPath?: (path: string) => void;
 }
 
-const markdownIt = MarkdownIt({typographer: true});
 // The renderer accepts an AST as children, but the library types only declare React children.
 const MarkdownAst = Markdown as React.ComponentType<
   MarkdownProps & {children: ASTNode[]}
@@ -39,7 +41,7 @@ const MarkdownAst = Markdown as React.ComponentType<
 const parseAst = parser as unknown as (
   source: string,
   render: (nodes: ASTNode[]) => ASTNode[],
-  markdownIt: ReturnType<typeof MarkdownIt>,
+  markdownIt: typeof markdownItInstance,
 ) => ASTNode[];
 
 function assignNodeKeys(nodes: ASTNode[]): ASTNode[] {
@@ -62,17 +64,66 @@ const scrollCode =
     </ScrollView>
   );
 
+function LocalImage({path, alt}: {path: string; alt: string}) {
+  const [uri, setUri] = React.useState<string>();
+  const [ratio, setRatio] = React.useState(1);
+  React.useEffect(() => {
+    let active = true;
+    void readLocalImage(path)
+      .then(value => {
+        if (active) setUri(value);
+        return value;
+      })
+      .catch(() => {
+        if (active) setUri(undefined);
+      });
+    return () => {
+      active = false;
+    };
+  }, [path]);
+  return uri ? (
+    <Image
+      source={{uri}}
+      accessibilityLabel={alt}
+      resizeMode="contain"
+      style={{width: '100%', aspectRatio: ratio}}
+      onLoad={({nativeEvent: {source}}) => {
+        if (source.height) setRatio(source.width / source.height);
+      }}
+      onError={() => setUri(undefined)}
+    />
+  ) : (
+    <Text>{alt || path}</Text>
+  );
+}
+
 const createRules = (
   citationColor: string,
   onOpenPath?: (path: string) => void,
   references?: Map<string, {label: string; jump: () => void}>,
+  source?: string,
 ): RenderRules => ({
+  image: (node, children, parents, styles, ...args) => {
+    const path = localFilePathFromHref(node.attributes.src, source);
+    if (path)
+      return (
+        <LocalImage
+          key={node.key + path}
+          path={path}
+          alt={node.attributes.alt}
+        />
+      );
+    return renderRules.image!(node, children, parents, styles, ...args);
+  },
+  tex: node => <Formula key={node.key} source={node.content} />,
   body: (node, children, parents, styles) =>
     renderRules.body!({...node, key: 'body'}, children, parents, styles),
   code_block: scrollCode(renderRules.code_block!),
   fence: scrollCode(renderRules.fence!),
   code_inline: (node, children, parents, styles) => {
-    const path = onOpenPath ? toLocalFileLink(node.content ?? '') : null;
+    const path = onOpenPath
+      ? toLocalFileLink(node.content ?? '', source)
+      : null;
     if (path && onOpenPath) {
       return (
         <Text
@@ -140,7 +191,8 @@ const createRules = (
         </Text>
       );
     }
-    const path = onOpenPath && href ? localFilePathFromHref(href) : null;
+    const path =
+      onOpenPath && href ? localFilePathFromHref(href, source) : null;
     if (path && onOpenPath) {
       return (
         <Text
@@ -178,7 +230,7 @@ const createRules = (
   },
   blocklink: (node, children, parents, styles) =>
     renderRules.blocklink!(node, children, parents, styles, (href: string) => {
-      const path = onOpenPath ? localFilePathFromHref(href) : null;
+      const path = onOpenPath ? localFilePathFromHref(href, source) : null;
       if (path && onOpenPath) {
         onOpenPath(path);
       } else if (isExternalHref(href)) {
@@ -191,6 +243,7 @@ const createRules = (
 export const MarkdownText = memo(function MarkdownText({
   content,
   annotations,
+  source,
   references,
   onOpenPath,
 }: MarkdownTextProps) {
@@ -200,18 +253,22 @@ export const MarkdownText = memo(function MarkdownText({
     [content, annotations],
   );
   const nodes = useMemo(
-    () => parseAst(markdown, assignNodeKeys, markdownIt),
+    () => parseAst(markdown, assignNodeKeys, markdownItInstance),
     [markdown],
   );
   const markdownStyles = useMemo(() => createStyles(theme), [theme]);
 
   const rules = useMemo(
-    () => createRules(theme.colors.citation, onOpenPath, references),
-    [theme.colors.citation, onOpenPath, references],
+    () => createRules(theme.colors.citation, onOpenPath, references, source),
+    [theme.colors.citation, onOpenPath, references, source],
   );
 
   return (
-    <MarkdownAst style={markdownStyles} rules={rules} markdownit={markdownIt}>
+    <MarkdownAst
+      style={markdownStyles}
+      rules={rules}
+      markdownit={markdownItInstance}
+    >
       {nodes}
     </MarkdownAst>
   );

@@ -109,15 +109,17 @@ export function ImagePreview({uri, name}: {uri: string; name: string}) {
 }
 
 export function MarkdownPreview({
+  source,
   content,
   onOpenPath,
 }: {
   content: string;
+  source?: string;
   onOpenPath?: (path: string) => void;
 }) {
   return (
     <PreviewScrollView background="surface">
-      <MarkdownText content={content} onOpenPath={onOpenPath} />
+      <MarkdownText source={source} content={content} onOpenPath={onOpenPath} />
     </PreviewScrollView>
   );
 }
