@@ -1,5 +1,6 @@
 import {normalizeSettings} from '../../src/domain/settings/normalize';
 import {
+  READING_MODES,
   REMINDER_LANGUAGES,
   REASONING_EFFORTS,
   SAFETY_LEVELS,
@@ -41,6 +42,20 @@ describe('normalizeSettings', () => {
     );
   });
 
+  it('keeps reader display preferences shared across documents', () => {
+    const settings = normalizeSettings({
+      readerNoteMode: 'hidden',
+      readerShowImages: false,
+      readerShowDiscussions: false,
+    });
+    expect(settings.readerNoteMode).toBe('hidden');
+    expect(settings.readerShowImages).toBe(false);
+    expect(settings.readerShowDiscussions).toBe(false);
+    expect(normalizeSettings({readerNoteMode: 'invalid'}).readerNoteMode).toBe(
+      DEFAULT_SETTINGS.readerNoteMode,
+    );
+  });
+
   it('accepts every value declared by the shared option lists', () => {
     for (const reasoningEffort of REASONING_EFFORTS) {
       expect(normalizeSettings({reasoningEffort}).reasoningEffort).toBe(
@@ -55,6 +70,11 @@ describe('normalizeSettings', () => {
     }
     for (const language of REMINDER_LANGUAGES) {
       expect(normalizeSettings({language}).language).toBe(language);
+    }
+    for (const readerNoteMode of READING_MODES) {
+      expect(normalizeSettings({readerNoteMode}).readerNoteMode).toBe(
+        readerNoteMode,
+      );
     }
   });
 });

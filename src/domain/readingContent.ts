@@ -6,19 +6,7 @@ import {
   type TextRange,
 } from './reading';
 
-export const analysisScope = z.enum([
-  'selection',
-  'block',
-  'section',
-  'document',
-]);
-export const planSchema = z.object({
-  kind: analysisKind,
-  scope: analysisScope,
-  index: z.int().nonnegative(),
-  selection: rangeSchema.optional(),
-});
-export type AnalysisPlan = z.infer<typeof planSchema>;
+/** 分片里可能存有旧版本的其它 kind；这里只接受章节总结。 */
 export const contentSchema = z.object({
   kind: analysisKind,
   range: rangeSchema,
@@ -28,9 +16,9 @@ export const contentSchema = z.object({
   createdAt: z.number(),
 });
 export type AnalysisContent = z.infer<typeof contentSchema>;
-export function contentKey(item: Pick<AnalysisContent, 'range' | 'kind'>) {
-  const {first, start, last, end} = item.range;
-  return [item.kind, first, start, last, end].join(':');
+export function contentKey(range: TextRange) {
+  const {first, start, last, end} = range;
+  return [first, start, last, end].join(':');
 }
 
 export function blockRange(
@@ -61,93 +49,23 @@ export function sections(doc: DocumentSnapshot) {
   return ranges;
 }
 
-export function analysisTargets(
-  doc: DocumentSnapshot,
-  plan: AnalysisPlan,
-): TextRange[] {
-  const {kind, scope, index, selection} = plan;
+/**
+ * 总结目标：每节从标题块开始，到下一个同级或更高层级标题为止。
+ *
+ * 标题之前的正文不参与总结；没有标题的文档按全篇处理。
+ */
+export function analysisTargets(doc: DocumentSnapshot): TextRange[] {
   const {blocks} = doc;
-  if (!blocks[index]) throw new Error('原文位置已失效。');
-  if (scope === 'selection') {
-    if (
-      kind !== 'explanation' ||
-      !selection ||
-      selection.first !== index ||
-      selection.last < index ||
-      !blocks[selection.last] ||
-      selection.start > blocks[index].text.length ||
-      selection.end > blocks[selection.last].text.length ||
-      (selection.last === index && selection.start >= selection.end)
-    )
-      throw new Error('请重新选取原文。');
-    return [selection];
-  }
-  if (scope === 'block') {
-    if (kind !== 'explanation') throw new Error('请选择章节。');
-    return [blockRange(doc, index)];
-  }
-  let range = blockRange(doc, 0, blocks.length - 1);
-  if (scope === 'section') {
-    let current: TextRange | undefined;
-    for (const item of sections(doc)) {
-      if (item.first > index) break;
-      if (item.last >= index) current = item;
-    }
-    if (
-      !current ||
-      (current.first === current.last && blocks[current.first].level)
-    )
-      throw new Error('当前位置没有可处理的章节。');
-    range = current;
-    if (kind === 'summary') return [range];
-  }
-  if (kind === 'summary') {
-    const all = sections(doc).filter(
-      item => item.first !== item.last || !blocks[item.first].level,
-    );
-    return all.filter(
-      item =>
-        !(
-          all.length > 1 &&
-          item.first === 0 &&
-          item.last === blocks.length - 1 &&
-          blocks[0].level === 1
-        ),
-    );
-  }
-  const targets: TextRange[] = [];
-  for (let i = range.first; i <= range.last; i++) {
-    if (['paragraph', 'item', 'formula'].includes(blocks[i].kind))
-      targets.push(blockRange(doc, i));
-  }
-  return targets;
-}
-
-export function analysisBatches(
-  doc: DocumentSnapshot,
-  targets: TextRange[],
-  limits: {batchChars: number; batchBlocks: number},
-) {
-  const groups: TextRange[][] = [];
-  let size = 0;
-  for (const range of targets) {
-    const group = groups.at(-1);
-    const length =
-      range.first === range.last ? range.end - range.start : Infinity;
-    if (
-      !group ||
-      group.length >= limits.batchBlocks ||
-      size + length > limits.batchChars ||
-      doc.blocks
-        .slice(group.at(-1)!.last + 1, range.first)
-        .some(block => block.kind === 'heading')
-    ) {
-      groups.push([range]);
-      size = length;
-    } else {
-      group.push(range);
-      size += length;
-    }
-  }
-  return groups;
+  if (!blocks.length) throw new Error('原文没有可总结的正文。');
+  const titled = sections(doc).filter(
+    item => blocks[item.first].level && item.last > item.first,
+  );
+  if (!titled.length) return [blockRange(doc, 0, blocks.length - 1)];
+  const [first] = titled;
+  // 一级标题常常包住全部章节，只作目录名，不单独作为总结目标。
+  const wrapper =
+    titled.length > 1 &&
+    blocks[first.first].level === 1 &&
+    first.last === blocks.length - 1;
+  return wrapper ? titled.slice(1) : titled;
 }

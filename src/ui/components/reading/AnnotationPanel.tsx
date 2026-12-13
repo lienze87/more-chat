@@ -1,7 +1,6 @@
 import React, {useState} from 'react';
 import {
   KeyboardAvoidingView,
-  Modal,
   Pressable,
   Platform,
   ScrollView,
@@ -23,14 +22,15 @@ import type {useReader} from '../../hooks/useReader';
 import {AppText} from '../../primitives/AppText';
 import {Button} from '../../primitives/Button';
 import {Divider} from '../../primitives/Divider';
-import {PageHeader, Screen, ContentColumn} from '../../primitives/Screen';
+import {ContentColumn} from '../../primitives/Screen';
 import {SegmentedControl} from '../../primitives/SegmentedControl';
 import {SearchField} from '../../primitives/SearchField';
-import {IconButton} from '../../primitives/IconButton';
 import {Icon} from '../../primitives/Icon';
 import {webPointer} from '../../primitives/interaction';
 import {TextField} from '../../primitives/TextField';
+import {showToast} from '../../primitives/toastStore';
 import {useTheme} from '../../theme/ThemeProvider';
+import {ReaderSidePage} from './ReaderSidePage';
 
 const labels = {
   yellow: '黄色',
@@ -39,7 +39,7 @@ const labels = {
   red: '红色',
   purple: '紫色',
 };
-const kindLabels = {highlight: '高亮', note: '批注', bookmark: '书签'};
+const kindLabels = {highlight: '高亮', note: '批注'};
 type Reader = ReturnType<typeof useReader>;
 
 export function Palette({
@@ -111,7 +111,6 @@ export function AnnotationPanel({reader}: {reader: Reader}) {
   const [filter, setFilter] = useState<MarkColor>();
   const [error, setError] = useState('');
   const [busy, setBusy] = useState(false);
-  const [more, setMore] = useState<string>();
   const [removing, setRemoving] = useState<string>();
   if (!sheet || !doc) return null;
   const range = edit?.range ?? sheet.range;
@@ -147,7 +146,10 @@ export function AnnotationPanel({reader}: {reader: Reader}) {
             result.kept +
             ' 条已编辑标注。',
         );
-      else close();
+      else {
+        showToast('已保存标注');
+        close();
+      }
     } catch (e) {
       setError((e as Error).message);
     } finally {
@@ -155,168 +157,136 @@ export function AnnotationPanel({reader}: {reader: Reader}) {
     }
   }
   return (
-    <Modal visible onRequestClose={close} animationType="slide">
-      <Screen edges={['top', 'bottom']} background="surface">
-        <PageHeader
-          title={mode ? (edit ? '编辑' : '添加') + kindLabels[mode] : '标注'}
-          onBack={close}
-        />
-        <KeyboardAvoidingView
-          style={{flex: 1}}
-          behavior={Platform.OS === 'web' ? undefined : 'padding'}
-        >
-          <ScrollView keyboardShouldPersistTaps="handled">
-            <ContentColumn style={{padding: spacing.lg, gap: spacing.md}}>
-              {error ? <AppText tone="warning">{error}</AppText> : null}
-              {range && mode ? (
-                <>
-                  <AppText variant="footnote" tone="secondary">
-                    {doc.blocks[range.first].section}
-                  </AppText>
-                  <AppText
-                    numberOfLines={6}
-                    style={{
-                      backgroundColor: theme.marks[color],
-                      borderRadius: radius.md,
-                      overflow: 'hidden',
-                      padding: spacing.md,
-                    }}
-                  >
-                    {excerpt(doc, range)}
-                  </AppText>
-                  <Palette value={color} onChange={setColor} />
-                  <TextField
-                    label={mode === 'note' ? '批注' : '备注（可选）'}
-                    value={text}
-                    onChangeText={setText}
-                    maxLength={READING.maxNoteChars}
-                    multiline
-                    autoFocus={mode === 'note'}
-                    testID="annotation-text"
-                  />
-                  <Button
-                    label="保存"
-                    fullWidth
-                    testID="annotation-save"
-                    disabled={busy || (mode === 'note' && !text.trim())}
-                    onPress={() =>
-                      void submit(
-                        edit
-                          ? {
-                              op: 'update',
-                              id: edit.id,
-                              version: edit.version,
-                              color,
-                              text: text.trim(),
-                            }
-                          : {
-                              op: 'create',
-                              kind: mode,
-                              range,
-                              color,
-                              text: text.trim(),
-                            },
-                      )
-                    }
-                  />
-                </>
-              ) : (
-                <>
-                  {!sheet.ids ? (
-                    <>
-                      <SearchField
-                        placeholder="搜索原文和批注"
-                        testID="annotation-search"
-                        value={query}
-                        onChangeText={setQuery}
-                      />
-                      <View
-                        style={{
-                          flexDirection: 'row',
-                          flexWrap: 'wrap',
-                          alignItems: 'center',
-                          justifyContent: 'space-between',
-                        }}
-                      >
-                        {!sheet.groupId ? (
-                          <Button
-                            label={
-                              reader.selection
-                                ? '为选文添加书签'
-                                : '为当前位置添加书签'
-                            }
-                            icon="bookmark"
-                            size="sm"
-                            variant="plain"
-                            testID="bookmark-position"
-                            onPress={() => reader.mark('bookmark')}
-                          />
-                        ) : null}
-                        <Button
-                          label={
-                            (showFilters ? '收起筛选' : '筛选') +
-                            (filterCount ? ' (' + filterCount + ')' : '')
+    <ReaderSidePage
+      title={mode ? (edit ? '编辑标注' : '添加标注') : '标注'}
+      onClose={close}
+    >
+      <KeyboardAvoidingView
+        style={{flex: 1}}
+        behavior={Platform.OS === 'web' ? undefined : 'padding'}
+      >
+        <ScrollView keyboardShouldPersistTaps="handled">
+          <ContentColumn style={{padding: spacing.lg, gap: spacing.md}}>
+            {error ? <AppText tone="warning">{error}</AppText> : null}
+            {range && mode ? (
+              <>
+                <AppText variant="footnote" tone="secondary">
+                  {doc.blocks[range.first].section}
+                </AppText>
+                <AppText
+                  numberOfLines={6}
+                  style={{
+                    backgroundColor: theme.marks[color],
+                    borderRadius: radius.md,
+                    overflow: 'hidden',
+                    padding: spacing.md,
+                  }}
+                >
+                  {excerpt(doc, range)}
+                </AppText>
+                <Palette value={color} onChange={setColor} />
+                <TextField
+                  label="标注（可选）"
+                  value={text}
+                  onChangeText={setText}
+                  maxLength={READING.maxNoteChars}
+                  multiline
+                  autoFocus
+                  testID="annotation-text"
+                />
+                <Button
+                  label="保存"
+                  fullWidth
+                  testID="annotation-save"
+                  disabled={busy}
+                  onPress={() =>
+                    void submit(
+                      edit
+                        ? {
+                            op: 'update',
+                            id: edit.id,
+                            version: edit.version,
+                            color,
+                            text: text.trim(),
                           }
-                          icon="filter"
-                          size="sm"
-                          variant={filterCount ? 'soft' : 'plain'}
-                          testID="annotation-filters"
-                          onPress={() => setShowFilters(value => !value)}
+                        : {
+                            op: 'create',
+                            kind: text.trim() ? 'note' : 'highlight',
+                            range,
+                            color,
+                            text: text.trim(),
+                          },
+                    )
+                  }
+                />
+              </>
+            ) : (
+              <>
+                {!sheet.ids ? (
+                  <>
+                    <View
+                      style={{
+                        flexDirection: 'row',
+                        alignItems: 'center',
+                        gap: spacing.sm,
+                      }}
+                    >
+                      <View style={{flex: 1}}>
+                        <SearchField
+                          placeholder="搜索原文和内容"
+                          testID="annotation-search"
+                          value={query}
+                          onChangeText={setQuery}
                         />
                       </View>
-                      {showFilters ? (
-                        <>
-                          {!sheet.ids && !sheet.groupId ? (
-                            <>
-                              <AppText variant="label">行内批注</AppText>
-                              <SegmentedControl
-                                options={[
-                                  {value: 'expanded', label: '展开'},
-                                  {value: 'collapsed', label: '折叠'},
-                                  {value: 'hidden', label: '隐藏'},
-                                ]}
-                                value={reader.noteMode}
-                                onChange={reader.changeNoteMode}
-                              />
-                            </>
-                          ) : null}
-
-                          <SegmentedControl
-                            options={[
-                              {value: 'all', label: '全部'},
-                              {value: 'user', label: '我的'},
-                              {value: 'assistant', label: 'AI'},
-                            ]}
-                            value={author}
-                            onChange={setAuthor}
-                          />
-                          <SegmentedControl
-                            options={[
-                              {value: 'all', label: '所有类型'},
-                              ...kinds.options.map(value => ({
-                                value,
-                                label: kindLabels[value],
-                              })),
-                            ]}
-                            value={kind}
-                            onChange={setKind}
-                          />
-                          <Palette
-                            value={filter}
-                            onChange={next =>
-                              setFilter(next === filter ? undefined : next)
-                            }
-                            clear={() => setFilter(undefined)}
-                          />
-                        </>
-                      ) : null}
-                    </>
-                  ) : null}
+                      <Button
+                        label={showFilters ? '收起' : '筛选'}
+                        icon="filter"
+                        size="sm"
+                        variant={filterCount ? 'soft' : 'plain'}
+                        testID="annotation-filters"
+                        onPress={() => setShowFilters(value => !value)}
+                      />
+                    </View>
+                    {showFilters ? (
+                      <>
+                        <SegmentedControl
+                          options={[
+                            {value: 'all', label: '全部'},
+                            {value: 'user', label: '我的'},
+                            {value: 'assistant', label: 'AI'},
+                          ]}
+                          value={author}
+                          onChange={setAuthor}
+                        />
+                        <SegmentedControl
+                          options={[
+                            {value: 'all', label: '所有类型'},
+                            ...kinds.options.map(value => ({
+                              value,
+                              label: kindLabels[value],
+                            })),
+                          ]}
+                          value={kind}
+                          onChange={setKind}
+                        />
+                        <Palette
+                          value={filter}
+                          onChange={next =>
+                            setFilter(next === filter ? undefined : next)
+                          }
+                          clear={() => setFilter(undefined)}
+                        />
+                      </>
+                    ) : null}
+                  </>
+                ) : null}
+                <>
                   {!items.length ? (
                     <AppText tone="secondary" align="center">
                       {marks.length
                         ? '没有匹配的标注'
-                        : '选中原文后即可添加高亮、批注或书签。'}
+                        : '选中原文后即可添加高亮或批注。'}
                     </AppText>
                   ) : null}
                   {items.map(item => (
@@ -355,78 +325,63 @@ export function AnnotationPanel({reader}: {reader: Reader}) {
                       <View
                         style={{
                           flexDirection: 'row',
+                          flexWrap: 'wrap',
                           alignItems: 'center',
-                          justifyContent: 'space-between',
+                          justifyContent: 'flex-end',
+                          gap: spacing.xs,
                         }}
                       >
+                        {item.groupId && !sheet.groupId ? (
+                          <Button
+                            label="查看同组标注"
+                            size="sm"
+                            variant="plain"
+                            onPress={() =>
+                              reader.setSheet({groupId: item.groupId})
+                            }
+                          />
+                        ) : null}
                         <Button
                           label="追问"
                           size="sm"
                           variant="plain"
+                          testID="annotation-discuss"
                           onPress={() => {
+                            setRemoving(undefined);
                             reader.setSelection(item.range);
                             reader.setPanel('half');
                             close();
                           }}
                         />
-                        <IconButton
-                          name="more"
-                          accessibilityLabel={
-                            more === item.id ? '收起标注操作' : '更多标注操作'
-                          }
-                          testID="annotation-more"
+                        <Button
+                          label="编辑"
+                          size="sm"
+                          variant="plain"
+                          testID="annotation-edit"
                           onPress={() => {
                             setRemoving(undefined);
-                            setMore(more === item.id ? undefined : item.id);
+                            setEdit(item);
+                            setColor(item.color);
+                            setText(item.text);
                           }}
                         />
+                        <Button
+                          label={removing === item.id ? '确认删除' : '删除'}
+                          size="sm"
+                          variant="dangerSoft"
+                          testID="annotation-remove"
+                          disabled={busy}
+                          onPress={() =>
+                            removing === item.id
+                              ? void submit({
+                                  op: 'remove',
+                                  id: item.id,
+                                  version: item.version,
+                                })
+                              : setRemoving(item.id)
+                          }
+                        />
                       </View>
-                      {more === item.id ? (
-                        <View
-                          style={{
-                            flexDirection: 'row',
-                            flexWrap: 'wrap',
-                            backgroundColor: theme.surfaceMuted,
-                            borderRadius: radius.md,
-                          }}
-                        >
-                          <Button
-                            label="编辑"
-                            size="sm"
-                            variant="plain"
-                            onPress={() => {
-                              setEdit(item);
-                              setColor(item.color);
-                              setText(item.text);
-                            }}
-                          />
-                          <Button
-                            label={removing === item.id ? '确认删除' : '删除'}
-                            size="sm"
-                            variant="dangerSoft"
-                            disabled={busy}
-                            onPress={() =>
-                              removing === item.id
-                                ? void submit({
-                                    op: 'remove',
-                                    id: item.id,
-                                    version: item.version,
-                                  })
-                                : setRemoving(item.id)
-                            }
-                          />
-                          {item.groupId && !sheet.groupId ? (
-                            <Button
-                              label="查看同组标注"
-                              size="sm"
-                              variant="plain"
-                              onPress={() =>
-                                reader.setSheet({groupId: item.groupId})
-                              }
-                            />
-                          ) : null}
-                        </View>
-                      ) : null}
                     </View>
                   ))}
                   {sheet.groupId && items.length ? (
@@ -440,12 +395,12 @@ export function AnnotationPanel({reader}: {reader: Reader}) {
                     />
                   ) : null}
                 </>
-              )}
-            </ContentColumn>
-          </ScrollView>
-        </KeyboardAvoidingView>
-      </Screen>
-    </Modal>
+              </>
+            )}
+          </ContentColumn>
+        </ScrollView>
+      </KeyboardAvoidingView>
+    </ReaderSidePage>
   );
 }
 
@@ -455,32 +410,29 @@ export function MarkConfirmation() {
   if (!request) return null;
   const {item, action, answer} = request;
   return (
-    <Modal visible onRequestClose={() => answer(false)}>
-      <Screen edges={['top', 'bottom']}>
-        <PageHeader
-          title={
-            action.op === 'remove' ? '允许 AI 删除标注？' : '允许 AI 修改标注？'
-          }
-          onBack={() => answer(false)}
+    <ReaderSidePage
+      title={
+        action.op === 'remove' ? '允许 AI 删除标注？' : '允许 AI 修改标注？'
+      }
+      onClose={() => answer(false)}
+    >
+      <ScrollView
+        contentContainerStyle={{padding: spacing.lg, gap: spacing.lg}}
+      >
+        <AppText>{item.quote}</AppText>
+        <AppText tone="secondary">{item.text}</AppText>
+        {action.op === 'update' ? (
+          <AppText>
+            {labels[action.color ?? item.color]} · {action.text ?? item.text}
+          </AppText>
+        ) : null}
+        <Button label="允许本次操作" onPress={() => answer(true)} />
+        <Button
+          label="取消"
+          variant="secondary"
+          onPress={() => answer(false)}
         />
-        <ScrollView
-          contentContainerStyle={{padding: spacing.lg, gap: spacing.lg}}
-        >
-          <AppText>{item.quote}</AppText>
-          <AppText tone="secondary">{item.text}</AppText>
-          {action.op === 'update' ? (
-            <AppText>
-              {labels[action.color ?? item.color]} · {action.text ?? item.text}
-            </AppText>
-          ) : null}
-          <Button label="允许本次操作" onPress={() => answer(true)} />
-          <Button
-            label="取消"
-            variant="secondary"
-            onPress={() => answer(false)}
-          />
-        </ScrollView>
-      </Screen>
-    </Modal>
+      </ScrollView>
+    </ReaderSidePage>
   );
 }

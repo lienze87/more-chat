@@ -1,197 +1,134 @@
 import React from 'react';
-import {Keyboard, Pressable, View} from 'react-native';
+import {Keyboard, StyleSheet, View} from 'react-native';
 import type {useReader} from '../../hooks/useReader';
-import {AppText} from '../../primitives/AppText';
-import {Icon} from '../../primitives/Icon';
-import {openActionMenu} from '../../primitives/dialogStore';
-import {webPointer} from '../../primitives/interaction';
+import type {IconName} from '../../primitives/Icon';
 import {IconButton} from '../../primitives/IconButton';
 import {PageHeader} from '../../primitives/Screen';
-import {useAnalysis} from '../../../features/reading/taskRuntime';
-import {useContent} from '../../../features/reading/content';
 import {useTheme} from '../../theme/ThemeProvider';
+
+/** 窄屏悬浮操作：32 的描边圆只做视觉，触控仍由外层 48 的图标按钮承担。 */
+function FloatingButton({
+  name,
+  accessibilityLabel,
+  testID,
+  disabled,
+  onPress,
+}: {
+  name: IconName;
+  accessibilityLabel: string;
+  testID?: string;
+  disabled?: boolean;
+  onPress: () => void;
+}) {
+  const {colors, spacing, radius, controlSize} = useTheme();
+  return (
+    <View
+      style={{
+        width: controlSize.touch,
+        height: controlSize.touch,
+        alignItems: 'center',
+        justifyContent: 'center',
+      }}
+    >
+      <View
+        pointerEvents="none"
+        style={{
+          position: 'absolute',
+          width: controlSize.floatingCircle,
+          height: controlSize.floatingCircle,
+          borderRadius: radius.pill,
+          borderWidth: StyleSheet.hairlineWidth,
+          borderColor: colors.borderStrong,
+          backgroundColor: colors.surface,
+          boxShadow: `0 1px ${spacing.xs}px ${colors.shadow}`,
+        }}
+      />
+      <IconButton
+        name={name}
+        accessibilityLabel={accessibilityLabel}
+        testID={testID}
+        tone="primary"
+        disabled={disabled}
+        onPress={onPress}
+        iconSize={16}
+      />
+    </View>
+  );
+}
 
 export function ReaderNavigation({
   reader,
 }: {
   reader: ReturnType<typeof useReader>;
 }) {
-  const {colors, spacing, radius, controlSize, iconSize} = useTheme();
-  const {doc, wide, compact, ready, previous} = reader;
-  const task = useAnalysis(state => state.progress);
-  const pending = useContent(state =>
-    doc ? state[doc.revision]?.pending.length : 0,
-  );
+  const {spacing, iconSize} = useTheme();
+  const {doc, wide, ready} = reader;
   if (!doc) return null;
-  const status =
-    task?.revision === doc.revision && task.status === 'running'
-      ? '处理中 ' + task.done + '/' + task.total
-      : task?.revision === doc.revision && task.status === 'partial' && pending
-        ? task.failed + ' 项待重试'
-        : pending
-          ? '待继续 ' + pending
-          : '';
-  function displayMenu() {
-    Keyboard.dismiss();
-    const modes = {
-      expanded: '展开批注',
-      collapsed: '折叠批注',
-      hidden: '隐藏批注',
-    } as const;
-    openActionMenu(
-      '阅读显示',
-      [
-        {text: '解析与总结', onPress: reader.analysis},
-        ...(['expanded', 'collapsed', 'hidden'] as const).map(mode => ({
-          text: modes[mode],
-          selected: reader.noteMode === mode,
-          onPress: () => reader.changeNoteMode(mode),
-        })),
-        ...(doc?.blocks.some(block => block.images || block.trailingImages)
-          ? [
-              {
-                text: reader.showImages ? '隐藏插图' : '显示插图',
-                onPress: () => reader.setShowImages(!reader.showImages),
-              },
-            ]
-          : []),
-        ...(reader.hasDiscussions
-          ? [
-              {
-                text: reader.showDiscussions ? '隐藏讨论入口' : '显示讨论入口',
-                onPress: () =>
-                  reader.setShowDiscussions(!reader.showDiscussions),
-              },
-            ]
-          : []),
-      ],
-      {message: doc?.title},
-    );
-  }
-  const surface = {
-    backgroundColor: colors.surface,
-    borderRadius: radius.pill,
-    boxShadow: `0 2px ${spacing.md}px ${colors.shadow}`,
-  };
-  const button = wide ? undefined : surface;
-  const size = wide || compact ? iconSize.md : iconSize.lg;
   const actions = (
-    <>
-      {wide ? (
-        <IconButton
-          name="more"
-          testID="reader-display"
-          accessibilityLabel="阅读显示"
-          onPress={displayMenu}
-        />
-      ) : null}
-      {previous ? (
-        <IconButton
-          name="returnPosition"
-          tone="accent"
-          accessibilityLabel="返回阅读位置"
-          testID="reader-return"
-          onPress={previous}
-          style={button}
-          iconSize={size}
-        />
-      ) : null}
+    <View style={{flexDirection: 'row', alignItems: 'center', gap: spacing.sm}}>
       <IconButton
         name="annotations"
         accessibilityLabel="查看标注"
         testID="reader-marks"
+        tone="primary"
         disabled={!ready}
         onPress={() => {
           Keyboard.dismiss();
           reader.setSheet({});
         }}
-        style={button}
-        iconSize={size}
+        iconSize={iconSize.lg}
       />
       <IconButton
         name="contents"
         accessibilityLabel="文章目录"
+        tone="primary"
         disabled={!ready}
         testID={ready ? 'reader-contents' : undefined}
-        onPress={() => {
-          Keyboard.dismiss();
-          reader.contents();
-        }}
-        style={button}
-        iconSize={size}
+        onPress={reader.openContents}
+        iconSize={iconSize.lg}
       />
-    </>
+    </View>
   );
   if (wide)
     return (
-      <PageHeader
-        title={status ? doc.title + ' · ' + status : doc.title}
-        onBack={reader.close}
-        trailing={actions}
-      />
+      <PageHeader title={doc.title} onBack={reader.close} trailing={actions} />
     );
   return (
     <View
       testID="reader-navigation"
-      style={{flexDirection: 'row', alignItems: 'center', gap: spacing.sm}}
+      style={{
+        flexDirection: 'row',
+        alignItems: 'center',
+        justifyContent: 'space-between',
+      }}
     >
-      <IconButton
+      <FloatingButton
         name="close"
-        tone="primary"
         accessibilityLabel="退出阅读"
         testID="page-back"
         onPress={reader.close}
-        style={surface}
-        iconSize={size}
       />
-      <Pressable
-        accessibilityRole="button"
-        testID="reader-display"
-        accessibilityLabel={['阅读显示', doc.title, status]
-          .filter(Boolean)
-          .join('，')}
-        onPress={displayMenu}
-        style={[
-          webPointer,
-          {
-            flex: 1,
-            minHeight: controlSize.touch,
-            justifyContent: 'center',
-            alignItems: 'center',
-          },
-        ]}
+      <View
+        style={{flexDirection: 'row', alignItems: 'center', gap: spacing.sm}}
       >
-        <View
-          style={{
-            ...surface,
-            maxWidth: '100%',
-            flexDirection: 'row',
-            alignItems: 'center',
-            gap: spacing.xs,
-            justifyContent: 'center',
-            minHeight: controlSize.touch,
-            paddingHorizontal: spacing.md,
+        <FloatingButton
+          name="annotations"
+          accessibilityLabel="查看标注"
+          testID="reader-marks"
+          disabled={!ready}
+          onPress={() => {
+            Keyboard.dismiss();
+            reader.setSheet({});
           }}
-        >
-          <View style={{flexShrink: 1, alignItems: 'center'}}>
-            <AppText
-              variant={compact ? 'footnote' : 'label'}
-              tone="secondary"
-              numberOfLines={1}
-              style={{flexShrink: 1}}
-            >
-              {doc.title}
-            </AppText>
-            {status ? (
-              <AppText variant="footnote" numberOfLines={1}>
-                {status}
-              </AppText>
-            ) : null}
-          </View>
-          <Icon name="more" size={iconSize.sm} tone="secondary" />
-        </View>
-      </Pressable>
-      {actions}
+        />
+        <FloatingButton
+          name="contents"
+          accessibilityLabel="文章目录"
+          testID={ready ? 'reader-contents' : undefined}
+          disabled={!ready}
+          onPress={reader.openContents}
+        />
+      </View>
     </View>
   );
 }

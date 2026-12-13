@@ -1,5 +1,6 @@
 import {DEFAULT_MODEL} from './models';
 import type {
+  ReadingMode,
   ReasoningEffort,
   ReminderLanguage,
   SafetyLevel,
@@ -7,6 +8,7 @@ import type {
 } from './options';
 
 export type {
+  ReadingMode,
   ReasoningEffort,
   ReminderLanguage,
   SafetyLevel,
@@ -28,6 +30,9 @@ export interface Settings {
   language: ReminderLanguage;
   location: string;
   themeMode: ThemeMode;
+  readerNoteMode: ReadingMode;
+  readerShowImages: boolean;
+  readerShowDiscussions: boolean;
 }
 
 export const DEFAULT_SETTINGS: Settings = {
@@ -43,4 +48,7 @@ export const DEFAULT_SETTINGS: Settings = {
   language: '中文',
   location: '',
   themeMode: 'system',
+  readerNoteMode: 'expanded',
+  readerShowImages: true,
+  readerShowDiscussions: true,
 };

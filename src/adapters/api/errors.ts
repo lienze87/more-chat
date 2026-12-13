@@ -62,6 +62,13 @@ export function describeError(error: unknown): string {
   }
 
   if (error instanceof Error) {
+    if (
+      error.name === 'ZodError' ||
+      error instanceof SyntaxError ||
+      Array.isArray((error as {issues?: unknown}).issues)
+    ) {
+      return '数据格式不正确，请检查后重试。';
+    }
     const message = error.message || '';
     if (NETWORK_HINTS.some(hint => message.toLowerCase().includes(hint))) {
       return '网络连接失败，请检查网络后重试。';

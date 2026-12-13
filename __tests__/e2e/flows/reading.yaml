@@ -7,7 +7,9 @@ tags:
 - tapOn:
     id: 'open-drawer'
 - tapOn:
-    id: 'drawer-library'
+    id: 'drawer-files'
+- tapOn:
+    id: 'files-library'
 - tapOn:
     id: 'library-import'
 - tapOn: '论文链接或编号'
@@ -19,7 +21,9 @@ tags:
     timeout: 45000
 - tapOn:
     id: 'reader-contents'
+- assertVisible: '文章目录'
 - tapOn:
+    id: 'reader-contents-item'
     text: '.*3.2.1.*Scaled Dot-Product Attention.*'
 - assertVisible:
     id: 'reader-panel'
@@ -30,13 +34,6 @@ tags:
 - waitForAnimationToEnd
 - assertVisible:
     id: 'reader-toolbar'
-- tapOn:
-    id: 'reader-display'
-- tapOn: '解析与总结'
-- tapOn: '批量处理'
-- tapOn: '分段解析本节'
-- assertVisible: '开始处理'
-- tapOn: '取消'
 - takeScreenshot: reading-default
 - swipe:
     start: 50%, 62%
@@ -54,6 +51,7 @@ tags:
 - tapOn:
     id: 'reader-contents'
 - tapOn:
+    id: 'reader-contents-item'
     text: '.*3.2.1.*Scaled Dot-Product Attention.*'
 - swipe:
     start: 50%, 82%
@@ -84,15 +82,8 @@ tags:
     id: 'annotation-filters'
 - assertVisible:
     id: 'color-green'
-- assertVisible: '行内批注'
-- assertVisible: '折叠'
-- assertVisible: '隐藏'
 - tapOn:
     id: 'annotation-filters'
-- tapOn:
-    id: 'bookmark-position'
-- assertVisible:
-    id: 'annotation-save'
 - tapOn:
     id: 'page-back'
 - assertVisible:
@@ -102,9 +93,20 @@ tags:
 - tapOn:
     id: 'open-drawer'
 - tapOn:
-    id: 'drawer-library'
+    id: 'drawer-files'
+- tapOn:
+    id: 'files-search-open'
+- tapOn:
+    id: 'files-search-input'
+- inputText: '1706.03762'
 - assertVisible:
-    id: 'library-search'
+    id: 'paper-1706.03762v7'
+- tapOn:
+    id: 'files-search-close'
+- tapOn:
+    id: 'files-library'
+- assertVisible:
+    id: 'paper-1706.03762v7'
 - tapOn:
     id: 'paper-1706.03762v7'
 - extendedWaitUntil:

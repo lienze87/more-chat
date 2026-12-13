@@ -110,7 +110,7 @@ it('脚本批量标注和取消后，可撤销已提交部分且保留用户修�
 });
 it('校验原文引用并保护人工标注', async () => {
   const run = session();
-  await expect(run('bad', {op: 'bookmark', ref: 'b8'})).rejects.toThrow(
+  await expect(run('bad', {op: 'annotate', ref: 'b8'})).rejects.toThrow(
     '引用无效',
   );
   await expect(

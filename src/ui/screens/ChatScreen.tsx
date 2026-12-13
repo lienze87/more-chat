@@ -47,12 +47,9 @@ import {
   AnnotationPanel,
   MarkConfirmation,
 } from '../components/reading/AnnotationPanel';
-import {
-  AnalysisProgress,
-  AnalysisSummary,
-} from '../components/reading/AnalysisSummary';
 import {AnnotationSummary} from '../components/reading/AnnotationSummary';
 import {ReadingLayout} from '../components/reading/ReadingLayout';
+import {ReaderContents} from '../components/reading/ReaderContents';
 import {arxivProvider} from '../../adapters/api/arxiv';
 import {paper} from '../../features/reading/library';
 import {answerReferences, readingContext} from '../../features/reading/context';
@@ -102,7 +99,10 @@ export function ChatScreen({navigation, route}: Props) {
   const apiKey = useSettingsStore(state => state.apiKey);
 
   const isStreaming = streaming?.conversationId === conversation?.id;
-  const messages = conversation?.messages ?? [];
+  const messages = React.useMemo(
+    () => conversation?.messages ?? [],
+    [conversation?.messages],
+  );
   const openFile = useCallback(
     (path: string) => {
       Keyboard.dismiss();
@@ -125,11 +125,17 @@ export function ChatScreen({navigation, route}: Props) {
     openFile,
   );
   const revision = route.params?.revision;
+  const handled = React.useRef<string>(undefined);
   useEffect(() => {
-    if (revision && conversation?.id) {
-      navigation.setParams({revision: undefined});
-      void reader.openRevision(revision);
+    if (revision === undefined) {
+      handled.current = undefined;
+      return;
     }
+    // 会话尚未 hydrate 时保留参数，等 conversation 就绪后再打开。
+    if (!conversation?.id || handled.current === revision) return;
+    handled.current = revision;
+    navigation.setParams({revision: undefined});
+    void reader.openRevision(revision);
   }, [revision, conversation?.id, navigation, reader]);
   const composer = React.useRef<React.ComponentRef<typeof TextInput>>(null);
   const hidden = reader.doc && !reader.wide && reader.panel === 'closed';
@@ -257,7 +263,7 @@ export function ChatScreen({navigation, route}: Props) {
         setImporting(false);
         if (!(error instanceof RunCommitError && error.inputCommitted)) {
           if (!override) setInput(draft => draft || text);
-          if (selection) reader.setSelection(selection, snapshot?.analysis);
+          if (selection) reader.setSelection(selection);
         }
         if (error instanceof MissingApiKeyError) {
           promptForApiKey();
@@ -400,7 +406,6 @@ export function ChatScreen({navigation, route}: Props) {
       >
         <ReadingLayout
           reader={reader}
-          lastMessage={isStreaming ? '正在生成回答…' : messages.at(-1)?.content}
           ask={isStreaming || importing ? undefined : text => void submit(text)}
           focusInput={() => composer.current?.focus()}
           keyboardVisible={keyboardVisible || webKeyboardInset > 0}
@@ -574,10 +579,6 @@ export function ChatScreen({navigation, route}: Props) {
                         }
                         onOpenFile={openFile}
                       />
-                      <AnalysisSummary
-                        message={item}
-                        open={reader.openRevision}
-                      />
                       <AnnotationSummary
                         message={item}
                         reading={reading}
@@ -621,7 +622,6 @@ export function ChatScreen({navigation, route}: Props) {
             </View>
           </ContentColumn>
 
-          {!reader.doc && <AnalysisProgress open={reader.openRevision} />}
           {!apiKey.trim() && !hidden ? (
             <ContentColumn>
               <Button
@@ -645,6 +645,7 @@ export function ChatScreen({navigation, route}: Props) {
           reader={reader}
         />
       ) : null}
+      {reader.contentsOpen ? <ReaderContents reader={reader} /> : null}
       <MarkConfirmation />
       {drawer}
     </Screen>

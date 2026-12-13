@@ -20,6 +20,7 @@ export function ReaderFrame({html, send: sendRef, receive}: FrameProps) {
       source={source}
       originWhitelist={['*']}
       allowFileAccess={false}
+      menuItems={[]}
       onMessage={event => {
         sendRef.current = message => ref.current?.postMessage(message);
         receive(event.nativeEvent.data);

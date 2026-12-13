@@ -17,8 +17,6 @@ export const TOAST_DURATION_MS = 2_000;
 export const READING = {
   analysis: {
     shardSize: 32,
-    batchBlocks: 3,
-    batchChars: 3600,
     summaryChars: 12000,
     resultChars: 3000,
     retries: 2,
@@ -40,9 +38,9 @@ export const READING = {
   pageBlocks: 32,
   progressDelayMs: 180,
   highlightMs: 2200,
-  quickUndoMs: 8000,
   wideWidth: 900,
   panelRatio: 0.2,
+  selectionBar: {topLimit: 64, topOffset: 52},
   scroll: {collapsePx: 32, expandPx: 64, reversalPx: 8, cooldownMs: 300},
   parserVersion: 2,
   mathMaxExpand: 500,

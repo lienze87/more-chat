@@ -23,15 +23,15 @@ test('文件页搜索：空关键词显示输入提示，输入后才进入搜�
   await page.getByTestId('drawer-files').click();
 
   await expect(page.getByTestId('files-search-open')).toBeVisible();
-  await expect(page.getByText(/按名称与路径查找/)).toHaveCount(0);
+  await expect(page.getByText(/按文件名、技能名或论文名查找/)).toHaveCount(0);
 
   await page.getByTestId('files-search-open').click();
   // 空关键词不请求、也不下结论；这里曾经直接显示「没有找到文件」。
-  await expect(page.getByText(/按名称与路径查找/)).toBeVisible();
+  await expect(page.getByText(/按文件名、技能名或论文名查找/)).toBeVisible();
   await expect(page.getByText('没有找到文件')).toHaveCount(0);
 
   await page.getByTestId('files-search-input').fill('report');
-  await expect(page.getByText(/按名称与路径查找/)).toHaveCount(0, {
+  await expect(page.getByText(/按文件名、技能名或论文名查找/)).toHaveCount(0, {
     timeout: 8000,
   });
   // 去抖后确实发起查询：空工作区得到 0 个结果，而不是停在空闲提示。
@@ -39,7 +39,7 @@ test('文件页搜索：空关键词显示输入提示，输入后才进入搜�
   await expect(page.getByText('没有找到文件')).toBeVisible();
 
   await page.getByTestId('files-search-clear').click();
-  await expect(page.getByText(/按名称与路径查找/)).toBeVisible();
+  await expect(page.getByText(/按文件名、技能名或论文名查找/)).toBeVisible();
   await expect(page.getByText('没有找到文件')).toHaveCount(0);
 });
 
@@ -102,6 +102,7 @@ test('设置首页按分类进入详情，逐级返回不丢失导航', async ({
     profile: '所在地',
     instructions: '附加内容',
     appearance: '主题',
+    reader: '行内批注',
     data: '恢复默认设置',
     about: '数据存储',
   })) {

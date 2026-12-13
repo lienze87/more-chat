@@ -14,17 +14,6 @@ import {
 import type {DocumentSnapshot, TextRange} from '../../domain/reading';
 import {excerpt} from './context';
 
-export type NoteMode = 'expanded' | 'collapsed' | 'hidden';
-
-export async function loadNoteMode(revision: string): Promise<NoteMode> {
-  const value = await readingStorage.get('noteMode:' + revision);
-  return value === 'collapsed' || value === 'hidden' ? value : 'expanded';
-}
-
-export function saveNoteMode(revision: string, mode: NoteMode) {
-  return readingStorage.set('noteMode:' + revision, mode);
-}
-
 const key = (revision: string) => 'marks:' + revision;
 export const useMarks = create<Record<string, Mark[]>>(() => ({}));
 export const noMarks: Mark[] = [];

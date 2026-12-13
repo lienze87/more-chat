@@ -1,6 +1,4 @@
 import {readLocalImage} from '../../features/extensions/appFiles';
-import {analysisParts} from '../../features/reading/parseDocument';
-import {useAnalysis} from '../../features/reading/taskRuntime';
 import {openExternalUrl} from '../../adapters/platform/linking';
 import {toLocalFilePath} from '../../features/extensions/filePaths';
 import {useCallback, useEffect, useMemo, useRef, useState} from 'react';
@@ -31,37 +29,31 @@ import {
 } from '../../features/reading/library';
 import {openActionMenu, showAlert} from '../primitives/dialogStore';
 import {useTheme} from '../theme/ThemeProvider';
-import {
-  loadMarks,
-  noMarks,
-  useMarks,
-  loadNoteMode,
-  saveNoteMode,
-  type NoteMode,
-} from '../../features/reading/annotations';
+import {loadMarks, noMarks, useMarks} from '../../features/reading/annotations';
 import type {MarkColor, MarkKind} from '../../domain/annotations';
 import {readerHtml} from '../components/reading/readerHtml';
-import {
-  emptyContent,
-  loadContent,
-  useContent,
-} from '../../features/reading/content';
-import {analysisMenu, manageAnalysis} from '../components/reading/analysisMenu';
+import {useSettingsStore} from '../../features/settings/settingsStore';
 
 type Panel = 'closed' | 'half' | 'full';
+type SelectionBox = {
+  top: number;
+  bottom: number;
+  left: number;
+  right: number;
+};
+type Sheet = {
+  ids?: string[];
+  kind?: MarkKind;
+  range?: TextRange;
+  groupId?: string;
+};
+type Side = {kind: 'contents'} | {kind: 'sheet'; sheet: Sheet};
 type Session = {
   doc: DocumentSnapshot;
   initial: ReadingPosition;
   target?: number;
   conversationId: string;
 };
-
-function formatted(entries: [string, (typeof emptyContent.items)[string]][]) {
-  return entries.map(([id, item]) => [
-    id,
-    {...item, parts: analysisParts(item.text)},
-  ]);
-}
 
 export function useReader(
   conversationId: string | undefined,
@@ -70,29 +62,45 @@ export function useReader(
   openFile: (path: string) => void,
 ) {
   const {colors} = useTheme();
+  const settings = useSettingsStore(state => state.settings);
+  const noteMode = settings.readerNoteMode;
+  const showImages = settings.readerShowImages;
+  const showDiscussions = settings.readerShowDiscussions;
   const [session, setSession] = useState<Session>();
-  const [showImages, setShowImages] = useState(true);
-  const [showDiscussions, setShowDiscussions] = useState(true);
   const [compact, setCompact] = useState(false);
-  const [panel, setPanel] = useState<Panel>('closed');
+  const [panel, setPanelState] = useState<Panel>('closed');
   const [markColor, setMarkColor] = useState<MarkColor>('yellow');
   type Draft = {
     revision: string;
     range: TextRange;
-    analysis?: ReadingContext['analysis'];
   };
   const [draft, setDraft] = useState<Draft>();
-  function setSelection(
-    range?: TextRange,
-    analysis?: ReadingContext['analysis'],
-  ) {
-    setDraft(
-      range && doc ? {revision: doc.revision, range, analysis} : undefined,
-    );
+  const [selectionBox, setSelectionBox] = useState<SelectionBox>();
+  const [side, setSide] = useState<Side>();
+  const contentsOpen = side?.kind === 'contents';
+  const sheet = side?.kind === 'sheet' ? side.sheet : undefined;
+  function setSelection(range?: TextRange) {
+    if (range) setSide(undefined);
+    if (!range) setSelectionBox(undefined);
+    setDraft(range && doc ? {revision: doc.revision, range} : undefined);
   }
+  const setContentsOpen = useCallback((isOpen: boolean) => {
+    if (!isOpen) {
+      setSide(current => (current?.kind === 'contents' ? undefined : current));
+      return;
+    }
+    Keyboard.dismiss();
+    setPanelState('closed');
+    setDraft(undefined);
+    setSelectionBox(undefined);
+    setSide({kind: 'contents'});
+  }, []);
   const [ready, setReady] = useState(false);
   const [loading, setLoading] = useState(false);
-  const [back, setBack] = useState<ReadingPosition[]>([]);
+  const setPanel = useCallback((next: Panel) => {
+    if (next !== 'closed') setSide(undefined);
+    setPanelState(next);
+  }, []);
   const wide = useWindowDimensions().width >= READING.wideWidth;
   const position = useRef(beginning);
   const send = useRef<(message: string) => void>(() => {});
@@ -101,16 +109,18 @@ export function useReader(
     session?.conversationId === conversationId ? session?.doc : undefined;
   const selected = doc && draft?.revision === doc.revision ? draft : undefined;
   const selection = selected?.range;
-  const [sheet, setSheet] = useState<{
-    ids?: string[];
-    kind?: MarkKind;
-    range?: TextRange;
-    groupId?: string;
-  } | null>(null);
+  const setSheet = useCallback((value: Sheet | null) => {
+    if (!value) {
+      setSide(current => (current?.kind === 'sheet' ? undefined : current));
+      return;
+    }
+    setDraft(undefined);
+    setSelectionBox(undefined);
+    setSide({kind: 'sheet', sheet: value});
+  }, []);
   const marks = useMarks(state =>
     doc ? (state[doc.revision] ?? noMarks) : noMarks,
   );
-  const [noteMode, setNoteMode] = useState<NoteMode>('expanded');
   const highlights = useMemo(
     () =>
       marks.map(({id, range, color, kind, text, author}) => ({
@@ -145,47 +155,16 @@ export function useReader(
     [doc?.revision],
   );
 
-  const content = useContent(state =>
-    doc ? (state[doc.revision] ?? emptyContent) : emptyContent,
-  );
-  const sent = useRef(emptyContent.items);
-  useEffect(() => {
-    if (doc)
-      void loadContent(doc.revision).catch(() =>
-        showAlert('无法加载解析', '请重新打开文档。'),
-      );
-  }, [doc]);
-  useEffect(() => {
-    if (!ready || !doc) return;
-    const previous = sent.current;
-    const changes = Object.entries(content.items).filter(
-      ([id, item]) => previous[id] !== item,
-    );
-    const removed = Object.keys(previous).filter(id => !content.items[id]);
-    const task = useAnalysis.getState().progress;
-    const reveal =
-      task?.revision === doc.revision &&
-      task.plan.scope !== 'document' &&
-      (task.plan.scope !== 'section' || task.plan.kind === 'summary')
-        ? changes.find(([, item]) => item.taskId === task.id)?.[0]
-        : undefined;
-    post({
-      analysis: {changes: formatted(changes), removed, modes: content.modes},
-      reveal,
-    });
-    sent.current = content.items;
-  }, [doc, ready, content.items, content.modes, post]);
-
   const close = useCallback(() => {
     generation.current++;
     Keyboard.dismiss();
-    setSheet(null);
+    setSide(undefined);
     setSession(undefined);
     setDraft(undefined);
-    setBack([]);
+    setSelectionBox(undefined);
     setLoading(false);
     setPanel('closed');
-  }, []);
+  }, [setPanel]);
   useEffect(
     () => () => {
       generation.current++;
@@ -197,28 +176,36 @@ export function useReader(
     const subscription = BackHandler.addEventListener(
       'hardwareBackPress',
       () => {
-        if (panel !== 'closed') setPanel('closed');
+        if (side) setSide(undefined);
+        else if (panel !== 'closed') setPanel('closed');
         else close();
         return true;
       },
     );
     return () => subscription.remove();
-  }, [doc, panel, close]);
+  }, [doc, panel, side, close, setPanel]);
 
   const discussions = useMemo(
     () => discussionIndex(conversations, doc, selection),
     [conversations, doc, selection],
   );
-  const discussionIds = JSON.stringify([...discussions.keys()]);
+  const discussionSummary = useMemo(
+    () =>
+      [...discussions].map(([block, items]) => ({
+        block,
+        count: items.length,
+      })),
+    [discussions],
+  );
   useEffect(() => {
     send.current(
       JSON.stringify({
         revision: doc?.revision,
-        discussions: showDiscussions ? JSON.parse(discussionIds) : [],
+        discussions: showDiscussions ? discussionSummary : [],
         showImages,
       }),
     );
-  }, [doc, discussionIds, showDiscussions, showImages]);
+  }, [doc, discussionSummary, showDiscussions, showImages]);
 
   const timer = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
   useEffect(() => {
@@ -259,17 +246,11 @@ export function useReader(
       setCompact(event.compact);
     } else if (event.ready) {
       setReady(true);
-      sent.current = content.items;
       post({
-        discussions: showDiscussions ? [...discussions.keys()] : [],
+        discussions: showDiscussions ? discussionSummary : [],
         showImages,
         marks: highlights,
         noteMode,
-        analysis: {
-          changes: formatted(Object.entries(content.items)),
-          removed: [],
-          modes: content.modes,
-        },
         jump: session?.target,
       });
     } else if (
@@ -282,27 +263,25 @@ export function useReader(
       timer.current = setTimeout(() => {
         void savePosition(doc.revision, event.position).catch(() => {});
       }, READING.progressDelayMs);
+    } else if (event.selection === null) {
+      setSelection(undefined);
     } else if (event.selection) {
       const result = rangeSchema.safeParse(event.selection);
       if (
         result.success &&
         doc.blocks[result.data.last] &&
         excerpt(doc, result.data).trim()
-      )
+      ) {
         setDraft(current =>
           current?.revision === doc.revision &&
           sameRange(current.range, result.data)
             ? current
             : {revision: doc.revision, range: result.data},
         );
-    } else if (event.analysisId) {
-      const item = content.items[event.analysisId];
-      if (!item) return;
-      if (event.action === 'ask') {
-        setSelection(item.range, {kind: item.kind, text: item.text});
-        setPanel('half');
-      } else if (event.action === 'original') jumpMark(item.range);
-      else if (event.action === 'manage') manageAnalysis(doc, item);
+        if (event.selectionBox) setSelectionBox(event.selectionBox);
+      }
+    } else if (event.selectionBox) {
+      setSelectionBox(event.selectionBox);
     } else if (event.original || event.ask) {
       const item = marks.find(
         mark => mark.id === (event.original ?? event.ask),
@@ -353,10 +332,7 @@ export function useReader(
     setLoading(true);
     try {
       const document = await load();
-      const [initial, mode] = await Promise.all([
-        loadPosition(document.revision),
-        loadNoteMode(document.revision),
-      ]);
+      const initial = await loadPosition(document.revision);
       if (token !== generation.current) return;
       if (target !== undefined && !document.blocks[target])
         throw new Error('引用位置已失效。');
@@ -368,16 +344,12 @@ export function useReader(
         throw new Error('选文与文档内容不一致。');
       if (document.revision === doc?.revision) {
         if (target !== undefined) {
-          setBack(items => [...items, position.current]);
           post({jump: target});
         }
       } else {
-        setBack([]);
         setSelection(undefined);
-        setNoteMode(mode);
+        setSide(undefined);
         setReady(false);
-        setShowImages(true);
-        setShowDiscussions(true);
         setCompact(false);
         setSession({doc: document, initial, target, conversationId});
       }
@@ -404,34 +376,23 @@ export function useReader(
 
   function clear() {
     setSelection(undefined);
+    setSelectionBox(undefined);
     post({clear: true});
   }
 
+  function jumpTo(index: number, start?: number) {
+    setSide(undefined);
+    setSelection(undefined);
+    post({jump: index, start});
+  }
+
   function jumpMark(range: TextRange) {
-    setSheet(null);
-    setBack(items => [...items, position.current]);
     setPanel('closed');
-    post({jump: range.first, start: range.start});
+    jumpTo(range.first, range.start);
   }
 
   return {
     doc,
-    noteMode,
-    showImages,
-    setShowImages,
-    showDiscussions,
-    setShowDiscussions,
-    hasDiscussions: discussions.size > 0,
-    analysis: () => {
-      if (doc) analysisMenu(doc, selection?.first ?? position.current.first);
-    },
-    changeNoteMode: (mode: NoteMode) => {
-      if (!doc) return;
-      setNoteMode(mode);
-      void saveNoteMode(doc.revision, mode).catch(() =>
-        showAlert('无法保存批注显示设置', '此次设置仅在当前页面生效。'),
-      );
-    },
     html,
     receive,
     post,
@@ -443,7 +404,7 @@ export function useReader(
     setPanel,
     wide,
     selection,
-    analysisSource: selected?.analysis,
+    selectionBox,
     setSelection,
     clear,
     marks,
@@ -466,26 +427,16 @@ export function useReader(
       setSheet({kind, range});
     },
     openPaper: (url: string) => open(() => paper(url)),
-    snapshot: () => {
-      if (!doc) return;
-      const context = readingContext(doc, position.current, selection);
-      if (selected?.analysis) context.analysis = selected.analysis;
-      return context;
-    },
+    snapshot: () =>
+      doc ? readingContext(doc, position.current, selection) : undefined,
     openRevision: (revision: string, target?: number) =>
       open(() => loadDocument(revision), target),
     reference: (reading: ReadingContext, target: number) =>
       open(() => loadDocument(reading.revision), target, reading),
     ready,
-    contents: () => {
-      setPanel('closed');
-      post({toc: true});
-    },
-    previous: back.length
-      ? () => {
-          post({restore: back.at(-1)});
-          setBack(items => items.slice(0, -1));
-        }
-      : undefined,
+    contentsOpen,
+    setContentsOpen,
+    openContents: () => setContentsOpen(true),
+    jumpTo,
   };
 }

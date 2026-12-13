@@ -15,3 +15,7 @@ export type ThemeMode = (typeof THEME_MODES)[number];
 
 export const REMINDER_LANGUAGES = ['中文', 'English'] as const;
 export type ReminderLanguage = (typeof REMINDER_LANGUAGES)[number];
+
+/** 行内批注的显示方式。 */
+export const READING_MODES = ['expanded', 'collapsed', 'hidden'] as const;
+export type ReadingMode = (typeof READING_MODES)[number];
