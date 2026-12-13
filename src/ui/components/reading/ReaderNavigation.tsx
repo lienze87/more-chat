@@ -7,6 +7,8 @@ import {openActionMenu} from '../../primitives/dialogStore';
 import {webPointer} from '../../primitives/interaction';
 import {IconButton} from '../../primitives/IconButton';
 import {PageHeader} from '../../primitives/Screen';
+import {useAnalysis} from '../../../features/reading/taskRuntime';
+import {useContent} from '../../../features/reading/content';
 import {useTheme} from '../../theme/ThemeProvider';
 
 export function ReaderNavigation({
@@ -16,7 +18,19 @@ export function ReaderNavigation({
 }) {
   const {colors, spacing, radius, controlSize, iconSize} = useTheme();
   const {doc, wide, compact, ready, previous} = reader;
+  const task = useAnalysis(state => state.progress);
+  const pending = useContent(state =>
+    doc ? state[doc.revision]?.pending.length : 0,
+  );
   if (!doc) return null;
+  const status =
+    task?.revision === doc.revision && task.status === 'running'
+      ? '处理中 ' + task.done + '/' + task.total
+      : task?.revision === doc.revision && task.status === 'partial' && pending
+        ? task.failed + ' 项待重试'
+        : pending
+          ? '待继续 ' + pending
+          : '';
   function displayMenu() {
     Keyboard.dismiss();
     const modes = {
@@ -27,6 +41,7 @@ export function ReaderNavigation({
     openActionMenu(
       '阅读显示',
       [
+        {text: '解析与总结', onPress: reader.analysis},
         ...(['expanded', 'collapsed', 'hidden'] as const).map(mode => ({
           text: modes[mode],
           selected: reader.noteMode === mode,
@@ -109,7 +124,11 @@ export function ReaderNavigation({
   );
   if (wide)
     return (
-      <PageHeader title={doc.title} onBack={reader.close} trailing={actions} />
+      <PageHeader
+        title={status || doc.title}
+        onBack={reader.close}
+        trailing={actions}
+      />
     );
   return (
     <View
@@ -128,7 +147,9 @@ export function ReaderNavigation({
       <Pressable
         accessibilityRole="button"
         testID="reader-display"
-        accessibilityLabel={'阅读显示，' + doc.title}
+        accessibilityLabel={['阅读显示', doc.title, status]
+          .filter(Boolean)
+          .join('，')}
         onPress={displayMenu}
         style={[
           webPointer,
@@ -158,7 +179,7 @@ export function ReaderNavigation({
             numberOfLines={1}
             style={{flexShrink: 1}}
           >
-            {doc.title}
+            {status || doc.title}
           </AppText>
           <Icon name="more" size={iconSize.sm} tone="secondary" />
         </View>

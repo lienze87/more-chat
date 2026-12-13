@@ -11,6 +11,7 @@ import {IconButton} from '../../primitives/IconButton';
 import {showAlert} from '../../primitives/dialogStore';
 import {webPointer} from '../../primitives/interaction';
 import {useTheme} from '../../theme/ThemeProvider';
+import {confirmAnalysis} from './analysisMenu';
 import {Palette} from './AnnotationPanel';
 
 type QuickMark = {id: string; version: number; kind: 'highlight' | 'bookmark'};
@@ -198,6 +199,20 @@ export function ReadingBar({
             backgroundColor: colors.borderStrong,
             marginHorizontal: spacing.sm,
           }}
+        />
+        <Button
+          label="行内解析"
+          testID="reader-analysis"
+          size="sm"
+          variant="plain"
+          onPress={() =>
+            confirmAnalysis(doc, {
+              kind: 'explanation',
+              scope: 'selection',
+              index: selection.first,
+              selection,
+            })
+          }
         />
         {['解释', '翻译'].map(label => (
           <Button

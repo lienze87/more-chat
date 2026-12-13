@@ -47,6 +47,10 @@ import {
   AnnotationPanel,
   MarkConfirmation,
 } from '../components/reading/AnnotationPanel';
+import {
+  AnalysisProgress,
+  AnalysisSummary,
+} from '../components/reading/AnalysisSummary';
 import {AnnotationSummary} from '../components/reading/AnnotationSummary';
 import {ReadingLayout} from '../components/reading/ReadingLayout';
 import {arxivProvider} from '../../adapters/api/arxiv';
@@ -558,6 +562,10 @@ export function ChatScreen({navigation, route}: Props) {
                         }
                         onOpenFile={openFile}
                       />
+                      <AnalysisSummary
+                        message={item}
+                        open={reader.openRevision}
+                      />
                       <AnnotationSummary
                         message={item}
                         reading={reading}
@@ -601,6 +609,7 @@ export function ChatScreen({navigation, route}: Props) {
             </View>
           </ContentColumn>
 
+          {!reader.doc && <AnalysisProgress open={reader.openRevision} />}
           {!apiKey.trim() && !hidden ? (
             <ContentColumn>
               <Button
