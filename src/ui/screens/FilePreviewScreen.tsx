@@ -1,4 +1,4 @@
-import {cachedDocument, importDocument} from '../../features/reading/library';
+import {prepareMarkdown} from '../../features/reading/library';
 import React, {useCallback, useState} from 'react';
 import {ActivityIndicator, Platform, StyleSheet, View} from 'react-native';
 import type {NativeStackScreenProps} from '@react-navigation/native-stack';
@@ -312,19 +312,29 @@ export function FilePreviewScreen({navigation, route}: Props) {
                 testID="read-markdown"
                 onPress={async () => {
                   try {
-                    const previous = await cachedDocument(path);
-                    const doc = await importDocument(path, payload.content);
+                    const {current, doc, accept} = await prepareMarkdown(
+                      path,
+                      payload.content,
+                    );
                     const read = (revision: string) =>
                       navigation.popTo('Chat', {revision});
-                    if (previous && previous.revision !== doc.revision) {
-                      showAlert('文件已更新', name, [
+                    if (current && current.revision !== doc.revision) {
+                      showAlert('有新的阅读版本', name, [
                         {
                           text: '继续阅读当前版本',
-                          onPress: () => read(previous.revision),
+                          onPress: () => read(current.revision),
                         },
-                        {text: '打开新版本', onPress: () => read(doc.revision)},
+                        {
+                          text: '打开新版本',
+                          onPress: () =>
+                            void accept()
+                              .then(next => read(next.revision))
+                              .catch(error =>
+                                showAlert('无法进入阅读', describeError(error)),
+                              ),
+                        },
                       ]);
-                    } else read(doc.revision);
+                    } else read(current?.revision ?? (await accept()).revision);
                   } catch (error) {
                     showAlert('无法进入阅读', describeError(error));
                   }

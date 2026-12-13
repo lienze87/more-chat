@@ -1,3 +1,6 @@
+import {readAppFile} from '../extensions/appFiles';
+import {createId} from '../../adapters/platform/ids';
+import {currentPath, localSource, publishLocal} from './localSources';
 import {strToU8} from 'fflate';
 import {z} from 'zod';
 import {readingStorage} from '../../adapters/data/readingStorage';
@@ -15,6 +18,8 @@ const originalSchema = z.object({
   revision: z.string().min(1),
   source: z.string().min(1),
   raw: z.string(),
+  parserVersion: z.number().optional(),
+  documentId: z.string().optional(),
 });
 
 let lastDocument: DocumentSnapshot | undefined;
@@ -23,11 +28,13 @@ function parseOriginal({
   revision,
   source,
   raw,
+  parserVersion,
 }: z.infer<typeof originalSchema>): DocumentSnapshot {
   const blocks = parseDocument(
     raw,
     source.startsWith(WORKSPACE_ROOT + '/'),
     source,
+    parserVersion ?? 1,
   );
   const title =
     blocks.find(block => block.level === 1)?.text ??
@@ -39,12 +46,21 @@ function parseOriginal({
 export async function loadDocument(
   revision: string,
 ): Promise<DocumentSnapshot> {
-  if (lastDocument?.revision === revision) return lastDocument;
+  if (
+    lastDocument?.revision === revision &&
+    !lastDocument.source.startsWith(WORKSPACE_ROOT + '/')
+  )
+    return lastDocument;
   const stored = await readingStorage.get('version:' + revision);
   if (!stored) throw new SnapshotError('找不到当时的文档版本。');
   try {
     const original = originalSchema.parse(JSON.parse(stored));
     if (original.revision === revision) {
+      if (original.source.startsWith(WORKSPACE_ROOT + '/'))
+        original.source = await currentPath(
+          original.documentId ?? original.source,
+          original.source,
+        );
       lastDocument = parseOriginal(original);
       return lastDocument;
     }
@@ -54,29 +70,56 @@ export async function loadDocument(
   throw new SnapshotError('文档版本不匹配，请重新导入。');
 }
 
-export async function importDocument(
+export async function prepareMarkdown(source: string, raw: string) {
+  const previous = await localSource(source);
+  const documentId = previous?.id ?? createId('document');
+  const parserVersion = READING.parserVersion;
+  const revision = await documentHash(
+    JSON.stringify([parserVersion, documentId, raw]),
+  );
+  const original = {revision, source, raw, parserVersion, documentId};
+  const doc = parseOriginal(original);
+  let current: DocumentSnapshot | undefined;
+  if (previous?.revision) {
+    try {
+      current = await loadDocument(previous.revision);
+    } catch (error) {
+      if (!(error instanceof SnapshotError)) throw error;
+    }
+  }
+  async function accept() {
+    if ((await readAppFile(source)) !== raw)
+      throw new Error('文件已变更，请重新打开。');
+    await readingStorage.set('version:' + revision, JSON.stringify(original));
+    await publishLocal(source, previous, documentId, revision);
+    return doc;
+  }
+  return {current, doc, accept};
+}
+
+async function importPaper(
   source: string,
-  markdown?: string,
   signal?: AbortSignal,
   budget?: {remaining: number},
 ) {
-  const raw = markdown ?? (await arxivProvider.fetch(source, signal, budget));
+  const raw = await arxivProvider.fetch(source, signal, budget);
   if (signal?.aborted) throw new Error('下载已停止。');
+  const parserVersion = READING.parserVersion;
   const revision = await documentHash(
-    JSON.stringify([READING.parserVersion, source, raw]),
+    JSON.stringify([parserVersion, source, raw]),
   );
-  const original = {revision, source, raw};
+  const original = {revision, source, raw, parserVersion};
   const doc = parseOriginal(original);
   if (signal?.aborted) throw new Error('下载已停止。');
   await readingStorage.set('version:' + revision, JSON.stringify(original));
-  if (markdown === undefined) await indexPaper(doc);
+  await indexPaper(doc);
   if (signal?.aborted) throw new Error('下载已停止。');
   await readingStorage.set('source:' + source, revision);
   lastDocument = doc;
   return doc;
 }
 
-export async function cachedDocument(source: string) {
+async function cachedDocument(source: string) {
   const revision = await readingStorage.get('source:' + source);
   if (!revision) return undefined;
   try {
@@ -101,7 +144,7 @@ export async function acquirePaper(
   if (cached) return {doc: cached, status: 'cached' as const};
   if (budget && budget.remaining <= 0)
     throw new Error('本次回答已达到累计下载大小上限。');
-  const doc = await importDocument(source, undefined, signal, budget);
+  const doc = await importPaper(source, signal, budget);
   return {doc, status: 'downloaded' as const};
 }
 
