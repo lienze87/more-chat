@@ -32,6 +32,7 @@ import {
   YamlPreview,
 } from '../components/preview/Preview';
 import {useWorkspaceQuery} from '../hooks/useWorkspaceQuery';
+import {baseName} from '../../utils/path';
 import {AppText} from '../primitives/AppText';
 import {EmptyState} from '../primitives/EmptyState';
 import {IconButton} from '../primitives/IconButton';
@@ -87,7 +88,7 @@ function copy(text: string) {
 
 export function FilePreviewScreen({navigation, route}: Props) {
   const {path} = route.params;
-  const name = path.slice(path.lastIndexOf('/') + 1);
+  const name = baseName(path);
   const {colors, spacing} = useTheme();
   const {bottom} = useSafeAreaInsets();
   const [exporting, setExporting] = useState(false);

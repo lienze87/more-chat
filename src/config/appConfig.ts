@@ -102,6 +102,8 @@ export const JAVASCRIPT_LIMITS = {
 
 export const WORKSPACE_ROOT = 'workspace';
 export const SKILLS_ROOT = 'skills';
+/** 文件管理中的论文分区；只用于界面路径，不参与文件读写。 */
+export const LIBRARY_ROOT = 'library';
 /** 应用内文件根目录；模型工具用 `.` 表示。 */
 export const APP_ROOT = '.';
 

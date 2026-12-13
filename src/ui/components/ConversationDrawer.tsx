@@ -43,7 +43,6 @@ interface ConversationDrawerProps {
   onDelete: (conversationId: string) => void;
   onRename: (conversationId: string, title: string) => void;
   onClearMessages: (conversationId: string) => void;
-  onOpenLibrary: () => void;
   onOpenFiles: () => void;
   onOpenSettings: () => void;
 }
@@ -68,6 +67,7 @@ function confirm(
  * 首页左侧抽屉：对话列表，以及底部的文件与设置入口。
  *
  * Skill 是 `skills/` 下的普通文件，没有独立入口，从文件页进入。
+ * 资料库是文件管理中的论文分区，也不单独占用抽屉入口。
  * 新建对话在首页右上角；抽屉只负责切换与整理已有对话。
  *
  * 不使用 `Modal`：抽屉需要在应用内层级里，这样全局对话框与重命名弹窗
@@ -81,7 +81,6 @@ export function ConversationDrawer({
   onDelete,
   onRename,
   onClearMessages,
-  onOpenLibrary,
   onOpenFiles,
   onOpenSettings,
 }: ConversationDrawerProps) {
@@ -342,15 +341,8 @@ export function ConversationDrawer({
         {(
           [
             {
-              label: '资料库',
-              accessibilityLabel: '打开资料库',
-              testID: 'drawer-library',
-              icon: 'book',
-              onPress: onOpenLibrary,
-            },
-            {
-              label: '文件',
-              accessibilityLabel: '打开文件',
+              label: '文件管理',
+              accessibilityLabel: '打开文件管理',
               testID: 'drawer-files',
               icon: 'folder',
               onPress: onOpenFiles,

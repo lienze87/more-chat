@@ -4,7 +4,6 @@ import {
   FILE_BROWSER_LIMITS,
   FILE_LIMITS,
   SKILLS_ROOT,
-  WORKSPACE_ROOT,
 } from '../../config/appConfig';
 import {
   listDirectoryChildren,
@@ -16,6 +15,7 @@ import {
 } from '../extensions/fileOperations';
 import {FileToolError} from '../extensions/fileToolError';
 import {previewKind, type PreviewKind} from './fileKinds';
+import {baseName} from '../../utils/path';
 
 export interface BrowserEntry {
   path: string;
@@ -30,18 +30,6 @@ export interface BrowseResult {
   entries: BrowserEntry[];
   total: number;
   truncated: boolean;
-}
-
-const fileRoots = [`${WORKSPACE_ROOT}/`, `${SKILLS_ROOT}/`] as const;
-
-/** 搜索匹配用的相对路径：去掉 `workspace/` 或 `skills/` 前缀。 */
-function relativeFilePath(path: string): string | undefined {
-  for (const root of fileRoots) {
-    if (path.startsWith(root)) {
-      return path.slice(root.length);
-    }
-  }
-  return undefined;
 }
 
 /** 文件页先按文件夹优先、名称升序截断，再读取展示项的元数据。 */
@@ -80,7 +68,7 @@ export async function browseDirectory(
   };
 }
 
-/** 按相对路径做不区分大小写的文件名搜索；覆盖工作区与 Skill 目录，不扫描内容。 */
+/** 按名称做不区分大小写的搜索：文件名与 Skill 目录名，不匹配完整路径或内容。 */
 export async function searchAppFiles(
   workspace: FileToolWorkspace,
   query: string,
@@ -89,24 +77,35 @@ export async function searchAppFiles(
   if (!needle) {
     return {entries: [], total: 0, truncated: false};
   }
-  const paths = (await listWorkspaceFiles(workspace)).concat(
-    await listSkillFiles(workspace),
-  );
-  const matches = paths
-    // 只匹配根目录内的相对路径，避免 `workspace` 前缀让任意单字符都命中全部文件。
-    .filter(path => {
-      const relative = relativeFilePath(path);
-      return relative !== undefined && relative.toLowerCase().includes(needle);
-    })
+  const [workspacePaths, skillPaths] = await Promise.all([
+    listWorkspaceFiles(workspace),
+    listSkillFiles(workspace),
+  ]);
+  const fileMatches = [...workspacePaths, ...skillPaths]
+    .filter(path => baseName(path).toLowerCase().includes(needle))
     .sort((a, b) => a.localeCompare(b));
-  const capped = matches.slice(0, FILE_BROWSER_LIMITS.maxSearchResults);
-  return {
-    entries: capped.map(path => ({
+  const skillNames = new Map<string, string>();
+  for (const path of skillPaths) {
+    const [name] = path.slice(SKILLS_ROOT.length + 1).split('/');
+    if (name?.toLowerCase().includes(needle))
+      skillNames.set(name, `${SKILLS_ROOT}/${name}`);
+  }
+  const matches: BrowserEntry[] = [
+    ...fileMatches.map(path => ({
       path,
-      name: path.slice(path.lastIndexOf('/') + 1),
-      type: 'file',
+      name: baseName(path),
+      type: 'file' as const,
       kind: previewKind(path),
     })),
+    ...[...skillNames].map(([name, path]) => ({
+      path,
+      name,
+      type: 'directory' as const,
+    })),
+  ];
+  const capped = matches.slice(0, FILE_BROWSER_LIMITS.maxSearchResults);
+  return {
+    entries: capped,
     total: matches.length,
     truncated: matches.length > capped.length,
   };

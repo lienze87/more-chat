@@ -2,8 +2,10 @@ import {expect, test, type Page} from 'playwright/test';
 
 async function openLibrary(page: Page) {
   await page.getByTestId('open-drawer').click();
-  await page.getByTestId('drawer-library').click();
+  await page.getByTestId('drawer-files').click();
+  await page.getByTestId('files-library').click();
   await expect(page.getByTestId('library-import')).toBeVisible();
+  await expect(page.getByTestId('files-search-open')).toHaveCount(0);
 }
 
 test('资料库支持导入、搜索、重复链接去重及无网络续读', async ({page}) => {
@@ -31,23 +33,22 @@ test('资料库支持导入、搜索、重复链接去重及无网络续读', as
     await expect(page.getByTestId('reader-contents')).toBeVisible();
     await page.getByTestId('page-back').click();
     await openLibrary(page);
-    await expect(page.getByText('已缓存 1 篇论文')).toBeVisible();
+    await expect(page.getByTestId('paper-1706.03762v7')).toBeVisible();
   }
-  const search = page.getByTestId('library-search');
+  await page.getByTestId('page-back').click();
+  await page.getByTestId('files-search-open').click();
+  const search = page.getByTestId('files-search-input');
   await search.fill('missing');
-  await expect(page.getByText('没有找到论文')).toBeVisible();
-  await page.getByTestId('library-search-clear').click();
+  await expect(page.getByText('没有找到文件')).toBeVisible();
+  await page.getByTestId('files-search-clear').click();
   await expect(search).toBeFocused();
   await expect(search).toHaveValue('');
   await search.fill('attention');
   await expect(page.getByTestId('paper-1706.03762v7')).toBeVisible();
   await search.fill('1706.03762');
   await expect(page.getByTestId('paper-1706.03762v7')).toBeVisible();
+  await page.getByTestId('files-search-close').click();
   await page.reload();
-  await page.getByTestId('open-drawer').click();
-  await page.getByTestId('drawer-files').click();
-  await expect(page.getByTestId('files-library')).toHaveCount(0);
-  await page.getByTestId('page-back').click();
   await openLibrary(page);
   await page.context().setOffline(true);
   await page.getByTestId('paper-1706.03762v7').click();
@@ -115,7 +116,7 @@ test('按索引恢复章节并从原文渲染公式，缺失索引或快照时�
     });
   });
   await openLibrary(page);
-  await expect(page.getByText('已缓存 1 篇论文')).toBeVisible();
+  await expect(page.getByTestId('paper-1706.03762v7')).toBeVisible();
   await expect(page.getByText(/2 篇论文的缓存无法读取/)).toBeVisible();
   await expect(page.getByTestId('paper-1706.03762v7')).toContainText(
     '上次读到 Methods',
@@ -159,10 +160,16 @@ test('资料库置顶当前会话最近阅读的一篇，搜索时不重复展�
     'Second paper',
   );
   await expect(recent).toHaveCount(1);
-  await page.getByTestId('library-search').fill('First');
+  await page.getByTestId('page-back').click();
+  await page.getByTestId('files-search-open').click();
+  const search = page.getByTestId('files-search-input');
+  await search.fill('First');
   await expect(page.getByTestId('library-recent')).toHaveCount(0);
   await expect(recent).toHaveCount(0);
-  await page.getByTestId('library-search-clear').click();
+  await page.getByTestId('files-search-clear').click();
+  await page.getByTestId('files-search-close').click();
+  await page.getByTestId('files-library').click();
+  await expect(page.getByTestId('library-recent')).toBeVisible();
   await page.context().setOffline(true);
   await recent.click();
   await expect(

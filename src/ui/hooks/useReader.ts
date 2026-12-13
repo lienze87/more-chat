@@ -29,7 +29,7 @@ import {
   rememberDocument,
   savePosition,
 } from '../../features/reading/library';
-import {openActionMenu, openPrompt, showAlert} from '../primitives/dialogStore';
+import {openActionMenu, showAlert} from '../primitives/dialogStore';
 import {useTheme} from '../theme/ThemeProvider';
 import {
   loadMarks,
@@ -55,25 +55,6 @@ type Session = {
   target?: number;
   conversationId: string;
 };
-
-export function promptPaper(
-  onSubmit: (value: string) => void,
-  initialValue = '',
-) {
-  openPrompt({
-    title: '导入 arXiv 论文',
-    prompt: {
-      placeholder: '论文链接或编号',
-      initialValue: initialValue.trim(),
-      submitText: '打开',
-      validate: value =>
-        arxivProvider.resolve(value)
-          ? undefined
-          : '请输入有效的 arXiv 链接或论文编号。',
-      onSubmit,
-    },
-  });
-}
 
 function formatted(entries: [string, (typeof emptyContent.items)[string]][]) {
   return entries.map(([id, item]) => [

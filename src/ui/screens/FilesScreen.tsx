@@ -18,6 +18,7 @@ import {describeError} from '../../adapters/api/errors';
 import {
   APP_ROOT,
   FILE_BROWSER_LIMITS,
+  LIBRARY_ROOT,
   SKILLS_ROOT,
   WORKSPACE_ROOT,
 } from '../../config/appConfig';
@@ -30,56 +31,80 @@ import {
   type BrowserEntry,
 } from '../../features/files/workspaceBrowser';
 import {
+  browseLibrary,
+  libraryDirectory,
+  searchPapers,
+  type PaperBrowserEntry,
+} from '../../features/files/libraryBrowser';
+import {
   groupSearchResults,
   searchGroupLabel,
 } from '../../features/files/searchResults';
+import {paper as importPaper} from '../../features/reading/library';
 import type {RootStackParamList} from '../navigation/types';
-import {formatFileSize, formatModifiedTime} from '../../utils/fileMeta';
-import type {PreviewKind} from '../../features/files/fileKinds';
 import {useWorkspaceFileActions} from '../hooks/useWorkspaceFileActions';
 import {useWorkspaceQuery} from '../hooks/useWorkspaceQuery';
+import {FileRow} from '../components/files/FileRow';
+import {PaperRow} from '../components/files/PaperRow';
+import {promptPaper} from '../components/files/promptPaper';
+import {directoryLabel} from '../components/files/roots';
 import {AppText} from '../primitives/AppText';
 import {EmptyState} from '../primitives/EmptyState';
-import {Icon, type IconName} from '../primitives/Icon';
+import {Icon} from '../primitives/Icon';
 import {IconButton} from '../primitives/IconButton';
 import {webPointer} from '../primitives/interaction';
 import {InlineNotice} from '../primitives/InlineNotice';
 import {ContentColumn, PageHeader, Screen} from '../primitives/Screen';
 import {SearchField} from '../primitives/SearchField';
+import {showAlert} from '../primitives/dialogStore';
 import {useTheme} from '../theme/ThemeProvider';
 
 type Props = NativeStackScreenProps<RootStackParamList, 'Files'>;
 
-const EMPTY_RESULT: BrowseResult = {entries: [], total: 0, truncated: false};
+type FilesRow = BrowserEntry | PaperBrowserEntry;
+
+interface FilesResult extends Omit<BrowseResult, 'entries'> {
+  entries: FilesRow[];
+  /** 资料库中无法读取的论文数量。 */
+  unavailable?: number;
+  /** 当前对话有最近阅读的论文。 */
+  recent?: boolean;
+}
+
+const EMPTY_RESULT: FilesResult = {entries: [], total: 0, truncated: false};
 
 /** 文件页的两种视图：搜索叠加在浏览之上，`from` 记住进入搜索前的目录。 */
 type FilesView =
   | {kind: 'browse'; path: string}
   | {kind: 'search'; query: string; debounced: string; from: string};
 
-/** 目录名：根目录用固定名称，其余取路径最后一段。 */
-function directoryLabel(path: string): string {
-  if (path === APP_ROOT) return '文件';
-  if (path === WORKSPACE_ROOT) return '工作区';
-  if (path === SKILLS_ROOT) return '技能';
-  return path.slice(path.lastIndexOf('/') + 1);
-}
+type FilesSection = {
+  key: string;
+  directory: string;
+  title?: string;
+  variant?: 'group' | 'list';
+  testID?: string;
+  data: FilesRow[];
+};
 
-/** 文件页：目录浏览与文件名搜索共用同一套列表和操作。 */
-export function FilesScreen({navigation}: Props) {
+/** 文件页：目录浏览与统一搜索共用同一套列表和操作。 */
+export function FilesScreen({navigation, route}: Props) {
   const {colors, iconSize, spacing} = useTheme();
   const {bottom} = useSafeAreaInsets();
   const [view, setView] = useState<FilesView>({
     kind: 'browse',
-    path: APP_ROOT,
+    path: route.params?.path ?? APP_ROOT,
   });
+  const [importing, setImporting] = useState(false);
 
   const workspace = useMemo(() => createWorkspacePort(), []);
+  const conversationId = route.params?.conversationId;
 
   const searching = view.kind === 'search';
   const query = view.kind === 'search' ? view.query : '';
   const debounced = view.kind === 'search' ? view.debounced : '';
   const browsePath = view.kind === 'browse' ? view.path : null;
+  const libraryView = browsePath === LIBRARY_ROOT;
   // 输入了内容才算在搜索；空关键词既不请求也不显示「没有找到文件」。
   const idle = searching && view.query.trim() === '';
 
@@ -97,12 +122,34 @@ export function FilesScreen({navigation}: Props) {
     return () => clearTimeout(timer);
   }, [query, searching]);
 
-  const load = useCallback(async () => {
-    if (browsePath !== null) return browseDirectory(workspace, browsePath);
-    return debounced
-      ? searchAppFiles(workspace, debounced)
-      : Promise.resolve(EMPTY_RESULT);
-  }, [browsePath, debounced, workspace]);
+  const load = useCallback(async (): Promise<FilesResult> => {
+    if (browsePath === LIBRARY_ROOT) {
+      const library = await browseLibrary(conversationId);
+      return {
+        ...library,
+        total: library.entries.length,
+        truncated: false,
+      };
+    }
+    if (browsePath !== null) {
+      const result = await browseDirectory(workspace, browsePath);
+      if (browsePath !== APP_ROOT) return result;
+      return {
+        ...result,
+        entries: [...result.entries, libraryDirectory],
+        total: result.total + 1,
+      };
+    }
+    if (!debounced) return EMPTY_RESULT;
+    const [files, papers] = await Promise.all([
+      searchAppFiles(workspace, debounced),
+      searchPapers(debounced),
+    ]);
+    const entries: FilesRow[] = [...files.entries, ...papers.entries];
+    const total = files.total + papers.total;
+    const capped = entries.slice(0, FILE_BROWSER_LIMITS.maxSearchResults);
+    return {entries: capped, total, truncated: capped.length < total};
+  }, [browsePath, conversationId, debounced, workspace]);
   const {result, lastValue, refreshing, reload} = useWorkspaceQuery(load);
 
   // 浏览只认本次结果；搜索换关键词时保留上一批结果，避免每敲一个字列表就闪空。
@@ -163,31 +210,82 @@ export function FilesScreen({navigation}: Props) {
     }, [handleBack]),
   );
 
+  const read = useCallback(
+    (revision: string) => {
+      Keyboard.dismiss();
+      navigation.popTo('Chat', {revision});
+    },
+    [navigation],
+  );
+
+  /** 导入成功后直接打开阅读器；页面已离开时只保留缓存。 */
+  const add = useCallback(() => {
+    Keyboard.dismiss();
+    promptPaper(async input => {
+      setImporting(true);
+      try {
+        const doc = await importPaper(input);
+        if (navigation.isFocused()) read(doc.revision);
+      } catch (error) {
+        if (navigation.isFocused()) showAlert('导入失败', describeError(error));
+      } finally {
+        setImporting(false);
+      }
+    });
+  }, [navigation, read]);
+
   const openEntry = useCallback(
-    (entry: BrowserEntry) => {
+    (entry: FilesRow) => {
+      if (entry.type === 'paper') {
+        read(entry.paper.revision);
+        return;
+      }
       if (entry.type === 'directory') {
         setView({kind: 'browse', path: entry.path});
         return;
       }
       navigation.navigate('FilePreview', {path: entry.path});
     },
-    [navigation],
+    [navigation, read],
   );
   const {busy, notice, openMore} = useWorkspaceFileActions({workspace, reload});
 
   const title = view.kind === 'search' ? '搜索' : directoryLabel(view.path);
 
-  const sections = useMemo(
-    () =>
-      view.kind === 'search'
-        ? groupSearchResults(shown?.entries ?? []).map(group => ({
-            key: group.directory ? `dir:${group.directory}` : 'root',
-            directory: group.directory,
-            data: group.entries,
-          }))
-        : [{key: 'browse', directory: '', data: shown?.entries ?? []}],
-    [shown, view.kind],
-  );
+  const sections = useMemo<FilesSection[]>(() => {
+    if (view.kind === 'search') {
+      return groupSearchResults(shown?.entries ?? []).map(group => ({
+        key: group.directory ? `dir:${group.directory}` : 'root',
+        directory: group.directory,
+        title: group.directory ? searchGroupLabel(group.directory) : undefined,
+        variant: 'group' as const,
+        data: group.entries,
+      }));
+    }
+    const entries = shown?.entries ?? [];
+    if (libraryView && shown?.recent && entries.length > 1) {
+      return [
+        {
+          key: 'recent',
+          directory: '',
+          title: '最近阅读',
+          variant: 'list',
+          testID: 'library-recent',
+          data: entries.slice(0, 1),
+        },
+        {
+          key: 'others',
+          directory: '',
+          title: '其他论文',
+          variant: 'list',
+          data: entries.slice(1),
+        },
+      ];
+    }
+    return entries.length
+      ? [{key: 'browse', directory: '', data: entries}]
+      : [];
+  }, [shown, view.kind, libraryView]);
 
   const empty = (() => {
     if (idle) {
@@ -196,7 +294,7 @@ export function FilesScreen({navigation}: Props) {
           fill
           artwork={<Icon name="search" size={iconSize.hero} tone="secondary" />}
           title="搜索文件"
-          description={`按名称与路径查找 ${WORKSPACE_ROOT}/ 和 ${SKILLS_ROOT}/ 下的文件。`}
+          description="按文件名、技能名或论文名查找文件管理中的内容。"
         />
       );
     }
@@ -229,6 +327,17 @@ export function FilesScreen({navigation}: Props) {
                 ? {label: '返回上一层', onPress: goBack}
                 : {label: '重试', onPress: reload}
             }
+          />
+        );
+      }
+      if (view.path === LIBRARY_ROOT) {
+        return (
+          <EmptyState
+            fill
+            artwork={<Icon name="book" size={iconSize.hero} tone="secondary" />}
+            title={shown?.unavailable ? '没有可用的论文' : '还没有缓存论文'}
+            description="导入 arXiv 论文后，可以在这里离线续读。"
+            action={{label: '导入论文', onPress: add}}
           />
         );
       }
@@ -291,12 +400,25 @@ export function FilesScreen({navigation}: Props) {
               onPress={leaveSearch}
             />
           ) : (
-            <IconButton
-              name="search"
-              accessibilityLabel="搜索文件"
-              testID="files-search-open"
-              onPress={openSearch}
-            />
+            <>
+              {libraryView ? (
+                <IconButton
+                  name="plus"
+                  accessibilityLabel="导入 arXiv 论文"
+                  testID="library-import"
+                  onPress={add}
+                  disabled={importing}
+                />
+              ) : null}
+              {libraryView ? null : (
+                <IconButton
+                  name="search"
+                  accessibilityLabel="搜索文件和论文"
+                  testID="files-search-open"
+                  onPress={openSearch}
+                />
+              )}
+            </>
           )
         }
       />
@@ -319,7 +441,7 @@ export function FilesScreen({navigation}: Props) {
                     : current,
                 )
               }
-              placeholder="搜索文件名或文件夹名"
+              placeholder="搜索文件名、技能名或论文名"
               autoFocus
               testID="files-search-input"
               clearTestID="files-search-clear"
@@ -371,6 +493,25 @@ export function FilesScreen({navigation}: Props) {
 
         <InlineNotice message={notice} />
 
+        {importing ? (
+          <View style={{alignItems: 'center', paddingVertical: spacing.md}}>
+            <ActivityIndicator
+              color={colors.accent}
+              accessibilityLabel="正在导入论文"
+            />
+          </View>
+        ) : null}
+
+        {libraryView && shown?.unavailable ? (
+          <AppText
+            tone="warning"
+            variant="footnote"
+            style={{paddingHorizontal: spacing.lg, paddingTop: spacing.md}}
+          >
+            {shown.unavailable} 篇论文的缓存无法读取，请重新导入。
+          </AppText>
+        ) : null}
+
         {searching && !idle ? (
           <View
             style={[
@@ -393,7 +534,7 @@ export function FilesScreen({navigation}: Props) {
               />
             ) : null}
             <AppText variant="caption" tone="tertiary">
-              名称与路径
+              文件名 · 技能名 · 论文名
             </AppText>
           </View>
         ) : null}
@@ -424,63 +565,61 @@ export function FilesScreen({navigation}: Props) {
                 />
               ) : undefined
             }
-            renderSectionHeader={({section}) =>
-              searching && section.directory ? (
+            renderSectionHeader={({section}) => {
+              if (!section.title) return null;
+              const group = section.variant === 'group';
+              return (
                 <View
+                  testID={section.testID}
                   style={[
                     styles.sectionHeader,
                     {
-                      backgroundColor: colors.background,
+                      backgroundColor: group
+                        ? colors.background
+                        : colors.surface,
                       paddingHorizontal: spacing.lg,
-                      paddingTop: spacing.md,
-                      paddingBottom: spacing.xs,
+                      paddingTop: group ? spacing.md : spacing.lg,
+                      paddingBottom: group ? spacing.xs : undefined,
                     },
                   ]}
                 >
-                  <AppText variant="overline" tone="tertiary">
-                    {searchGroupLabel(section.directory)}
+                  <AppText
+                    variant={group ? 'overline' : 'label'}
+                    tone={group ? 'tertiary' : 'secondary'}
+                  >
+                    {section.title}
                   </AppText>
                 </View>
-              ) : null
-            }
+              );
+            }}
             ItemSeparatorComponent={FileSeparator}
             ListEmptyComponent={empty}
             ListFooterComponent={footer}
             keyboardShouldPersistTaps="handled"
             keyboardDismissMode="on-drag"
             stickySectionHeadersEnabled={false}
-            renderItem={({item}) => (
-              <FileRow
-                entry={item}
-                disabled={busy}
-                onPress={() => openEntry(item)}
-                onMore={() => openMore(item)}
-              />
-            )}
+            renderItem={({item}) =>
+              item.type === 'paper' ? (
+                <PaperRow
+                  entry={item}
+                  disabled={busy}
+                  onPress={() => read(item.paper.revision)}
+                />
+              ) : (
+                <FileRow
+                  entry={item}
+                  disabled={busy}
+                  onPress={() => openEntry(item)}
+                  onMore={() => openMore(item)}
+                />
+              )
+            }
           />
         )}
       </ContentColumn>
     </Screen>
   );
 }
-
-const KIND_LABELS: Record<PreviewKind, string> = {
-  image: '图片',
-  markdown: 'Markdown',
-  html: 'HTML',
-  json: 'JSON',
-  yaml: 'YAML',
-  text: '文本',
-};
-
-const KIND_ICONS: Record<PreviewKind, IconName> = {
-  image: 'image',
-  markdown: 'document',
-  html: 'globe',
-  json: 'document',
-  yaml: 'document',
-  text: 'document',
-};
 
 function FileSeparator() {
   const {colors, spacing, iconSize} = useTheme();
@@ -495,87 +634,6 @@ function FileSeparator() {
   );
 }
 
-function FileRow({
-  entry,
-  disabled,
-  onPress,
-  onMore,
-}: {
-  entry: BrowserEntry;
-  disabled: boolean;
-  onPress: () => void;
-  onMore: () => void;
-}) {
-  const {colors, spacing, iconSize, controlSize} = useTheme();
-  const root = entry.path === SKILLS_ROOT || entry.path === WORKSPACE_ROOT;
-  const label = root ? directoryLabel(entry.path) : entry.name;
-  const directory = entry.type === 'directory';
-  const kind = entry.kind ?? 'text';
-  const meta = [
-    directory ? '文件夹' : KIND_LABELS[kind],
-    entry.kind === 'html' ? '脚本' : undefined,
-    formatFileSize(entry.size),
-    formatModifiedTime(entry.mtime),
-  ]
-    .filter(Boolean)
-    .join(' · ');
-  return (
-    <View
-      style={[
-        styles.fileRow,
-        {backgroundColor: colors.surface, paddingRight: spacing.xs},
-      ]}
-    >
-      <Pressable
-        accessibilityRole="button"
-        accessibilityLabel={`${directory ? '文件夹' : '文件'} ${entry.name}`}
-        accessibilityState={{disabled}}
-        disabled={disabled}
-        onPress={onPress}
-        style={({pressed}) => [
-          styles.fileMain,
-          webPointer,
-          {
-            gap: spacing.md,
-            paddingHorizontal: spacing.lg,
-            paddingVertical: spacing.md,
-            backgroundColor: pressed ? colors.surfaceMuted : 'transparent',
-            opacity: disabled ? 0.5 : 1,
-            minHeight: controlSize.touch,
-          },
-        ]}
-      >
-        <Icon
-          name={
-            entry.path === SKILLS_ROOT
-              ? 'extensions'
-              : directory
-                ? 'folder'
-                : KIND_ICONS[kind]
-          }
-          size={iconSize.lg}
-          tone={directory ? 'accent' : 'secondary'}
-        />
-        <View style={{flex: 1, gap: spacing.xxs}}>
-          <AppText numberOfLines={1} ellipsizeMode="middle">
-            {label}
-          </AppText>
-          <AppText variant="footnote" tone="tertiary" numberOfLines={1}>
-            {root ? entry.name + '/' : meta}
-          </AppText>
-        </View>
-      </Pressable>
-      <IconButton
-        name="more"
-        size="sm"
-        accessibilityLabel={`${entry.name} 的操作`}
-        disabled={disabled}
-        onPress={onMore}
-      />
-    </View>
-  );
-}
-
 function Breadcrumbs({
   path,
   onNavigate,
@@ -584,15 +642,11 @@ function Breadcrumbs({
   onNavigate: (path: string) => void;
 }) {
   const {spacing, iconSize, controlSize} = useTheme();
-  const rootLabels: Record<string, string> = {
-    [WORKSPACE_ROOT]: '工作区',
-    [SKILLS_ROOT]: '技能',
-  };
   const segments = path === APP_ROOT ? [] : path.split('/').filter(Boolean);
   const crumbs = [
     {label: '文件', path: APP_ROOT},
     ...segments.map((name, index) => ({
-      label: index === 0 ? (rootLabels[name] ?? name) : name,
+      label: index === 0 ? directoryLabel(name) : name,
       path: segments.slice(0, index + 1).join('/'),
     })),
   ];
@@ -651,8 +705,6 @@ function Breadcrumbs({
 const styles = StyleSheet.create({
   content: {flex: 1},
   crumb: {alignItems: 'center', justifyContent: 'center'},
-  fileRow: {flexDirection: 'row', alignItems: 'center'},
-  fileMain: {flex: 1, flexDirection: 'row', alignItems: 'center'},
   flex: {flex: 1},
   breadcrumbRow: {flexDirection: 'row', alignItems: 'center'},
 
