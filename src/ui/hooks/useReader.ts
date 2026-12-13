@@ -1,3 +1,8 @@
+import {readLocalImage} from '../../features/extensions/appFiles';
+import {analysisParts} from '../../features/reading/parseDocument';
+import {useAnalysis} from '../../features/reading/taskRuntime';
+import {openExternalUrl} from '../../adapters/platform/linking';
+import {toLocalFilePath} from '../../features/extensions/filePaths';
 import {useCallback, useEffect, useMemo, useRef, useState} from 'react';
 import {BackHandler, Keyboard, useWindowDimensions} from 'react-native';
 import {arxivProvider} from '../../adapters/api/arxiv';
@@ -69,10 +74,18 @@ export function promptPaper(
   });
 }
 
+function formatted(entries: [string, (typeof emptyContent.items)[string]][]) {
+  return entries.map(([id, item]) => [
+    id,
+    {...item, parts: analysisParts(item.text)},
+  ]);
+}
+
 export function useReader(
   conversationId: string | undefined,
   conversations: Conversation[],
   showDiscussion: (id: string, index: number) => void,
+  openFile: (path: string) => void,
 ) {
   const {colors} = useTheme();
   const [session, setSession] = useState<Session>();
@@ -155,7 +168,17 @@ export function useReader(
       ([id, item]) => previous[id] !== item,
     );
     const removed = Object.keys(previous).filter(id => !content.items[id]);
-    post({analysis: {changes, removed, modes: content.modes}});
+    const task = useAnalysis.getState().progress;
+    const reveal =
+      task?.revision === doc.revision &&
+      task.plan.scope !== 'document' &&
+      (task.plan.scope !== 'section' || task.plan.kind === 'summary')
+        ? changes.find(([, item]) => item.taskId === task.id)?.[0]
+        : undefined;
+    post({
+      analysis: {changes: formatted(changes), removed, modes: content.modes},
+      reveal,
+    });
     sent.current = content.items;
   }, [doc, ready, content.items, content.modes, post]);
 
@@ -216,7 +239,27 @@ export function useReader(
     if (!doc) return;
     const event = JSON.parse(data);
     if (event.revision !== doc.revision) return;
-    if (typeof event.compact === 'boolean') {
+    if (typeof event.image === 'string') {
+      const image = event.image;
+      if (
+        doc.blocks.some(block =>
+          [...(block.images ?? []), ...(block.trailingImages ?? [])].some(
+            item => item.src === image,
+          ),
+        )
+      )
+        void readLocalImage(image)
+          .then(uri => post({image, uri}))
+          .catch(() => post({image}));
+    } else if (
+      typeof event.url === 'string' &&
+      /^https?:\/\//i.test(event.url)
+    ) {
+      openExternalUrl(event.url);
+    } else if (typeof event.file === 'string') {
+      const target = toLocalFilePath(event.file);
+      if (target) openFile(target);
+    } else if (typeof event.compact === 'boolean') {
       if (wide || selection || sheet || panel === 'full') return;
       if (event.compact && panel === 'half') setPanel('closed');
       setCompact(event.compact);
@@ -229,7 +272,7 @@ export function useReader(
         marks: highlights,
         noteMode,
         analysis: {
-          changes: Object.entries(content.items),
+          changes: formatted(Object.entries(content.items)),
           removed: [],
           modes: content.modes,
         },

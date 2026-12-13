@@ -212,7 +212,11 @@ export function FilePreviewScreen({navigation, route}: Props) {
         return textMode ? (
           <CodeBlock content={data.content} />
         ) : (
-          <MarkdownPreview content={data.content} onOpenPath={openFile} />
+          <MarkdownPreview
+            source={path}
+            content={data.content}
+            onOpenPath={openFile}
+          />
         );
       case 'json':
         return textMode ? (

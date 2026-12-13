@@ -10,7 +10,7 @@ export function readerHtml(
   const payload = JSON.stringify(doc.blocks).replace(/</g, '\\u003c');
   return `<!doctype html><html><head>
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<meta http-equiv="Content-Security-Policy" content="default-src 'none'; img-src https://arxiv.org/html/; script-src 'unsafe-inline'; style-src 'unsafe-inline'">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; img-src data: https://arxiv.org/html/; script-src 'unsafe-inline'; style-src 'unsafe-inline'">
 <style>
 html{overflow-anchor:none}
 body{margin:0;background:${colors.surface};color:${colors.text};font:18px/1.64 Georgia,serif;overflow-wrap:anywhere}
@@ -26,7 +26,11 @@ img{display:block;max-width:100%;height:auto;margin:1em auto;background:white;ob
 .caption{font:15px/1.5 -apple-system,system-ui;color:${colors.textSecondary}}
 .item{display:list-item;margin-left:1em}
 button{color:${colors.accent};background:${colors.accentSoft};border:0;border-radius:12px;padding:7px 12px;font:14px system-ui}
-math[data-source]{cursor:pointer}
+math[data-source]{cursor:pointer;max-width:100%;overflow:auto}
+a{color:${colors.accent};text-decoration:underline;cursor:pointer}
+.inline-note math{max-width:100%;overflow:auto}
+.table .row{display:table-row}
+.table .cell{display:table-cell;vertical-align:top;min-width:6em;padding:4px;border-bottom:1px solid ${colors.border}}
 mark{color:inherit;cursor:pointer;border-radius:2px}
 [data-index]{position:relative}
 .marker{position:absolute;right:100%;top:0;padding:3px;width:20px;background:none;font-weight:bold}
@@ -64,9 +68,10 @@ function mathElement(node){
   return element;
 }
 function renderText(el,i,list){
-  const {text,inlineMath=[]}=blocks[i];
-  if(!list.length&&!inlineMath.length){el.textContent=text;return}
-  const boundaries=[0,text.length,...inlineMath.flatMap(m=>[m.start,m.end])];
+  const {text,inlineMath=[],spans=[],kind}=blocks[i];
+  if(!list.length&&!inlineMath.length&&!spans.length&&kind!=='table'){el.textContent=text;return}
+  const boundaries=[0,text.length,...[...inlineMath,...spans].flatMap(m=>[m.start,m.end])];
+  if(kind==='table')for(const match of text.matchAll(/[\\t\\n]/g))boundaries.push(match.index,match.index+1);
   for(const row of list){
     for(const edge of [row.start,row.end]){
       if(!inlineMath.some(m=>edge>m.start&&edge<m.end))boundaries.push(edge);
@@ -89,6 +94,19 @@ function renderText(el,i,list){
         if(getSelection().isCollapsed)emit({selection:{first:i,last:i,start:a,end:b}});
       };
     }
+    for(const format of spans){
+      if(format.start>a||format.end<b)continue;
+      const link=format.file||format.url;
+      if(!link&&!['code','strong','em','s'].includes(format.tag))continue;
+      const wrapper=document.createElement(link&&!active.length?'a':format.tag==='a'?'span':format.tag);
+      if(link&&!active.length){
+        wrapper.href='#';
+        wrapper.setAttribute('aria-label',format.file?'打开文件 '+format.file:link);
+        wrapper.onclick=e=>{e.preventDefault();if(getSelection().isCollapsed)emit({file:format.file,url:format.url})};
+      }
+      wrapper.append(content);
+      content=wrapper;
+    }
     if(!active.length){children.push(content);continue}
     const span=document.createElement('mark');
     span.append(content);
@@ -98,9 +116,29 @@ function renderText(el,i,list){
     span.onclick=()=>{if(getSelection().isCollapsed)emit({marks:active.map(row=>row.id)})};
     children.push(span);
   }
-  el.replaceChildren(...children);
+  if(kind!=='table'){el.replaceChildren(...children);return}
+  const table=document.createElement('span');
+  table.style.display='table';
+  let row,cell;
+  for(const [j,child] of children.entries()){
+    if(!row){row=document.createElement('span');row.className='row';table.append(row)}
+    if(!cell){cell=document.createElement('span');cell.className='cell';row.append(cell)}
+    cell.append(child);
+    const raw=text.slice(cuts[j],cuts[j+1]);
+    if(raw==='\\t'||raw==='\\n')cell=null;
+    if(raw==='\\n')row=null;
+  }
+  el.replaceChildren(table);
 }
 const discussions=[];
+const localImages=new Map();
+const loadImage=new IntersectionObserver(entries=>{
+  for(const {target,isIntersecting} of entries){
+    if(!isIntersecting)continue;
+    loadImage.unobserve(target);
+    emit({image:target.dataset.path});
+  }
+});
 function figures(images){
   for(const {src,alt,ratio} of images||[]){
     const img=document.createElement('img');
@@ -112,7 +150,14 @@ function figures(images){
       img.removeAttribute('style');
       img.alt='插图加载失败 · '+alt;
     };
-    img.src=src;
+    if(src.startsWith('https://'))img.src=src;
+    else{
+      img.dataset.path=src;
+      const list=localImages.get(src)||[];
+      list.push(img);
+      localImages.set(src,list);
+      loadImage.observe(img);
+    }
     main.append(img);
   }
 }
@@ -201,7 +246,14 @@ function drawAnalysis({changes,removed,modes}){
       else anchor.after(entry.note);
       analysisItems.set(id,entry);
     }
-    entry.body.textContent=item.text;
+    if(item.parts)entry.body.replaceChildren(...item.parts.map(part=>{
+      if(typeof part==='string')return part;
+      const math=mathElement(part.math);
+      math.setAttribute('aria-label',part.source);
+      math.setAttribute('display',part.display?'block':'inline');
+      return math;
+    }));
+    else entry.body.textContent=item.text;
   }
   for(const entry of analysisItems.values()){
     const mode=modes[entry.kind];
@@ -307,6 +359,13 @@ function jump(i,start){
 function receive(e){
   const data=JSON.parse(e.data);
   if(data.revision!==revision)return;
+  if(data.image){
+    for(const img of localImages.get(data.image)||[]){
+      if(data.uri)img.src=data.uri;
+      else img.alt='插图加载失败 · '+img.alt;
+    }
+    localImages.delete(data.image);
+  }
   if(data.scrollMode!==undefined && data.scrollMode!==scrollMode){
     scrollMode=data.scrollMode;
     resetScroll();
@@ -339,7 +398,7 @@ function receive(e){
 }
 window.addEventListener('message',receive);
 document.addEventListener('message',receive);
-document.addEventListener('selectionchange',()=>{
+function selectedRange(){
   const s=getSelection();
   if(!s.rangeCount||s.isCollapsed)return;
   const r=s.getRangeAt(0);
@@ -361,7 +420,19 @@ document.addEventListener('selectionchange',()=>{
   }
   const start=blocks[first].equations?.length?0:offset(a,r.startContainer,r.startOffset);
   const end=blocks[last].equations?.length?blocks[last].text.length:offset(b,r.endContainer,r.endOffset,true);
-  emit({selection:{first,last,start,end}});
+  return {first,last,start,end};
+}
+document.addEventListener('selectionchange',()=>{
+  const selection=selectedRange();
+  if(selection)emit({selection});
+});
+document.addEventListener('copy',event=>{
+  const range=selectedRange();
+  if(!range||!event.clipboardData)return;
+  const {first,last,start,end}=range;
+  const text=blocks.slice(first,last+1).map((block,i)=>block.text.slice(i?0:start,first+i===last?end:undefined)).join('\\n');
+  event.clipboardData.setData('text/plain',text);
+  event.preventDefault();
 });
 let frame;
 const thresholds=${JSON.stringify(READING.scroll)};
