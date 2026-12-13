@@ -43,6 +43,7 @@ interface ConversationDrawerProps {
   onDelete: (conversationId: string) => void;
   onRename: (conversationId: string, title: string) => void;
   onClearMessages: (conversationId: string) => void;
+  onOpenLibrary: () => void;
   onOpenFiles: () => void;
   onOpenSettings: () => void;
 }
@@ -80,6 +81,7 @@ export function ConversationDrawer({
   onDelete,
   onRename,
   onClearMessages,
+  onOpenLibrary,
   onOpenFiles,
   onOpenSettings,
 }: ConversationDrawerProps) {
@@ -339,6 +341,13 @@ export function ConversationDrawer({
 
         {(
           [
+            {
+              label: '资料库',
+              accessibilityLabel: '打开资料库',
+              testID: 'drawer-library',
+              icon: 'book',
+              onPress: onOpenLibrary,
+            },
             {
               label: '文件',
               accessibilityLabel: '打开文件',

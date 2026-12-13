@@ -1,8 +1,8 @@
 import {expect, test, type Page} from 'playwright/test';
 
 async function openLibrary(page: Page) {
-  await page.getByTestId('open-reader').click();
-  await page.getByText('阅读资料库', {exact: true}).click();
+  await page.getByTestId('open-drawer').click();
+  await page.getByTestId('drawer-library').click();
   await expect(page.getByTestId('library-import')).toBeVisible();
 }
 
@@ -46,7 +46,9 @@ test('资料库支持导入、搜索、重复链接去重及无网络续读', as
   await page.reload();
   await page.getByTestId('open-drawer').click();
   await page.getByTestId('drawer-files').click();
-  await page.getByTestId('files-library').click();
+  await expect(page.getByTestId('files-library')).toHaveCount(0);
+  await page.getByTestId('page-back').click();
+  await openLibrary(page);
   await page.context().setOffline(true);
   await page.getByTestId('paper-1706.03762v7').click();
   await expect(
@@ -60,7 +62,7 @@ test('按索引恢复章节并从原文渲染公式，缺失索引或快照时�
 }) => {
   await page.emulateMedia({colorScheme: 'dark'});
   await page.goto('/');
-  await page.getByTestId('open-reader').waitFor();
+  await page.getByTestId('open-drawer').waitFor();
   await page.evaluate(async () => {
     await new Promise<void>((resolve, reject) => {
       const request = indexedDB.open('morechat-reading');
@@ -125,9 +127,7 @@ test('按索引恢复章节并从原文渲染公式，缺失索引或快照时�
   ).toBeVisible();
 });
 
-test('协同阅读菜单只显示导入、资料库和当前对话最近阅读的一篇论文', async ({
-  page,
-}) => {
+test('资料库置顶当前会话最近阅读的一篇，搜索时不重复展示', async ({page}) => {
   await page.setViewportSize({width: 390, height: 844});
   await page.route('https://arxiv.org/html/**', route =>
     route.fulfill({
@@ -142,23 +142,27 @@ test('协同阅读菜单只显示导入、资料库和当前对话最近阅读�
     }),
   );
   await page.goto('/');
-  await page.getByTestId('open-reader').click();
-  await expect(page.getByText('阅读资料库', {exact: true})).toBeVisible();
-  await expect(
-    page.getByText('Attention Is All You Need', {exact: true}),
-  ).toHaveCount(0);
+  await expect(page.getByTestId('open-reader')).toHaveCount(0);
+  await openLibrary(page);
   for (const id of ['1706.03762v7', '1234.56789']) {
-    await page.getByText('导入 arXiv 论文', {exact: true}).click();
+    await expect(page.getByTestId('library-recent')).toHaveCount(0);
+    await page.getByTestId('library-import').click();
     await page.getByPlaceholder('论文链接或编号').fill(id);
     await page.getByText('打开', {exact: true}).click();
     await expect(page.getByTestId('reader-contents')).toBeVisible();
     await page.getByTestId('page-back').click();
-    await page.getByTestId('open-reader').click();
+    await openLibrary(page);
   }
-  const recent = page.getByText('Second paper', {exact: true});
-  await expect(recent).toBeVisible();
-  await expect(page.getByText('First paper', {exact: true})).toHaveCount(0);
-  await expect(page.getByText('继续阅读', {exact: true})).toHaveCount(0);
+  const recent = page.getByTestId('paper-1234.56789');
+  await expect(page.getByTestId('library-recent')).toBeVisible();
+  await expect(page.locator('[data-testid^="paper-"]').first()).toContainText(
+    'Second paper',
+  );
+  await expect(recent).toHaveCount(1);
+  await page.getByTestId('library-search').fill('First');
+  await expect(page.getByTestId('library-recent')).toHaveCount(0);
+  await expect(recent).toHaveCount(0);
+  await page.getByTestId('library-search-clear').click();
   await page.context().setOffline(true);
   await recent.click();
   await expect(

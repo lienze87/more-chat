@@ -1,8 +1,9 @@
 import {test, expect, type Page} from 'playwright/test';
 
 async function importPaper(page: Page) {
-  await page.getByTestId('open-reader').click();
-  await page.getByText('导入 arXiv 论文', {exact: true}).click();
+  await page.getByTestId('open-drawer').click();
+  await page.getByTestId('drawer-library').click();
+  await page.getByTestId('library-import').click();
   await page.getByPlaceholder('论文链接或编号').fill('1706.03762v7');
   await page.getByText('打开', {exact: true}).click();
 }
@@ -18,7 +19,8 @@ test('跨段批注、重叠选文、离线重开与编辑删除', async ({page})
   );
   await page.goto('/');
   async function open() {
-    await page.getByTestId('open-reader').click();
+    await page.getByTestId('open-drawer').click();
+    await page.getByTestId('drawer-library').click();
     await page.getByText('Paper', {exact: true}).click();
     await expect(page.getByTestId('reader-marks')).toBeVisible();
   }
