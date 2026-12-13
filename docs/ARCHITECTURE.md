@@ -114,19 +114,19 @@ ChatScreen.submit
 
 ## 扩展点
 
-| 需求                           | 改动位置                                                                                                                                                      |
-| ------------------------------ | ------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| 文件上传 / 图片                | 扩展 `api/types.ts` 的消息 content 类型 + `requestBuilder` + Composer                                                                                         |
-| 文件浏览 / 预览                | `features/files/workspaceBrowser` + `FilesScreen`（目录浏览与文件名搜索共用一套视图）/ `FilePreviewScreen`；HTML 隔离边界见 ADR-0017                          |
-| 阅读器（设计中）               | 自有渲染的 H5 阅读器，提供定位、高亮、批注原语，人和 agent 共用同一套操作；设计见 [阅读器与协作操作](INTERACTIVE_UI.md)                                       |
-| Skill 文件                     | `features/extensions/skillFile`（格式校验）+ `skillCatalog`（目录扫描）+ `workspacePort` / `fileOperations`（读写）；见 ADR-0019                              |
-| 点击文件                       | `MarkdownText` 的 `onOpenPath` 和 `filePaths` 中的应用内路径校验                                                                                              |
-| 运行中向用户提问               | `features/extensions/askUser` 的提问队列 + `ask_user` 工具定义 + `AskUserCard`                                                                                |
-| 语音输入 / TTS                 | 新增 `api/audio` + Composer 麦克风按钮                                                                                                                        |
-| 客户端工具（function calling） | `features/extensions/clientTools` 生成每轮工具快照，`toolDefinitions` 定义 Zod schema；供模型声明、直接调用和脚本子调用共用                                   |
-| 联网搜索 / 网页读取            | `adapters/api/webTools` 直连 DeepSeek Search / Fetch API + `toolDefinitions` 的 `web_search` / `web_fetch` + `ToolCard`；受设置页开关控制，不进入 `code_exec` |
-| 会话分片存储                   | `adapters/data/conversationLog` 的仓储与平台适配                                                                                                              |
-| 凭据存储                       | `credentialsRepository.ts`（原生）和 `credentialsRepository.web.ts`                                                                                           |
+| 需求                           | 改动位置                                                                                                                                                                         |
+| ------------------------------ | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| 文件上传 / 图片                | 扩展 `api/types.ts` 的消息 content 类型 + `requestBuilder` + Composer                                                                                                            |
+| 文件浏览 / 预览                | `features/files/workspaceBrowser` + `features/files/libraryBrowser` + `FilesScreen`（目录、统一名称搜索与资料库论文共用一套视图）/ `FilePreviewScreen`；HTML 隔离边界见 ADR-0017 |
+| 阅读器                         | 自有渲染的 H5 阅读器，提供定位、高亮、批注原语，人和 agent 共用同一套操作；设计见 [阅读器与协作操作](INTERACTIVE_UI.md)                                                          |
+| Skill 文件                     | `features/extensions/skillFile`（格式校验）+ `skillCatalog`（目录扫描）+ `workspacePort` / `fileOperations`（读写）；见 ADR-0019                                                 |
+| 点击文件                       | `MarkdownText` 的 `onOpenPath` 和 `filePaths` 中的应用内路径校验                                                                                                                 |
+| 运行中向用户提问               | `features/extensions/askUser` 的提问队列 + `ask_user` 工具定义 + `AskUserCard`                                                                                                   |
+| 语音输入 / TTS                 | 新增 `api/audio` + Composer 麦克风按钮                                                                                                                                           |
+| 客户端工具（function calling） | `features/extensions/clientTools` 生成每轮工具快照，`toolDefinitions` 定义 Zod schema；供模型声明、直接调用和脚本子调用共用                                                      |
+| 联网搜索 / 网页读取            | `adapters/api/webTools` 直连 DeepSeek Search / Fetch API + `toolDefinitions` 的 `web_search` / `web_fetch` + `ToolCard`；受设置页开关控制，不进入 `code_exec`                    |
+| 会话分片存储                   | `adapters/data/conversationLog` 的仓储与平台适配                                                                                                                                 |
+| 凭据存储                       | `credentialsRepository.ts`（原生）和 `credentialsRepository.web.ts`                                                                                                              |
 
 [`code_exec` 设计与维护说明](CODE_EXEC.md)记录脚本接口、宿主工具桥接、各平台的执行后端及验证方式。
 
