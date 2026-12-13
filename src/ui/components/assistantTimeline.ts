@@ -16,12 +16,13 @@ export type ThinkingBlock = {
 export type AssistantBlock =
   | ThinkingBlock
   | {kind: 'web_tool'; call: ClientToolCall}
+  | {kind: 'document_tool'; call: ClientToolCall}
   | {kind: 'client_tool'; call: ClientToolCall}
   | {kind: 'text'; text: string; segmentIndex: number};
 
 export type ProcessStep = Extract<
   AssistantBlock,
-  {kind: 'thinking' | 'web_tool'}
+  {kind: 'thinking' | 'web_tool' | 'document_tool'}
 >;
 
 export type DisplayBlock =
@@ -30,18 +31,13 @@ export type DisplayBlock =
 
 type ThinkingSegment = Extract<AssistantSegment, {kind: 'thinking'}>;
 
-/**
- * 把正文前的思考与网页工具步骤折叠成一组。
- *
- * 只有出现网页工具时才生成 `process` 分组；纯思考仍按普通块渲染，避免把
- * “思考”误包装成“联网过程”。文件工具等客户端工具不进入过程组，保持可见。
- */
+// 下载结果单独展示，前后的查阅共用一个过程。正文和其他操作仍分隔过程。
 export function groupToolProcess(blocks: AssistantBlock[]): DisplayBlock[] {
   const grouped: DisplayBlock[] = [];
   let steps: ProcessStep[] = [];
 
   const flush = () => {
-    if (steps.some(step => step.kind === 'web_tool')) {
+    if (steps.some(step => step.kind !== 'thinking')) {
       grouped.push({kind: 'process', steps});
     } else {
       grouped.push(...steps);
@@ -50,8 +46,19 @@ export function groupToolProcess(blocks: AssistantBlock[]): DisplayBlock[] {
   };
 
   for (const block of blocks) {
-    if (block.kind === 'thinking' || block.kind === 'web_tool') {
+    if (
+      block.kind === 'thinking' ||
+      block.kind === 'web_tool' ||
+      block.kind === 'document_tool'
+    ) {
       steps.push(block);
+    } else if (
+      block.kind === 'client_tool' &&
+      block.call.name === 'download' &&
+      block.call.status === 'completed' &&
+      steps.some(step => step.kind === 'document_tool')
+    ) {
+      grouped.push(block);
     } else {
       flush();
       grouped.push(block);
@@ -98,7 +105,10 @@ export function toBlocks(message: AssistantMessage): AssistantBlock[] {
       blocks.push(
         isWebTool(segment.call.name)
           ? {kind: 'web_tool', call: segment.call}
-          : {kind: 'client_tool', call: segment.call},
+          : segment.call.name === 'document' &&
+              segment.call.status !== 'running'
+            ? {kind: 'document_tool', call: segment.call}
+            : {kind: 'client_tool', call: segment.call},
       );
     } else if (segment.kind === 'text') {
       blocks.push({kind: 'text', text: segment.text, segmentIndex});
