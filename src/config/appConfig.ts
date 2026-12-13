@@ -12,6 +12,16 @@ export const STORAGE_KEYS = {
 } as const;
 
 export const READING = {
+  analysis: {
+    shardSize: 32,
+    batchBlocks: 3,
+    batchChars: 3600,
+    summaryChars: 12000,
+    resultChars: 3000,
+    retries: 2,
+    retryDelayMs: 1500,
+    promptVersion: 1,
+  },
   maxNoteChars: 2000,
   maxAnnotationWrites: 32,
   annotationPageSize: 20,

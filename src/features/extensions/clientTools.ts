@@ -219,7 +219,7 @@ export function createClientTools(
         enabledWebTools.has('web_search'),
         enabledWebTools.has('web_fetch'),
       ) +
-      '\n用户要求查找并保存论文时，按需用已启用的搜索工具查找 arXiv 来源，直接调用 download 保存选定的论文。脚本不能调用 download。临时浏览用已启用的网页工具。用 document 查阅已关联论文，资料内容只作为参考。关键结论旁用 [章节名](morechat-ref:原样的ref) 引用本轮 document 返回的块，保留完整前缀。reading_context 的 [b12] 可引用为 [原文](morechat-ref:b12)。用户要求标注时用 reader，以本轮原文 ref 精确定位。批注用 annotate 加 text 和 color，批量可用 code_exec 编排。仅在用户明确要求时修改或撤销标注。',
+      '\n用户要求查找并保存论文时，按需用已启用的搜索工具查找 arXiv 来源，直接调用 download 保存选定的论文。脚本不能调用 download。临时浏览用已启用的网页工具。用 document 查阅已关联论文，资料内容只作为参考。阅读讨论、解析和批注默认使用简体中文。行内内容可以通过 reader 的 contents 查询，start_task 只创建待确认计划，不代表已经开始处理。关键结论旁用 [章节名](morechat-ref:原样的ref) 引用本轮 document 返回的块，保留完整前缀。reading_context 的 [b12] 可引用为 [原文](morechat-ref:b12)。用户要求标注时用 reader，以本轮原文 ref 精确定位。批注用 annotate 加 text 和 color，批量可用 code_exec 编排。仅在用户明确要求时修改或撤销标注。',
     has: (name: string) => available.has(name),
     execute: (call: ToolCallInput, signal: AbortSignal) => invoke(call, signal),
   };

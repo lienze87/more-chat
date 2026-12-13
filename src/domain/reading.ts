@@ -8,6 +8,7 @@ export const rangeSchema = z.object({
   end: index,
 });
 
+export const analysisKind = z.enum(['explanation', 'summary']);
 export const readingSchema = z.object({
   source: z.string(),
   title: z.string(),
@@ -18,6 +19,7 @@ export const readingSchema = z.object({
   quote: z.string().optional(),
   truncated: z.boolean().optional(),
   context: z.string(),
+  analysis: z.object({kind: analysisKind, text: z.string()}).optional(),
 });
 
 export type ReadingContext = z.infer<typeof readingSchema>;
