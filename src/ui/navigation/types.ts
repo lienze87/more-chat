@@ -13,6 +13,7 @@ export const settingsCategories = {
   profile: '用户信息',
   instructions: '自定义指令',
   appearance: '外观',
+  reader: '阅读器配置',
   data: '数据管理',
   about: '关于',
 } as const;

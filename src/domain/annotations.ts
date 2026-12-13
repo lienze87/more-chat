@@ -2,7 +2,7 @@ import {z} from 'zod';
 import type {TextRange} from './reading';
 
 export const colors = z.enum(['yellow', 'green', 'blue', 'red', 'purple']);
-export const kinds = z.enum(['highlight', 'note', 'bookmark']);
+export const kinds = z.enum(['highlight', 'note']);
 export type MarkColor = z.infer<typeof colors>;
 export type MarkKind = z.infer<typeof kinds>;
 export interface Mark {

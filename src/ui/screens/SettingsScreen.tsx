@@ -12,6 +12,7 @@ import {useSafeAreaInsets} from 'react-native-safe-area-context';
 import type {NativeStackScreenProps} from '@react-navigation/native-stack';
 import {settingsCategories, type RootStackParamList} from '../navigation/types';
 import {
+  type ReadingMode,
   type ReasoningEffort,
   type SafetyLevel,
   type ThemeMode,
@@ -61,7 +62,7 @@ export function SettingsScreen({navigation}: Props) {
     about: APP_VERSION,
   };
   const groups = [
-    ['api', 'capabilities', 'profile', 'instructions', 'appearance'],
+    ['api', 'capabilities', 'profile', 'instructions', 'appearance', 'reader'],
     ['data', 'about'],
   ] as const;
   return (
@@ -492,6 +493,43 @@ export function SettingsDetailScreen({
                   onChange={value => updateSettings({themeMode: value})}
                 />
               </Control>
+            </Section>
+          ) : null}
+
+          {category === 'reader' ? (
+            <Section footer="阅读器配置对所有文档生效，重新打开文档后仍然保留。">
+              <Control label="行内批注">
+                <SegmentedControl<ReadingMode>
+                  testID="settings-reader-note"
+                  options={[
+                    {label: '展开', value: 'expanded'},
+                    {label: '折叠', value: 'collapsed'},
+                    {label: '隐藏', value: 'hidden'},
+                  ]}
+                  value={settings.readerNoteMode}
+                  onChange={value => updateSettings({readerNoteMode: value})}
+                />
+              </Control>
+              <Divider inset={theme.spacing.lg} />
+              <SwitchRow
+                label="显示插图"
+                description="关闭后正文只保留插图说明"
+                testID="settings-reader-images"
+                value={settings.readerShowImages}
+                onValueChange={value =>
+                  updateSettings({readerShowImages: value})
+                }
+              />
+              <Divider inset={theme.spacing.lg} />
+              <SwitchRow
+                label="显示讨论入口"
+                description="关闭后正文左缘不显示讨论圆点"
+                testID="settings-reader-discussions"
+                value={settings.readerShowDiscussions}
+                onValueChange={value =>
+                  updateSettings({readerShowDiscussions: value})
+                }
+              />
             </Section>
           ) : null}
 

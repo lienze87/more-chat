@@ -4,23 +4,16 @@ import {
 } from '../../src/adapters/api/chatClient';
 
 import type {DocumentSnapshot} from '../../src/domain/reading';
-import {
-  analysisTargets,
-  analysisBatches,
-  sections,
-} from '../../src/domain/readingContent';
+import {analysisTargets, sections} from '../../src/domain/readingContent';
 import {
   loadContent,
+  saveContent,
   useContent,
-  setContentMode,
 } from '../../src/features/reading/content';
 import {
-  pauseAnalysis,
   previewAnalysis,
   runAnalysis,
   useAnalysis,
-  removeAnalysis,
-  cancelAnalysis,
 } from '../../src/features/reading/taskRuntime';
 import {
   analysisClient,
@@ -75,7 +68,6 @@ const mockDocument: DocumentSnapshot = {
   ],
 };
 const doc = mockDocument;
-const plan = {kind: 'explanation', scope: 'document', index: 0} as const;
 const stream = jest.mocked(streamChatCompletion);
 function respond(options: StreamChatOptions, ids?: string[]) {
   const {items} = JSON.parse(options.request.messages[1].content as string) as {
@@ -100,31 +92,29 @@ beforeEach(() => {
   useAnalysis.setState({progress: undefined});
   stream.mockReset().mockImplementation(options => respond(options));
 });
-it('同名标题、多级范围、批次边界及无标题 Markdown', () => {
+it('同名标题、多级范围和无标题 Markdown', () => {
   expect(sections(doc).map(({first, last}) => [first, last])).toEqual([
     [0, 8],
     [1, 5],
     [4, 5],
     [6, 8],
   ]);
+  expect(analysisTargets(doc).map(range => range.first)).toEqual([1, 4, 6]);
+  // 标题之前的正文不参与总结，包住全篇的一级标题只作目录名。
   expect(
-    analysisTargets(doc, {...plan, kind: 'summary'}).map(range => range.first),
-  ).toEqual([1, 4, 6]);
-  expect(
-    analysisTargets(doc, {
-      ...plan,
-      kind: 'summary',
-      scope: 'section',
-      index: 8,
-    })[0].first,
-  ).toBe(6);
-  const targets = analysisTargets(doc, plan);
-  expect(
-    analysisBatches(doc, targets, READING.analysis).map(group =>
-      group.map(range => range.first),
-    ),
-  ).toEqual([[2, 3], [5], [8]]);
+    analysisTargets({
+      ...doc,
+      blocks: [
+        {kind: 'paragraph', text: '前言', section: 'Paper'},
+        ...doc.blocks,
+      ],
+    }).map(range => range.first),
+  ).toEqual([2, 5, 7]);
   expect(sections({...doc, blocks: doc.blocks.slice(2, 4)})).toEqual([
+    {first: 0, start: 0, last: 1, end: 3},
+  ]);
+  // 没有标题时按全篇处理。
+  expect(analysisTargets({...doc, blocks: doc.blocks.slice(2, 4)})).toEqual([
     {first: 0, start: 0, last: 1, end: 3},
   ]);
 });
@@ -139,67 +129,95 @@ it('校验返回 ID、重复项、缺失项和截断', () => {
       inputs,
     );
   expect(result('b1')).toEqual([undefined, '中文']);
-  expect(() => result('b0', 'b0')).toThrow('解析结果不完整');
-  expect(() => result('b3')).toThrow('解析结果不完整');
-  expect(() => parseAnalysis('{"items":', inputs)).toThrow('解析结果不完整');
-});
-it('暂停丢弃迟到的结果，重启后复用已保存的块，隔离版本与显示偏好', async () => {
-  stream
-    .mockImplementationOnce(options => respond(options))
-    .mockImplementationOnce(options => {
-      pauseAnalysis();
-      return respond(options);
-    });
-  await runAnalysis(doc, plan);
-  expect(useAnalysis.getState().progress).toMatchObject({
-    done: 2,
-    status: 'paused',
-  });
-  await setContentMode('r', 'summary', 'hidden');
-  useContent.setState({}, true);
-  const state = await loadContent('r');
-  expect(state.modes).toEqual({summary: 'hidden', explanation: 'expanded'});
-  expect(state.pending).toHaveLength(1);
-  expect((await previewAnalysis({...doc, revision: 'new'}, plan)).reused).toBe(
-    0,
+  expect(() => result('b0', 'b0')).toThrow('章节总结结果不完整');
+  expect(() => result('b3')).toThrow('章节总结结果不完整');
+  expect(() => parseAnalysis('{"items":', inputs)).toThrow(
+    '章节总结结果不完整',
   );
-  await runAnalysis(doc, plan, {resume: state.pending[0]});
-  expect(stream).toHaveBeenCalledTimes(4);
-  expect((await loadContent('r')).pending).toEqual([]);
-  expect(useAnalysis.getState().progress).toMatchObject({
-    done: 4,
-    status: 'completed',
-  });
-  await runAnalysis(doc, plan);
-  expect(stream).toHaveBeenCalledTimes(4);
 });
-it('部分缺失只重试失败段落，停止任务保留结果并可独立删除', async () => {
-  stream
-    .mockImplementationOnce(options => respond(options, ['b3']))
-    .mockImplementationOnce(options => respond(options, []));
-  await runAnalysis(doc, plan);
+it('生成结果可复用，缺失章节按版本重新生成', async () => {
+  await runAnalysis(doc);
   expect(useAnalysis.getState().progress).toMatchObject({
     done: 3,
-    failed: 1,
+    status: 'completed',
+  });
+  expect(stream).toHaveBeenCalledTimes(3);
+  useContent.setState({}, true);
+  await runAnalysis(doc);
+  expect(stream).toHaveBeenCalledTimes(3);
+  expect((await previewAnalysis({...doc, revision: 'new'})).reused).toBe(0);
+});
+it('失败后保留缺失段落，重新生成只补缺失项', async () => {
+  stream.mockImplementation(options => respond(options, []));
+  await runAnalysis(doc);
+  expect(useAnalysis.getState().progress).toMatchObject({
+    done: 0,
+    failed: 3,
     status: 'partial',
   });
-  expect(
-    (await previewAnalysis(doc, plan)).missing.map(range => range.first),
-  ).toEqual([2]);
+  expect((await previewAnalysis(doc)).missing).toHaveLength(3);
+
+  stream.mockImplementation(options => respond(options));
+  await runAnalysis(doc);
+  expect(useAnalysis.getState().progress).toMatchObject({
+    done: 3,
+    status: 'completed',
+  });
+  const saved = (await loadContent('r')).items;
+  expect(Object.values(saved)).toHaveLength(3);
+  expect(Object.values(saved).every(item => item.kind === 'summary')).toBe(
+    true,
+  );
+});
+it('读取时跳过旧版本无法解析的总结分片', async () => {
+  mockStorage.set(
+    'analysis:r:v1:0',
+    JSON.stringify([
+      {
+        kind: 'explanation',
+        range: {first: 1, start: 0, last: 1, end: 9},
+        text: '旧解析',
+        model: 'model',
+        taskId: 'old',
+        createdAt: 1,
+      },
+      {
+        kind: 'summary',
+        range: {first: 4, start: 0, last: 4, end: 9},
+        text: '旧总结',
+        model: 'model',
+        taskId: 'old',
+        createdAt: 1,
+      },
+    ]),
+  );
   const state = await loadContent('r');
-  await cancelAnalysis('r', state.pending[0]);
-  await removeAnalysis('r', Object.values(state.items)[0]);
-  useContent.setState({}, true);
-  expect((await loadContent('r')).pending).toHaveLength(0);
-  expect((await previewAnalysis(doc, plan)).reused).toBe(2);
+  expect(Object.values(state.items).map(item => item.text)).toEqual(['旧总结']);
+
+  await saveContent('r', {
+    range: {first: 6, start: 0, last: 6, end: 3},
+    kind: 'summary',
+    text: '新总结',
+    model: 'model',
+    taskId: 'new',
+    createdAt: 2,
+  });
+  const stored = JSON.parse(mockStorage.get('analysis:r:v1:0')!);
+  expect(stored.map((item: {text: string}) => item.text).sort()).toEqual(
+    ['新总结', '旧总结'].sort(),
+  );
 });
 it('长章节分层归纳，禁用工具，中文提示，截断时不提交', async () => {
-  const client = analysisClient(new AbortController().signal);
+  const client = analysisClient();
   const text = 'A'.repeat(READING.analysis.summaryChars + 1);
   await client.generate(
     {...doc, blocks: [{kind: 'paragraph', text, section: ''}]},
-    'summary',
-    [{first: 0, last: 0, start: 0, end: text.length}],
+    {
+      first: 0,
+      last: 0,
+      start: 0,
+      end: text.length,
+    },
   );
   expect(stream).toHaveBeenCalledTimes(3);
   expect(stream.mock.calls[0][0].request.tools).toBeUndefined();
@@ -214,27 +232,21 @@ it('长章节分层归纳，禁用工具，中文提示，截断时不提交', a
     options.onDone();
     return {abort: jest.fn()};
   });
-  await runAnalysis(doc, {...plan, scope: 'block', index: 2});
+  await runAnalysis(doc);
   expect((await loadContent('r')).items).toEqual({});
 });
-it('工具只返回待确认计划，不会自动发起模型请求', async () => {
+it('工具只查询已保存的章节总结，不会自动发起模型请求', async () => {
   const tool = readerTool(
     new Map([['r', {revision_id: 'r', document_id: 'd', title: 'Paper'}]]),
     new Map(),
     {author: 'assistant', conversationId: 'c', groupId: 'g'},
   );
   const context = {callId: 'call', signal: new AbortController().signal};
-  const input = {op: 'start_task', scope: 'document', content_kind: 'summary'};
-  const result = await tool.execute(input, context);
-  expect(JSON.parse(result.text)).toMatchObject({
-    status: 'awaiting_confirmation',
-    total: 3,
-  });
-  expect(stream).not.toHaveBeenCalled();
   await expect(
-    tool.execute({...input, revision_id: 'other'}, context),
+    tool.execute({op: 'contents', revision_id: 'other'}, context),
   ).rejects.toThrow('已关联');
-  await runAnalysis(doc, plan);
+  expect(stream).not.toHaveBeenCalled();
+  await runAnalysis(doc);
   const contents = await tool.execute({op: 'contents'}, context);
-  expect(JSON.parse(contents.text).contents).toHaveLength(4);
+  expect(JSON.parse(contents.text).contents).toHaveLength(3);
 });

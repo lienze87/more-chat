@@ -347,31 +347,3 @@ export function parseDocument(
   if (!markdown && titleIndex > 0) blocks.push(...blocks.splice(0, titleIndex));
   return blocks;
 }
-
-export function analysisParts(text: string) {
-  if (!/[$\\]/.test(text)) return;
-  const parts: (string | {math: MathNode; source: string; display: boolean})[] =
-    [];
-  let cursor = 0;
-  for (const token of markdownParser.parseInline(text, {})[0].children ?? []) {
-    if (token.type !== 'tex') continue;
-    const start: number = token.meta.start;
-    if (start < cursor || !text.startsWith(token.content, start)) continue;
-    const html = markdownParser.renderer.renderInline(
-      [token],
-      markdownParser.options,
-      {},
-    );
-    const math = parseFragment(html).childNodes.flatMap(equations)[0];
-    if (!math) continue;
-    parts.push(text.slice(cursor, start), {
-      math,
-      source: token.content,
-      display: html.includes('display="block"'),
-    });
-    cursor = start + token.content.length;
-  }
-  if (!cursor) return;
-  parts.push(text.slice(cursor));
-  return parts;
-}

@@ -1,8 +1,5 @@
 import {READING} from '../../src/config/appConfig';
-import {
-  analysisParts,
-  parseDocument,
-} from '../../src/features/reading/parseDocument';
+import {parseDocument} from '../../src/features/reading/parseDocument';
 
 const root =
   '<math alttext="\\sqrt{d_{k}}"><msqrt><msub><mi>d</mi><mi>k</mi></msub></msqrt></math>';
@@ -75,10 +72,4 @@ it('TeX 支持行内、块级和根式，代码和货币不参与排版', () => 
   expect(blocks[2].inlineMath).toBeUndefined();
   expect(blocks[3].text).toBe('  $d_k$\n');
   expect(blocks[3].inlineMath).toBeUndefined();
-});
-
-it('生成内容保留行内代码，重复公式只在正文排版', () => {
-  const parts = analysisParts('`$x$` and $x$');
-  expect(parts?.[0]).toBe('`$x$` and ');
-  expect(parts?.[1]).toMatchObject({source: '$x$', display: false});
 });

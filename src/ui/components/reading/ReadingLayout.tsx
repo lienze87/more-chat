@@ -8,7 +8,6 @@ import {
   View,
 } from 'react-native';
 import {READING} from '../../../config/appConfig';
-import {stripMarkdown} from '../../../utils/text';
 import {AppText} from '../../primitives/AppText';
 
 import type {useReader} from '../../hooks/useReader';
@@ -24,7 +23,6 @@ interface Props {
   ask?: (question: string) => void;
   focusInput: () => void;
   keyboardVisible: boolean;
-  lastMessage?: string;
   children: React.ReactNode;
   footer: React.ReactNode;
 }
@@ -34,7 +32,6 @@ export function ReadingLayout({
   ask,
   focusInput,
   keyboardVisible,
-  lastMessage,
   children,
   footer,
 }: Props) {
@@ -49,7 +46,6 @@ export function ReadingLayout({
   const closed = overlay && panel === 'closed' && !dragging;
   const compact = closed && reader.compact && !reader.selection;
   const full = overlay && panel === 'full' && !dragging;
-  const [toolbarHeight, setToolbarHeight] = useState(0);
   const preview = closed && !compact && !reader.selection && !keyboardVisible;
   const grip = closed ? spacing.xxl : controlSize.touch;
   const minimum = footerHeight + grip;
@@ -62,16 +58,23 @@ export function ReadingLayout({
           ? Math.max(height * READING.panelRatio, minimum + controlSize.touch)
           : minimum;
   // 紧凑时用工具栏下方和输入框上方的留白补足手柄热区。
-  const gap = closed && !compact ? spacing.xxl : spacing.lg;
+  const gap = closed ? spacing.sm : spacing.lg;
   const handleDepth = compact ? controlSize.touch - gap : grip;
   const sheetHeight = dragHeight ?? restHeight;
   const toolbarStyle = {bottom: sheetHeight + gap};
   const handleStyle = {bottom: sheetHeight - handleDepth};
   const sheetStyle = {height: sheetHeight};
+  // 操作栏悬浮在正文上，不参与遮挡计算；正文一直延伸到面板上缘。
   const covered =
-    overlay && height
-      ? Math.min(1, (sheetHeight + gap + toolbarHeight) / height)
-      : 0;
+    overlay && height ? Math.min(1, (sheetHeight + gap) / height) : 0;
+  const selectionBox = reader.selectionBox;
+  const selectionTop = selectionBox
+    ? selectionBox.top > READING.selectionBar.topLimit
+      ? selectionBox.top - READING.selectionBar.topOffset
+      : Math.min(height - controlSize.touch, selectionBox.bottom + spacing.sm)
+    : spacing.xl;
+  const showSelectionBar =
+    !!doc && !!reader.selection && !full && !reader.sheet && !keyboardVisible;
   const scrollMode =
     !overlay ||
     full ||
@@ -156,6 +159,21 @@ export function ReadingLayout({
               send={reader.send}
               receive={reader.receive}
             />
+            {showSelectionBar ? (
+              <View
+                pointerEvents="box-none"
+                style={{
+                  position: 'absolute',
+                  top: Math.max(spacing.xs, selectionTop),
+                  left: 0,
+                  right: 0,
+                  alignItems: 'center',
+                  zIndex: 2,
+                }}
+              >
+                <ReadingBar reader={reader} ask={ask} compact={false} />
+              </View>
+            ) : null}
           </View>
         </View>
       ) : null}
@@ -163,7 +181,6 @@ export function ReadingLayout({
         <View
           testID="reader-toolbar"
           collapsable={false}
-          onLayout={event => setToolbarHeight(event.nativeEvent.layout.height)}
           style={[
             {
               position: 'absolute',
@@ -175,12 +192,6 @@ export function ReadingLayout({
           ]}
         >
           {!reader.sheet && <ReaderNavigation reader={reader} />}
-          <ReadingBar
-            key={doc.revision}
-            reader={reader}
-            ask={ask}
-            compact={keyboardVisible}
-          />
         </View>
       ) : null}
       <View
@@ -227,23 +238,29 @@ export function ReadingLayout({
           </View>
         ) : null}
         {preview ? (
-          <View
+          <Pressable
             testID="reader-preview"
-            style={{
-              flex: 1,
-              marginBottom: footerHeight,
-              minHeight: 0,
-              overflow: 'hidden',
-              justifyContent: 'center',
-              paddingHorizontal: spacing.lg,
+            accessibilityRole="button"
+            accessibilityLabel="展开对话输入"
+            onPress={() => {
+              setPanel('half');
+              requestAnimationFrame(focusInput);
             }}
+            style={[
+              webPointer,
+              {
+                flex: 1,
+                marginBottom: footerHeight,
+                minHeight: 0,
+                justifyContent: 'center',
+                paddingHorizontal: spacing.lg,
+              },
+            ]}
           >
-            <AppText variant="label" tone="secondary" numberOfLines={1}>
-              {lastMessage
-                ? stripMarkdown(lastMessage)
-                : '选中原文后，可以针对段落提问'}
+            <AppText variant="footnote" tone="secondary" numberOfLines={1}>
+              选中原文后，可以针对段落提问
             </AppText>
-          </View>
+          </Pressable>
         ) : null}
         <View
           style={
@@ -274,14 +291,6 @@ export function ReadingLayout({
         >
           {doc ? (
             <ContentColumn>
-              {wide ? (
-                <ReadingBar
-                  key={doc.revision}
-                  reader={reader}
-                  ask={ask}
-                  compact={keyboardVisible}
-                />
-              ) : null}
               <ReadingExcerpt
                 reader={reader}
                 focusInput={focusInput}

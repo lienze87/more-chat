@@ -14,7 +14,7 @@ export function readerHtml(
 <style>
 html{overflow-anchor:none}
 body{margin:0;background:${colors.surface};color:${colors.text};font:18px/1.64 Georgia,serif;overflow-wrap:anywhere}
-main{max-width:42rem;margin:auto;padding:0 20px 55vh}
+main{position:relative;max-width:42rem;margin:auto;padding:0 20px 55vh}
 p,pre{margin:0 0 1em;white-space:pre-wrap}
 h1,h2,h3,h4,h5,h6{font:650 1.18em/1.3 -apple-system,system-ui;margin:1.6em 0 .6em;letter-spacing:-.02em}
 h1{font-size:1.75em;margin-top:1em}h2{font-size:1.35em}
@@ -33,9 +33,9 @@ a{color:${colors.accent};text-decoration:underline;cursor:pointer}
 .table .cell{display:table-cell;vertical-align:top;min-width:6em;padding:4px;border-bottom:1px solid ${colors.border}}
 mark{color:inherit;cursor:pointer;border-radius:2px}
 [data-index]{position:relative}
-[data-index]:has(.marker){padding-right:48px;min-height:48px}
-.marker{position:absolute;right:0;top:0;padding:3px;width:48px;height:48px;background:none;font-weight:bold}
-.discussion{min-height:48px;display:none;margin:0 0 1em}
+.talk{position:absolute;left:0;top:0;width:24px;height:32px;padding:0;border:0;background:none;display:flex;justify-content:center;align-items:flex-start;cursor:pointer;z-index:1}
+.talk[hidden]{display:none}
+.talk>span{min-width:16px;height:16px;padding:0 3px;border-radius:8px;background:${colors.accentSoft};color:${colors.accent};font:600 10px/16px system-ui;text-align:center;box-sizing:border-box;margin-top:.4em}
 .inline-note{border-left:3px solid;padding-left:13px;margin:-.5em 0 1.5em;font:16px/1.65 -apple-system,system-ui;color:${colors.textSecondary}}
 .inline-note header{display:flex;align-items:center;gap:4px}
 .inline-note button{background:none;min-height:48px;min-width:48px;padding:0 6px;cursor:pointer;color:${colors.textSecondary}}
@@ -44,18 +44,12 @@ mark{color:inherit;cursor:pointer;border-radius:2px}
 .inline-note button:hover,.inline-note button:focus-visible{color:${colors.accent}}
 .inline-note .toggle::before{content:'▾';display:inline-block;width:1.2em;color:${colors.textTertiary}}
 .inline-note .toggle[aria-expanded=false]::before{content:'▸'}
-.inline-note header,.marker,.discussion{user-select:none;-webkit-user-select:none}
-details{font:15px/1.55 system-ui;margin:18px 0}
-summary{min-height:48px;box-sizing:border-box;line-height:32px;color:${colors.accent};cursor:pointer;padding:8px 0}
-nav button{min-width:48px;min-height:48px;display:block;text-align:left;background:transparent;cursor:pointer;padding:10px 0}
+.inline-note header,.talk{user-select:none;-webkit-user-select:none}
 .focus{background:${colors.accentSoft};box-shadow:-3px 0 ${colors.accent}}
 ::selection{background:${colors.accentBorder}}
-</style></head><body><main>
-<details><summary>文章目录</summary><nav></nav></details>
-</main><script>
+</style></head><body><main></main><script>
 const blocks=${payload};
 const main=document.querySelector('main');
-const toc=document.querySelector('details');
 const revision='${doc.revision}';
 function emit(event){
   const data=JSON.stringify({...event,revision});
@@ -131,7 +125,7 @@ function renderText(el,i,list){
   }
   el.replaceChildren(table);
 }
-const discussions=[];
+const talks=new Map();
 const localImages=new Map();
 const loadImage=new IntersectionObserver(entries=>{
   for(const {target,isIntersecting} of entries){
@@ -146,6 +140,7 @@ function figures(images){
     img.alt=alt;
     img.loading='lazy';
     img.referrerPolicy='no-referrer';
+    img.onload=layoutTalks;
     if(ratio){img.style.aspectRatio='auto '+ratio;img.style.width='100%'}
     img.onerror=()=>{
       img.removeAttribute('style');
@@ -178,20 +173,37 @@ const nodes=blocks.map((block,i)=>{
   figures(block.images);
   main.append(el);
   figures(block.trailingImages);
-  if(block.level){
-    const link=document.createElement('button');
-    link.textContent=block.text;
-    link.onclick=()=>{toc.open=false;jump(i)};
-    document.querySelector('nav').append(link);
-  }
-  const button=document.createElement('button');
-  button.textContent='查看讨论';
-  button.className='discussion';
-  discussions.push(button);
-  button.onclick=()=>emit({discussion:i});
-  main.append(button);
+  const talk=document.createElement('button');
+  talk.className='talk';
+  talk.hidden=true;
+  talk.setAttribute('aria-label','查看讨论');
+  const badge=document.createElement('span');
+  talk.append(badge);
+  talk.onclick=()=>emit({discussion:i});
+  main.append(talk);
+  talks.set(i,talk);
   return el;
 });
+function layoutTalks(){
+  for(const [i,talk] of talks){
+    if(talk.hidden)continue;
+    const el=nodes[i];
+    if(el)talk.style.top=(el.offsetTop+2)+'px';
+  }
+}
+function drawTalks(list){
+  const counts=new Map((list||[]).map(item=>[item.block,item.count]));
+  for(const [i,talk] of talks){
+    const count=counts.get(i)||0;
+    if(!count){talk.hidden=true;continue}
+    talk.hidden=false;
+    const badge=talk.firstElementChild;
+    if(badge)badge.textContent=count>99?'99+':String(count);
+    talk.setAttribute('aria-label','查看讨论 '+count);
+  }
+  layoutTalks();
+}
+if(typeof ResizeObserver!=='undefined')new ResizeObserver(layoutTalks).observe(main);
 const palette=${JSON.stringify(colors.marks)};
 let noteMode='expanded';
 const notes=new Map();
@@ -211,69 +223,33 @@ function inlineNote(item){
     body.hidden=!open;
     toggle.setAttribute('aria-expanded',String(open));
   }
-  const generated=item.kind==='summary'||item.kind==='explanation';
-  const label=generated?(item.kind==='summary'?'章节总结':'AI 解析'):item.author==='user'?'我的批注':'AI 批注';
+  const label=item.author==='user'?'我的批注':'AI 批注';
   const toggle=noteButton(label,()=>{
     expand(body.hidden);
     visible();
   });
   toggle.className='toggle';
-  const action=(name,fallback)=>emit(generated?{analysisId:item.id,action:name}:fallback);
-  const original=noteButton('查看原文',()=>action('original',{original:item.id}));
-  const ask=noteButton('追问',()=>action('ask',{ask:item.id}));
-  const more=noteButton('•••',()=>action('manage',{marks:[item.id]}));
-  more.setAttribute('aria-label',generated?'管理 '+label:'管理批注');
+  const original=noteButton('查看原文',()=>emit({original:item.id}));
+  const ask=noteButton('追问',()=>emit({ask:item.id}));
+  const more=noteButton('•••',()=>emit({marks:[item.id]}));
+  more.setAttribute('aria-label','管理批注');
   header.append(toggle,original,ask,more);
   note.append(header,body);
   return {note,body,expand};
 }
-const analysisItems=new Map();
-function drawAnalysis({changes,removed,modes}){
-  for(const id of removed){
-    analysisItems.get(id)?.note.remove();
-    analysisItems.delete(id);
-  }
-  for(const [id,item] of changes){
-    const anchor=nodes[item.kind==='summary'?item.range.first:item.range.last];
-    if(!anchor)continue;
-    let entry=analysisItems.get(id);
-    if(!entry){
-      entry=inlineNote({...item,id});
-      entry.kind=item.kind;
-      entry.note.dataset.analysis=item.kind;
-      entry.note.style.borderColor='${colors.accentBorder}';
-      const summary=anchor.nextElementSibling;
-      if(item.kind==='explanation'&&summary?.dataset.analysis==='summary')summary.after(entry.note);
-      else anchor.after(entry.note);
-      analysisItems.set(id,entry);
-    }
-    if(item.parts)entry.body.replaceChildren(...item.parts.map(part=>{
-      if(typeof part==='string')return part;
-      const math=mathElement(part.math);
-      math.setAttribute('aria-label',part.source);
-      math.setAttribute('display',part.display?'block':'inline');
-      return math;
-    }));
-    else entry.body.textContent=item.text;
-  }
-  for(const entry of analysisItems.values()){
-    const mode=modes[entry.kind];
-    if(mode===entry.mode)continue;
-    entry.mode=mode;
-    entry.note.hidden=mode==='hidden';
-    entry.expand(mode==='expanded');
-  }
-}
 function drawNotes(items,mode){
   const retained=new Set();
   for(const item of items){
-    if(!item.text||!discussions[item.range.last])continue;
+    if(!item.text||!nodes[item.range.last])continue;
     retained.add(item.id);
     const existing=notes.get(item.id);
     const entry=existing||inlineNote(item);
     if(!existing){
       notes.set(item.id,entry);
-      discussions[item.range.last].before(entry.note);
+      // 同一块的多条批注按创建顺序排列；跳过已存在的行内批注和尾部插图。
+      let tail=nodes[item.range.last];
+      while(tail.nextElementSibling&&(tail.nextElementSibling.classList.contains('inline-note')||tail.nextElementSibling.tagName==='IMG'))tail=tail.nextElementSibling;
+      tail.after(entry.note);
     }
     entry.note.hidden=mode==='hidden';
     entry.note.style.borderColor=palette[item.color];
@@ -305,20 +281,11 @@ function drawMarks(items){
     if(JSON.stringify(marked.get(i))===JSON.stringify(list))continue;
     const text=blocks[i].text;
     const open=rows=>emit({marks:rows.map(row=>row.id)});
-    el.querySelector('.marker')?.remove();
     if(blocks[i].equations?.length){
       el.style.backgroundColor=list.length?palette[list[0].color]:'';
       el.onclick=()=>list.length?open(list):emit({selection:{first:i,last:i,start:0,end:text.length}});
     }else{
       renderText(el,i,list);
-    }
-    if(list.some(row=>row.kind==='bookmark'&&row.range.first===i)){
-      const marker=document.createElement('button');
-      marker.className='marker';
-      marker.setAttribute('aria-label','查看标注 '+list.length);
-      marker.textContent=list.length>1?String(list.length):list[0].kind==='bookmark'?'◆':'●';
-      marker.onclick=e=>{e.stopPropagation();open(list)};
-      el.append(marker);
     }
   }
   marked=fragments;
@@ -327,7 +294,7 @@ let covered=0;
 function visible(){
   const bottom=innerHeight*(1-covered);
   if(bottom<=0)return;
-  if(!innerHeight||!innerWidth||toc.open)return;
+  if(!innerHeight||!innerWidth)return;
   let first=nodes.findIndex(node=>node.getBoundingClientRect().bottom>0);
   if(first<0)first=nodes.length-1;
   else if(first>0&&nodes[first].getBoundingClientRect().top>=bottom)first--;
@@ -335,6 +302,8 @@ function visible(){
   while(last+1<nodes.length&&nodes[last+1].getBoundingClientRect().top<bottom)last++;
   const box=nodes[first].getBoundingClientRect();
   emit({position:{first,last,fraction:first===0&&scrollY===0?0:Math.min(1,Math.max(0,-box.top/box.height))}});
+  const selected=selectionBox();
+  if(selected)emit({selectionBox:selected});
 }
 function restore(p){
   resetScroll();
@@ -346,7 +315,6 @@ function jump(i,start){
   resetScroll();
   const block=nodes[i];
   if(!block)return;
-  toc.open=false;
   const el=start===undefined?block:block.querySelector('mark[data-start="'+start+'"]')||block;
   el.classList.add('focus');
   if(el!==block){
@@ -379,37 +347,25 @@ function receive(e){
     document.documentElement.style.scrollPaddingBottom=(covered*innerHeight)+'px';
     visible();
   }
-  if(data.discussions||data.marks||data.analysis){
+  if(data.discussions||data.marks){
     // 新增批注或讨论时保持第一段可见原文的屏幕位置。
     const anchor=nodes.find(el=>el.getBoundingClientRect().bottom>0);
     const before=anchor?.getBoundingClientRect().top;
     if(data.showImages!==undefined)main.classList.toggle('hide-images',!data.showImages);
-    if(data.discussions)discussions.forEach((button,i)=>button.style.display=data.discussions.includes(i)?'block':'none');
-    if(data.analysis)drawAnalysis(data.analysis);
+    if(data.discussions)drawTalks(data.discussions);
     if(data.marks){
       drawMarks(data.marks);
       drawNotes(data.marks,data.noteMode);
     }
-    if(anchor&&scrollY>0&&!toc.open){
+    if(anchor&&scrollY>0){
       const shift=anchor.getBoundingClientRect().top-before;
       if(shift){resetScroll();scrollBy(0,shift)}
     }
+    layoutTalks();
     visible();
   }
-  if(data.reveal&&!toc.open&&covered<1){
-    const note=analysisItems.get(data.reveal)?.note;
-    if(note&&!note.hidden){
-      const box=note.querySelector('header').getBoundingClientRect();
-      const bottom=innerHeight*(1-covered);
-      if(box.top<0||box.bottom>bottom){
-        resetScroll();scrollBy(0,box.top-Math.max(0,(bottom-box.height)/2));
-      }
-    }
-  }
   if(data.jump!==undefined)jump(data.jump,data.start);
-  if(data.restore)restore(data.restore);
   if(data.clear)getSelection().removeAllRanges();
-  if(data.toc){resetScroll();toc.open=true;scrollTo(0,0)}
 }
 window.addEventListener('message',receive);
 document.addEventListener('message',receive);
@@ -437,9 +393,20 @@ function selectedRange(){
   const end=blocks[last].equations?.length?blocks[last].text.length:offset(b,r.endContainer,r.endOffset,true);
   return {first,last,start,end};
 }
+function selectionBox(){
+  const selection=getSelection();
+  if(!selection||selection.isCollapsed||!selection.rangeCount)return;
+  const rect=selection.getRangeAt(0).getBoundingClientRect();
+  if(!rect.width&&!rect.height)return;
+  return {top:rect.top,bottom:rect.bottom,left:rect.left,right:rect.right};
+}
 document.addEventListener('selectionchange',()=>{
   const selection=selectedRange();
-  if(selection)emit({selection});
+  if(selection)emit({selection,selectionBox:selectionBox()});
+});
+addEventListener('pointerup',()=>{
+  const selection=getSelection();
+  if(!selection||selection.isCollapsed)emit({selection:null});
 });
 document.addEventListener('copy',event=>{
   const range=selectedRange();
@@ -458,7 +425,7 @@ function offsetY(){
   return Math.max(0,Math.min(scrollY,document.documentElement.scrollHeight-innerHeight));
 }
 function beginScroll(){
-  if(!scrollMode||toc.open||origin!==null)return;
+  if(!scrollMode||origin!==null)return;
   // Chromium 的被动 wheel 监听器可能在首段位移后才执行。
   origin=peak=previousY;
 }
@@ -472,7 +439,7 @@ function trackScroll(){
   const y=previousY=offsetY();
   visible();
   if(origin===null)return;
-  if(toc.open||!getSelection()?.isCollapsed){resetScroll();return}
+  if(!getSelection()?.isCollapsed){resetScroll();return}
   if(performance.now()<cooldownUntil){origin=peak=y;return}
   // 同向取最远点，微小反向位移不会重复计入累计距离。
   const direction=Math.sign(peak-origin);
@@ -490,7 +457,7 @@ function trackScroll(){
   }
 }
 addEventListener('scroll',()=>{cancelAnimationFrame(frame);frame=requestAnimationFrame(trackScroll)});
-addEventListener('resize',()=>{resetScroll();visible()});
+addEventListener('resize',()=>{resetScroll();layoutTalks();visible()});
 restore(${JSON.stringify(position)});
 emit({ready:true});
 </script></body></html>`;

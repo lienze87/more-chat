@@ -2,10 +2,29 @@ import {test, expect, type Page} from 'playwright/test';
 
 async function importPaper(page: Page) {
   await page.getByTestId('open-drawer').click();
-  await page.getByTestId('drawer-library').click();
+  await page.getByTestId('drawer-files').click();
+  await page.getByTestId('files-library').click();
   await page.getByTestId('library-import').click();
   await page.getByPlaceholder('论文链接或编号').fill('1706.03762v7');
   await page.getByText('打开', {exact: true}).click();
+}
+
+async function configureReader(page: Page, testID: string) {
+  await page.getByTestId('page-back').click();
+  await page.getByTestId('open-drawer').click();
+  await page.getByTestId('drawer-settings').click();
+  await page.getByTestId('settings-category-reader').click();
+  await page.getByTestId(testID).click();
+  await page.getByTestId('page-back').last().click();
+  await page.getByTestId('page-back').click();
+}
+
+async function reopenPaper(page: Page) {
+  await page.getByTestId('open-drawer').click();
+  await page.getByTestId('drawer-files').click();
+  await page.getByTestId('files-library').click();
+  await page.getByTestId('paper-1706.03762v7').click();
+  await expect(page.getByTestId('reader-marks')).toBeVisible();
 }
 
 test('跨段批注、重叠选文、离线重开与编辑删除', async ({page}) => {
@@ -20,7 +39,8 @@ test('跨段批注、重叠选文、离线重开与编辑删除', async ({page})
   await page.goto('/');
   async function open() {
     await page.getByTestId('open-drawer').click();
-    await page.getByTestId('drawer-library').click();
+    await page.getByTestId('drawer-files').click();
+    await page.getByTestId('files-library').click();
     await page.getByText('Paper', {exact: true}).click();
     await expect(page.getByTestId('reader-marks')).toBeVisible();
   }
@@ -52,7 +72,6 @@ test('跨段批注、重叠选文、离线重开与编辑删除', async ({page})
   await note.getByRole('button', {name: '我的批注'}).click();
   await expect(note.getByText('重点内容')).toBeVisible();
   await note.getByText('原文').click();
-  await page.getByTestId('reader-return').click();
   await frame
     .locator('mark')
     .first()
@@ -63,40 +82,44 @@ test('跨段批注、重叠选文、离线重开与编辑删除', async ({page})
     );
   const sheet = page.getByTestId('reader-panel');
   await expect(sheet.getByTestId('reader-提问')).toBeVisible();
-  const highlight = page.getByTestId('reader-highlight');
+  const annotation = page.getByTestId('reader-note');
   await expect
     .poll(async () => {
-      const action = await highlight.boundingBox();
+      const action = await annotation.boundingBox();
       const grip = await page.getByTestId('reader-panel-handle').boundingBox();
       return action!.y + action!.height <= grip!.y;
     })
     .toBe(true);
-  await highlight.click();
-  await expect(page.getByTestId('annotation-save')).toHaveCount(0);
-  await page.getByTestId('quick-color').click();
+  await annotation.click();
+  await expect(page.getByTestId('annotation-save')).toBeVisible();
   await page.getByTestId('color-yellow').click();
+  await page.getByTestId('annotation-save').click();
   await expect(frame.locator('mark')).toHaveCount(3);
   await page.reload();
   await open();
   await frame.getByText('Alpha', {exact: true}).click();
-  await expect(page.getByTestId('annotation-more')).toHaveCount(2);
-  await expect(page.getByText('编辑', {exact: true})).toHaveCount(0);
-  await page.getByTestId('annotation-more').first().click();
-  await page.getByText('编辑', {exact: true}).first().click();
+  await expect(page.getByTestId('annotation-more')).toHaveCount(0);
+  await expect(page.getByTestId('annotation-edit')).toHaveCount(2);
+  const [discussBox, editBox, removeBox] = await Promise.all(
+    ['annotation-discuss', 'annotation-edit', 'annotation-remove'].map(id =>
+      page.getByTestId(id).first().boundingBox(),
+    ),
+  );
+  expect(discussBox!.y).toBeCloseTo(editBox!.y, 0);
+  expect(editBox!.y).toBeCloseTo(removeBox!.y, 0);
+  await page.getByTestId('annotation-edit').first().click();
   await page.getByTestId('annotation-text').fill('改过的批注');
   await page.getByTestId('annotation-save').click();
   await expect(note).toContainText('改过的批注');
-  await page.getByTestId('reader-display').click();
-  await page.getByText('隐藏批注', {exact: true}).click();
+  await configureReader(page, 'settings-reader-note-hidden');
+  await open();
   await expect(note).toBeHidden();
   await page.reload();
   await open();
   await expect(note).toHaveCount(1);
   await expect(note).toBeHidden();
-  await page.getByTestId('reader-marks').click();
-  await page.getByTestId('annotation-filters').click();
-  await page.getByRole('button', {name: '折叠', exact: true}).click();
-  await page.getByTestId('page-back').last().click();
+  await configureReader(page, 'settings-reader-note-collapsed');
+  await open();
   await expect(note.getByText('改过的批注')).toBeHidden();
   await note.getByText('我的批注').click();
   await note.getByText('追问').click();
@@ -109,8 +132,7 @@ test('跨段批注、重叠选文、离线重开与编辑删除', async ({page})
   await page.getByRole('button', {name: '全部', exact: true}).click();
   await filters.click();
   await page.getByTestId('annotation-search').fill('改过');
-  await page.getByTestId('annotation-more').click();
-  await page.getByText('删除', {exact: true}).click();
+  await page.getByTestId('annotation-remove').click();
   await page.getByText('确认删除', {exact: true}).click();
   await expect(frame.locator('mark')).toHaveText(['Alpha']);
   await expect(note).toHaveCount(0);
@@ -179,8 +201,7 @@ test('AI 批量标注后用户修改一条，撤销保留修改', async ({page})
     '批注Beta',
   ]);
   await page.getByTestId('group-view').click();
-  await page.getByTestId('annotation-more').first().click();
-  await page.getByText('编辑', {exact: true}).first().click();
+  await page.getByTestId('annotation-edit').first().click();
   await page.getByTestId('annotation-text').fill('用户编辑');
   await page.getByTestId('annotation-save').click();
   await page.getByTestId('group-undo').click();
@@ -189,9 +210,7 @@ test('AI 批量标注后用户修改一条，撤销保留修改', async ({page})
   await expect(frame.locator('aside .body')).toHaveText(['用户编辑']);
 });
 
-test('行内公式前后保留选文坐标，快捷换色、撤销和面板切换保留草稿', async ({
-  page,
-}) => {
+test('行内公式前后保留选文坐标，标注删除和面板切换保留草稿', async ({page}) => {
   await page.setViewportSize({width: 390, height: 844});
   const math = '<math alttext="d_{k}"><msub><mi>d</mi><mi>k</mi></msub></math>';
   await page.route('https://arxiv.org/html/**', route =>
@@ -214,15 +233,17 @@ test('行内公式前后保留选文坐标，快捷换色、撤销和面板切�
   await para.locator('math').first().click();
   const quote = page.getByTestId('reader-提问');
   await expect(quote).toContainText('d_k');
-  await page.getByTestId('reader-highlight').click();
-  await expect(para.locator('mark math')).toHaveCount(1);
-  await page.getByTestId('quick-color').click();
+  await page.getByTestId('reader-note').click();
   await page.getByTestId('color-blue').click();
+  await page.getByTestId('annotation-save').click();
+  await expect(para.locator('mark math')).toHaveCount(1);
   await expect(para.locator('mark')).toHaveCSS(
     'background-color',
     'rgb(196, 226, 255)',
   );
-  await page.getByTestId('quick-undo').click();
+  await page.getByTestId('reader-marks').click();
+  await page.getByTestId('annotation-remove').click();
+  await page.getByText('确认删除', {exact: true}).click();
   await expect(para.locator('mark')).toHaveCount(0);
   await expect(para.locator('math')).toHaveCount(2);
   await para.evaluate(el =>
@@ -245,10 +266,6 @@ test('行内公式前后保留选文坐标，快捷换色、撤销和面板切�
   await handle.click();
   await expect(input).toHaveValue('保留我的草稿');
   await expect(quote).toContainText('后文 d_k 结尾');
-  await page.getByTestId('reader-bookmark').click();
-  await expect(para.locator('.marker')).toBeVisible();
-  await page.getByTestId('quick-undo').click();
-  await expect(para.locator('.marker')).toHaveCount(0);
   await expect(input).toHaveValue('保留我的草稿');
 });
 
@@ -276,11 +293,11 @@ test('论文插图与滚动联动保持正文视口稳定', async ({page}) => {
   await expect
     .poll(() => img.evaluate(el => (el as HTMLImageElement).naturalWidth))
     .toBe(120);
-  await page.getByTestId('reader-display').click();
-  await page.getByText('隐藏插图', {exact: true}).click();
+  await configureReader(page, 'settings-reader-images');
+  await reopenPaper(page);
   await expect(img).toBeHidden();
-  await page.getByTestId('reader-display').click();
-  await page.getByText('显示插图', {exact: true}).click();
+  await configureReader(page, 'settings-reader-images');
+  await reopenPaper(page);
   await expect(img).toBeVisible();
   const panel = page.getByTestId('reader-panel');
   const height = () => panel.evaluate(el => el.clientHeight);
@@ -329,8 +346,13 @@ test('论文插图与滚动联动保持正文视口稳定', async ({page}) => {
   await page.mouse.move(140, 180);
   await wheel(60);
   await expect.poll(height).toBeLessThan(100);
+  const before = await scrollY();
   await page.getByTestId('reader-contents').click();
-  await expect.poll(scrollY).toBe(0);
+  await expect(page.getByTestId('reader-contents-panel')).toBeVisible();
+  await expect.poll(scrollY).toBe(before);
+  await page.getByTestId('page-back').last().click();
+  await expect(page.getByTestId('reader-contents-panel')).toHaveCount(0);
+  await expect.poll(scrollY).toBe(before);
   await expect(preview).toBeHidden();
   await page.setViewportSize({width: 1120, height: 844});
   await expect(navigation).toBeHidden();

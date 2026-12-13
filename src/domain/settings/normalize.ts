@@ -1,6 +1,7 @@
 import {z} from 'zod';
 import {DEFAULT_SETTINGS, type Settings} from './types';
 import {
+  READING_MODES,
   REMINDER_LANGUAGES,
   REASONING_EFFORTS,
   SAFETY_LEVELS,
@@ -23,6 +24,11 @@ const settingsSchema = z.object({
   language: z.enum(REMINDER_LANGUAGES).catch(DEFAULT_SETTINGS.language),
   location: z.string().catch(DEFAULT_SETTINGS.location),
   themeMode: z.enum(THEME_MODES).catch(DEFAULT_SETTINGS.themeMode),
+  readerNoteMode: z.enum(READING_MODES).catch(DEFAULT_SETTINGS.readerNoteMode),
+  readerShowImages: z.boolean().catch(DEFAULT_SETTINGS.readerShowImages),
+  readerShowDiscussions: z
+    .boolean()
+    .catch(DEFAULT_SETTINGS.readerShowDiscussions),
 });
 
 export function normalizeSettings(raw: unknown): Settings {
