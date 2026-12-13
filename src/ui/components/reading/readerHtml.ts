@@ -10,7 +10,7 @@ export function readerHtml(
   const payload = JSON.stringify(doc.blocks).replace(/</g, '\\u003c');
   return `<!doctype html><html><head>
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; img-src https://arxiv.org/html/; script-src 'unsafe-inline'; style-src 'unsafe-inline'">
 <style>
 html{overflow-anchor:none}
 body{margin:0;background:${colors.surface};color:${colors.text};font:18px/1.64 Georgia,serif;overflow-wrap:anywhere}
@@ -21,6 +21,8 @@ h1{font-size:1.75em;margin-top:1em}h2{font-size:1.35em}
 pre,.formula,.table{padding:12px;background:${colors.codeBackground};color:${colors.codeText};overflow:auto;white-space:pre;font:14px/1.6 monospace;border-radius:12px}
 .formula:has(math){font:16px Georgia,serif;text-align:center}
 .formula math{display:block;min-width:max-content;padding:6px 0}
+main.hide-images img{display:none}
+img{display:block;max-width:100%;height:auto;margin:1em auto;background:white;object-fit:contain}
 .caption{font:15px/1.5 -apple-system,system-ui;color:${colors.textSecondary}}
 .item{display:list-item;margin-left:1em}
 button{color:${colors.accent};background:${colors.accentSoft};border:0;border-radius:12px;padding:7px 12px;font:14px system-ui}
@@ -99,6 +101,21 @@ function renderText(el,i,list){
   el.replaceChildren(...children);
 }
 const discussions=[];
+function figures(images){
+  for(const {src,alt,ratio} of images||[]){
+    const img=document.createElement('img');
+    img.alt=alt;
+    img.loading='lazy';
+    img.referrerPolicy='no-referrer';
+    if(ratio){img.style.aspectRatio='auto '+ratio;img.style.width='100%'}
+    img.onerror=()=>{
+      img.removeAttribute('style');
+      img.alt='插图加载失败 · '+alt;
+    };
+    img.src=src;
+    main.append(img);
+  }
+}
 const nodes=blocks.map((block,i)=>{
   const el=document.createElement(block.level?'h'+block.level:block.kind==='code'?'pre':'p');
   if(block.equations?.length){
@@ -112,7 +129,9 @@ const nodes=blocks.map((block,i)=>{
   }else renderText(el,i,[]);
   el.dataset.index=i;
   el.className=block.kind;
+  figures(block.images);
   main.append(el);
+  figures(block.trailingImages);
   if(block.level){
     const link=document.createElement('button');
     link.textContent=block.text;

@@ -23,7 +23,15 @@ export const readingSchema = z.object({
 export type ReadingContext = z.infer<typeof readingSchema>;
 export type TextRange = z.infer<typeof rangeSchema>;
 export type MathNode = string | {tag: string; children: MathNode[]};
+export interface ReadingImage {
+  src: string;
+  alt: string;
+  ratio?: number;
+}
+
 export interface ReadingBlock {
+  images?: ReadingImage[];
+  trailingImages?: ReadingImage[];
   equations?: MathNode[];
   inlineMath?: {start: number; end: number; math: MathNode}[];
   kind:

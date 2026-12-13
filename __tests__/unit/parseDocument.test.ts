@@ -36,3 +36,25 @@ it('分块后公式使用块内坐标，纯文本不推断数学格式', () => {
   expect(code).toMatchObject({kind: 'code', text: 'd_k + x^2'});
   expect(code.inlineMath).toBeUndefined();
 });
+
+it('arXiv 插图复用图注坐标，限制到当前论文并保留宽高比', () => {
+  const source = 'https://arxiv.org/html/1706.03762v7';
+  const html = `<article><h1>Title</h1><figure>
+    <img src="1706.03762v7/Figures/a.png" alt="模型" width="912" height="1344">
+    <img src="https://example.org/x.png"><img src="/html/1234.56789/x.png">
+    <img src="javascript:alert(1)"><img src="Figures/b.jpg">
+    <figcaption>Figure 1</figcaption></figure><p>正文</p></article>`;
+  const blocks = parseDocument(html, false, source);
+  expect(blocks.map(block => block.text)).toEqual([
+    'Title',
+    'Figure 1',
+    '正文',
+  ]);
+  expect(blocks[1].images).toEqual([
+    {src: source + '/Figures/a.png', alt: '模型', ratio: 912 / 1344},
+    {src: source + '/Figures/b.jpg', alt: '论文插图'},
+  ]);
+  expect(
+    parseDocument('![alt](https://example.org/a.jpg)', true)[0].images,
+  ).toBeUndefined();
+});
