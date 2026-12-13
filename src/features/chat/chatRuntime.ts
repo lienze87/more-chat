@@ -1,4 +1,5 @@
 import {create} from 'zustand';
+import {hasWriteAccess} from './writeAccess';
 import {
   buildChatRequest,
   isFirstTurnOf,
@@ -72,7 +73,6 @@ interface ChatState {
 }
 
 const sessions = new Map<string, Session>();
-let writeAccess: Promise<boolean> | undefined;
 let queue = Promise.resolve();
 
 function enqueue<T>(work: () => Promise<T>): Promise<T> {
@@ -82,10 +82,6 @@ function enqueue<T>(work: () => Promise<T>): Promise<T> {
     () => undefined,
   );
   return result;
-}
-
-function hasWriteAccess() {
-  return (writeAccess ??= conversationLog.claimWriter());
 }
 
 export function isConversationBlocked(id: string): boolean {
