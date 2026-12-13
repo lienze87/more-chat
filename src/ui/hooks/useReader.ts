@@ -2,7 +2,7 @@ import {useCallback, useEffect, useMemo, useRef, useState} from 'react';
 import {BackHandler, Keyboard, useWindowDimensions} from 'react-native';
 import {arxivProvider} from '../../adapters/api/arxiv';
 import {READING} from '../../config/appConfig';
-import type {ChatMessage} from '../../domain/chat/types';
+import type {Conversation} from '../../domain/chat/types';
 import {
   rangeSchema,
   type DocumentSnapshot,
@@ -11,7 +11,7 @@ import {
   type TextRange,
 } from '../../domain/reading';
 import {
-  answerReferences,
+  discussionIndex,
   excerpt,
   readingContext,
 } from '../../features/reading/context';
@@ -71,8 +71,8 @@ export function promptPaper(
 
 export function useReader(
   conversationId: string | undefined,
-  messages: ChatMessage[],
-  showDiscussion: (index: number) => void,
+  conversations: Conversation[],
+  showDiscussion: (id: string, index: number) => void,
 ) {
   const {colors} = useTheme();
   const [session, setSession] = useState<Session>();
@@ -188,31 +188,10 @@ export function useReader(
     return () => subscription.remove();
   }, [doc, panel]);
 
-  const discussions = useMemo(() => {
-    const refs = new Map<number, number[]>();
-    function link(block: number, index: number) {
-      const items = refs.get(block) ?? [];
-      if (!items.includes(index)) items.push(index);
-      refs.set(block, items);
-    }
-    let reading: ReadingContext | undefined;
-    messages.forEach((message, index) => {
-      if (message.role === 'user') {
-        reading = message.reading;
-        if (reading && reading.revision === doc?.revision) {
-          const range = reading.selection;
-          if (range)
-            for (let i = range.first; i <= range.last; i++) link(i, index);
-          else link(reading.visible[0], index);
-        }
-      } else if (doc) {
-        for (const target of answerReferences(message, reading).values()) {
-          if (target.revision === doc.revision) link(target.index, index - 1);
-        }
-      }
-    });
-    return refs;
-  }, [messages, doc]);
+  const discussions = useMemo(
+    () => discussionIndex(conversations, doc, selection),
+    [conversations, doc, selection],
+  );
   const discussionIds = JSON.stringify([...discussions.keys()]);
   useEffect(() => {
     send.current(
@@ -301,18 +280,25 @@ export function useReader(
       setSheet({ids: event.marks});
     } else if (event.discussion !== undefined) {
       const indexes = discussions.get(event.discussion) ?? [];
-      const reveal = (index: number) => {
+      const reveal = ({id, index}: (typeof indexes)[number]) => {
+        if (id !== conversationId) {
+          setSession(current => current && {...current, conversationId: id});
+          setSelection(undefined);
+        }
         setPanel('half');
-        showDiscussion(index);
+        showDiscussion(id, index);
       };
-      if (indexes.length === 1) reveal(indexes[0]);
+      if (indexes.length === 1 && indexes[0].id === conversationId)
+        reveal(indexes[0]);
       else if (indexes.length)
         openActionMenu(
           '相关讨论',
-          indexes.map(index => ({
-            text: messages[index].content,
-            onPress: () => reveal(index),
-          })),
+          [...indexes]
+            .sort((a, b) => b.time - a.time)
+            .map(item => ({
+              text: item.text,
+              onPress: () => reveal(item),
+            })),
         );
     }
   }

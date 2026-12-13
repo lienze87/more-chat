@@ -102,7 +102,9 @@ export function ChatScreen({navigation, route}: Props) {
 
   const isStreaming = streaming?.conversationId === conversation?.id;
   const messages = conversation?.messages ?? [];
-  const reader = useReader(conversation?.id, messages, index => {
+  const conversations = useChatStore(state => state.conversations);
+  const reader = useReader(conversation?.id, conversations, (id, index) => {
+    if (id !== conversation?.id) setActiveId(id);
     beginUserScroll();
     requestAnimationFrame(() =>
       listRef.current?.scrollToIndex({index, animated: false}),
@@ -535,13 +537,20 @@ export function ChatScreen({navigation, route}: Props) {
                   const user = messages[index - 1];
                   const reading =
                     user?.role === 'user' ? user.reading : undefined;
-                  const references = new Map<string, () => void>();
+                  const references = new Map<
+                    string,
+                    {label: string; jump: () => void}
+                  >();
                   for (const [ref, target] of answerReferences(item, reading)) {
-                    references.set(
-                      ref,
-                      () =>
+                    references.set(ref, {
+                      label:
+                        '§ ' +
+                        ((reader.doc?.revision === target.revision
+                          ? reader.doc.blocks[target.index]?.section
+                          : target.section) || '原文 b' + target.index),
+                      jump: () =>
                         void reader.openRevision(target.revision, target.index),
-                    );
+                    });
                   }
                   return (
                     <View style={{marginBottom: theme.spacing.lg}}>

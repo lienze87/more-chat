@@ -26,7 +26,7 @@ import {
 
 interface AssistantMessageViewProps {
   message: AssistantMessage;
-  references?: Map<string, () => void>;
+  references?: Map<string, {label: string; jump: () => void}>;
   onOpenRevision?: (revision: string) => void;
   onOpenLibrary?: () => void;
   isStreaming: boolean;
