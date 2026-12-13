@@ -3,6 +3,7 @@ import {
   Pressable,
   StyleSheet,
   View,
+  type AccessibilityState,
   type StyleProp,
   type ViewStyle,
 } from 'react-native';
@@ -27,6 +28,7 @@ export interface IconButtonProps {
   tone?: IconTone;
   variant?: 'plain' | 'filled';
   disabled?: boolean;
+  accessibilityState?: AccessibilityState;
   style?: StyleProp<ViewStyle>;
   testID?: string;
 }
@@ -41,6 +43,7 @@ export function IconButton({
   tone = 'secondary',
   variant = 'plain',
   disabled = false,
+  accessibilityState,
   style,
   testID,
 }: IconButtonProps) {
@@ -54,7 +57,7 @@ export function IconButton({
     <AnimatedPressable
       accessibilityRole="button"
       accessibilityLabel={accessibilityLabel}
-      accessibilityState={{disabled}}
+      accessibilityState={{disabled, ...accessibilityState}}
       testID={testID}
       disabled={disabled}
       onPress={onPress}

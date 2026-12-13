@@ -11,6 +11,9 @@ export const STORAGE_KEYS = {
   settings: '@morechat/settings/v1',
 } as const;
 
+/** 轻提示的展示时长；无法跳转等一次性反馈共用。 */
+export const TOAST_DURATION_MS = 2_000;
+
 export const READING = {
   analysis: {
     shardSize: 32,

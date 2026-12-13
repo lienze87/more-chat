@@ -115,6 +115,8 @@ export const iconSize = {
 export const controlSize = {
   touch: 48,
   compactCircle: 34,
+  /** 阅读页窄屏悬浮按钮的可见圆底；触控区域仍由外层 48 承担。 */
+  floatingCircle: 32,
 };
 
 /**

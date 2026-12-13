@@ -24,6 +24,7 @@ import {showAlert} from '../ui/primitives/dialogStore';
 import {ThemeProvider, useTheme} from '../ui/theme/ThemeProvider';
 import {RootNavigator} from './navigation/RootNavigator';
 import {useSkillsStore} from '../features/extensions/skillsStore';
+import {ToastHost} from '../ui/primitives/ToastHost';
 export function AppRoot() {
   const [ready, setReady] = useState(false);
   const themeMode = useSettingsStore(state => state.settings.themeMode);
@@ -73,6 +74,7 @@ export function AppRoot() {
         {/* 全局对话框：showAlert / openActionMenu 的渲染出口 */}
         <PortalHost />
         <DialogHost />
+        <ToastHost />
       </ThemeProvider>
     </SafeAreaProvider>
   );

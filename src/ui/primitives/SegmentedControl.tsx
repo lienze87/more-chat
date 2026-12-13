@@ -14,6 +14,8 @@ export interface SegmentedControlProps<T extends string> {
   value: T;
   onChange: (value: T) => void;
   disabled?: boolean;
+  /** 选项测试标识前缀，实际标识为 `${testID}-${value}`。 */
+  testID?: string;
 }
 
 /** 分段控件：设置页的推理强度、语言、主题共用。 */
@@ -22,6 +24,7 @@ export function SegmentedControl<T extends string>({
   value,
   onChange,
   disabled = false,
+  testID,
 }: SegmentedControlProps<T>) {
   const theme = useTheme();
   const {colors, radius, spacing, controlSize} = theme;
@@ -46,6 +49,7 @@ export function SegmentedControl<T extends string>({
             accessibilityRole="button"
             accessibilityState={{selected, disabled}}
             accessibilityLabel={option.label}
+            testID={testID ? `${testID}-${option.value}` : undefined}
             disabled={disabled}
             onPress={() => onChange(option.value)}
             style={({pressed}) => [
