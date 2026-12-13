@@ -1,4 +1,4 @@
-import React, {useState} from 'react';
+import React, {useCallback, useState} from 'react';
 import {
   ActivityIndicator,
   FlatList,
@@ -9,7 +9,7 @@ import {
 import {useSafeAreaInsets} from 'react-native-safe-area-context';
 import type {NativeStackScreenProps} from '@react-navigation/native-stack';
 import {describeError} from '../../adapters/api/errors';
-import {listPapers, paper} from '../../features/reading/library';
+import {listPapers, paper, recentPaper} from '../../features/reading/library';
 import {formatFileSize} from '../../utils/fileMeta';
 import {promptPaper} from '../hooks/useReader';
 import {useWorkspaceQuery} from '../hooks/useWorkspaceQuery';
@@ -27,12 +27,22 @@ import {useTheme} from '../theme/ThemeProvider';
 
 type Props = NativeStackScreenProps<RootStackParamList, 'Library'>;
 
-export function LibraryScreen({navigation}: Props) {
+export function LibraryScreen({navigation, route}: Props) {
   const {spacing, colors, iconSize} = useTheme();
   const {bottom} = useSafeAreaInsets();
   const [query, setQuery] = useState('');
   const [importing, setImporting] = useState(false);
-  const {result, refreshing, reload} = useWorkspaceQuery(listPapers);
+  const conversationId = route.params?.conversationId;
+  const load = useCallback(async () => {
+    const [catalog, recent] = await Promise.all([
+      listPapers(),
+      conversationId
+        ? recentPaper(conversationId).catch(() => undefined)
+        : undefined,
+    ]);
+    return {...catalog, recent: recent?.revision};
+  }, [conversationId]);
+  const {result, refreshing, reload} = useWorkspaceQuery(load);
   const catalog = result.status === 'ready' ? result.value : undefined;
   const needle = query.trim().toLowerCase();
   const entries =
@@ -41,6 +51,14 @@ export function LibraryScreen({navigation}: Props) {
         item.title.toLowerCase().includes(needle) || item.id.includes(needle),
     ) ?? [];
 
+  const recent =
+    !needle && entries.length > 1
+      ? (entries.find(item => item.revision === catalog?.recent) ??
+        entries.find(item => item.updatedAt > 0))
+      : undefined;
+  const rows = recent
+    ? [recent, ...entries.filter(item => item !== recent)]
+    : entries;
   function read(revision: string) {
     Keyboard.dismiss();
     navigation.popTo('Chat', {revision});
@@ -63,7 +81,7 @@ export function LibraryScreen({navigation}: Props) {
   return (
     <Screen>
       <PageHeader
-        title="阅读资料库"
+        title="资料库"
         onBack={navigation.goBack}
         trailing={
           <>
@@ -124,7 +142,7 @@ export function LibraryScreen({navigation}: Props) {
               </AppText>
             ) : null}
             <FlatList
-              data={entries}
+              data={rows}
               style={{flex: 1}}
               contentContainerStyle={{
                 flexGrow: 1,
@@ -154,8 +172,21 @@ export function LibraryScreen({navigation}: Props) {
                   />
                 )
               }
-              renderItem={({item}) => (
+              renderItem={({item, index}) => (
                 <View style={{backgroundColor: colors.surface}}>
+                  {recent && index < 2 ? (
+                    <AppText
+                      testID={index === 0 ? 'library-recent' : undefined}
+                      variant="label"
+                      tone="secondary"
+                      style={{
+                        paddingHorizontal: spacing.lg,
+                        paddingTop: spacing.lg,
+                      }}
+                    >
+                      {index === 0 ? '最近阅读' : '其他论文'}
+                    </AppText>
+                  ) : null}
                   <ListRow
                     label={item.title}
                     testID={'paper-' + item.id}

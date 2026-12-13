@@ -20,7 +20,6 @@ import {
   loadDocument,
   loadPosition,
   paper,
-  recentPaper,
   rememberDocument,
   savePosition,
 } from '../../features/reading/library';
@@ -316,29 +315,6 @@ export function useReader(
     }
   }
 
-  async function menu(input: string, openLibrary: () => void) {
-    if (!conversationId) return;
-    const recent = await recentPaper(conversationId).catch(() => undefined);
-    openActionMenu('协同阅读', [
-      {
-        text: '导入 arXiv 论文',
-        icon: 'link',
-        onPress: () =>
-          promptPaper(value => void open(() => paper(value)), input),
-      },
-      {text: '阅读资料库', icon: 'book', onPress: openLibrary},
-      ...(recent
-        ? [
-            {
-              text: recent.title,
-              icon: 'recent' as const,
-              onPress: () => void open(() => loadDocument(recent.revision)),
-            },
-          ]
-        : []),
-    ]);
-  }
-
   function clear() {
     setSelection(undefined);
     post({clear: true});
@@ -365,7 +341,6 @@ export function useReader(
     receive,
     send,
     loading,
-    menu,
     close,
     panel,
     setPanel,

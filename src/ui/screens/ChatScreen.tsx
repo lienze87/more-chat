@@ -349,27 +349,16 @@ export function ChatScreen({navigation, route}: Props) {
         />
       }
       trailing={
-        <>
-          <IconButton
-            name="book"
-            accessibilityLabel="协同阅读"
-            testID="open-reader"
-            disabled={reader.loading}
-            onPress={() =>
-              void reader.menu(input, () => navigation.navigate('Library'))
-            }
-          />
-          <IconButton
-            name="plus"
-            tone="primary"
-            size="md"
-            accessibilityLabel="新建对话"
-            testID="new-conversation"
-            onPress={() => {
-              void startNewConversation();
-            }}
-          />
-        </>
+        <IconButton
+          name="plus"
+          tone="primary"
+          size="md"
+          accessibilityLabel="新建对话"
+          testID="new-conversation"
+          onPress={() => {
+            void startNewConversation();
+          }}
+        />
       }
     />
   );
@@ -389,6 +378,10 @@ export function ChatScreen({navigation, route}: Props) {
         void clearMessages(id).catch(error =>
           showAlert('清空消息失败', describeError(error)),
         );
+      }}
+      onOpenLibrary={() => {
+        setDrawerVisible(false);
+        navigation.navigate('Library', {conversationId: conversation?.id});
       }}
       onOpenFiles={() => {
         setDrawerVisible(false);
@@ -586,7 +579,11 @@ export function ChatScreen({navigation, route}: Props) {
                         message={item}
                         references={references}
                         onOpenRevision={reader.openRevision}
-                        onOpenLibrary={() => navigation.navigate('Library')}
+                        onOpenLibrary={() =>
+                          navigation.navigate('Library', {
+                            conversationId: conversation?.id,
+                          })
+                        }
                         isStreaming={
                           isStreaming && item.id === streaming?.messageId
                         }

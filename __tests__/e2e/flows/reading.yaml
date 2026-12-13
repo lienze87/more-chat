@@ -5,8 +5,11 @@ tags:
 ---
 - runFlow: ../subflows/ready.yaml
 - tapOn:
-    id: 'open-reader'
-- tapOn: '导入 arXiv 论文'
+    id: 'open-drawer'
+- tapOn:
+    id: 'drawer-library'
+- tapOn:
+    id: 'library-import'
 - tapOn: '论文链接或编号'
 - inputText: '1706.03762v7'
 - tapOn: '打开'
@@ -61,9 +64,7 @@ tags:
 - tapOn:
     id: 'open-drawer'
 - tapOn:
-    id: 'drawer-files'
-- tapOn:
-    id: 'files-library'
+    id: 'drawer-library'
 - assertVisible:
     id: 'library-search'
 - tapOn:

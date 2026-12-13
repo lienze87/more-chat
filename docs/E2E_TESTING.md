@@ -67,7 +67,7 @@ node scripts/run-maestro.mjs test __tests__/e2e/flows --include-tags=smoke --tes
 | 文件                                                                  | 标签    | 覆盖内容                                                           |
 | --------------------------------------------------------------------- | ------- | ------------------------------------------------------------------ |
 | [smoke.yaml](../__tests__/e2e/flows/smoke.yaml)                       | `smoke` | 冷启动等待、输入区、打开抽屉、设置页、网页工具开关可见             |
-| [settings-toggles.yaml](../__tests__/e2e/flows/settings-toggles.yaml) | `smoke` | 联网搜索开关的 checked 状态、关闭/恢复、阅读链接默认开启           |
+| [settings-toggles.yaml](../__tests__/e2e/flows/settings-toggles.yaml) | `smoke` | 联网搜索开关的 checked 状态、关闭/恢复、读取网页默认开启           |
 | [web-search-live.yaml](../__tests__/e2e/flows/web-search-live.yaml)   | `live`  | 真实发送问题，等待网页工具过程卡，展开并断言搜索卡片               |
 | [code-exec-live.yaml](../__tests__/e2e/flows/code-exec-live.yaml)     | `live`  | 要求模型在 `code_exec` 内调用 `web_search`，断言返回脚本白名单错误 |
 
@@ -77,19 +77,21 @@ node scripts/run-maestro.mjs test __tests__/e2e/flows --include-tags=smoke --tes
 
 关键元素都有稳定的 `testID`，Maestro 用 `id` 选择器定位：
 
-| testID                  | 位置                       |
-| ----------------------- | -------------------------- |
-| `new-conversation`      | 首页右上角“新建对话”       |
-| `open-drawer`           | 首页左上角“打开对话列表”   |
-| `composer-input`        | 消息输入框                 |
-| `composer-send`         | 发送按钮（空输入时为禁用） |
-| `drawer-settings`       | 抽屉底部“设置”             |
-| `settings-web-search`   | 设置页“联网搜索”开关       |
-| `settings-read-url`     | 设置页“阅读链接”开关       |
-| `web-process`           | 折叠后的网页工具过程容器   |
-| `web-tool-web_search`   | 联网搜索工具卡片           |
-| `client-tool-code_exec` | code_exec 工具卡片         |
-| `page-back`             | 页面头部返回按钮           |
+| testID                           | 位置                       |
+| -------------------------------- | -------------------------- |
+| `new-conversation`               | 首页右上角“新建对话”       |
+| `open-drawer`                    | 首页左上角“打开对话列表”   |
+| `composer-input`                 | 消息输入框                 |
+| `composer-send`                  | 发送按钮（空输入时为禁用） |
+| `drawer-library`                 | 抽屉底部“资料库”           |
+| `settings-category-capabilities` | 设置首页“对话能力”         |
+| `drawer-settings`                | 抽屉底部“设置”             |
+| `settings-web-search`            | 设置页“联网搜索”开关       |
+| `settings-read-url`              | 设置页“读取网页”开关       |
+| `web-process`                    | 折叠后的网页工具过程容器   |
+| `web-tool-web_search`            | 联网搜索工具卡片           |
+| `client-tool-code_exec`          | code_exec 工具卡片         |
+| `page-back`                      | 页面头部返回按钮           |
 
 新增关键交互时优先补 `testID`，不要把坐标或中文文案写进 Flow；文案只用于断言用户可见结果。
 

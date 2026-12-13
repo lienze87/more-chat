@@ -12,7 +12,6 @@ export const STORAGE_KEYS = {
 } as const;
 
 export const READING = {
-  libraryRoot: 'library',
   maxNoteChars: 2000,
   maxAnnotationWrites: 32,
   annotationPageSize: 20,

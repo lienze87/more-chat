@@ -4,7 +4,7 @@ export type RootStackParamList = {
   Settings: undefined;
   SettingsDetail: {category: keyof typeof settingsCategories};
   Files: undefined;
-  Library: undefined;
+  Library: {conversationId?: string} | undefined;
   FilePreview: {path: string};
 };
 
