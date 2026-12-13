@@ -22,7 +22,7 @@ pnpm install
 pnpm web
 ```
 
-打开 `http://localhost:8081`，在 **设置 → 接口** 填入 DeepSeek API Key 并保存。Android 使用系统凭据存储保存 Key。Web 刷新后需重新输入。
+打开 `http://localhost:8081`，在 **设置 → 接口与模型** 填入 DeepSeek API Key 并保存。Android 使用系统凭据存储保存 Key。Web 刷新后需重新输入。
 
 ## Android
 

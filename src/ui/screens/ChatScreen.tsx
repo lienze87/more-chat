@@ -132,7 +132,10 @@ export function ChatScreen({navigation, route}: Props) {
 
   const promptForApiKey = useCallback(() => {
     showAlert('需要 API Key', '请先在设置中填写 DeepSeek API Key。', [
-      {text: '去设置', onPress: () => navigation.navigate('Settings')},
+      {
+        text: '去设置',
+        onPress: () => navigation.navigate('SettingsDetail', {category: 'api'}),
+      },
       {text: '取消', style: 'cancel'},
     ]);
   }, [navigation]);
@@ -642,7 +645,9 @@ export function ChatScreen({navigation, route}: Props) {
                 icon="key"
                 variant="plain"
                 size="sm"
-                onPress={() => navigation.navigate('Settings')}
+                onPress={() =>
+                  navigation.navigate('SettingsDetail', {category: 'api'})
+                }
                 style={{marginHorizontal: theme.spacing.xs}}
               />
             </ContentColumn>

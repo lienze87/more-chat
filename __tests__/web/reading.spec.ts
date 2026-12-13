@@ -54,8 +54,10 @@ test('跨章节选文提问、引用往返和恢复阅读', async ({page}) => {
   await page.goto('/');
   await page.getByTestId('open-drawer').click();
   await page.getByTestId('drawer-settings').click();
+  await page.getByTestId('settings-category-api').click();
   await page.getByTestId('settings-api-key').fill('sk-test');
   await page.getByLabel('保存 API Key').click();
+  await page.getByTestId('page-back').last().click();
   await page.getByTestId('page-back').click();
   await page.getByTestId('open-reader').click();
   await page.getByText('导入 arXiv 论文', {exact: true}).click();
