@@ -72,15 +72,31 @@ export function toLocalFilePath(path: string): string | null {
   }
 }
 
-/** 行内代码和工具参数只为常见的文件类型生成打开入口。 */
-export function toLocalFileLink(path: string): string | null {
-  return isTextPath(path) || imageMimeType(path) ? toLocalFilePath(path) : null;
+export function toLocalFileLink(path: string, source?: string) {
+  if (toLocalFilePath(path)) return path;
+  if (!source || !path.startsWith('./')) return null;
+  return toLocalFilePath(
+    source.slice(0, source.lastIndexOf('/') + 1) + path.slice(2),
+  );
 }
 
-/** Markdown 解析器会对链接目标中的中文和空格做百分号编码。 */
-export function localFilePathFromHref(href: string): string | null {
+export function localFilePathFromHref(
+  href: string,
+  source?: string,
+): string | null {
   try {
-    return toLocalFilePath(decodeURIComponent(href));
+    const path = decodeURIComponent(href);
+    if (
+      source &&
+      !path.startsWith('/') &&
+      !path.startsWith(WORKSPACE_ROOT + '/') &&
+      !path.startsWith(SKILLS_ROOT + '/') &&
+      !path.startsWith('./') &&
+      !path.startsWith('#') &&
+      !path.includes(':')
+    )
+      return toLocalFileLink('./' + path, source);
+    return toLocalFileLink(path, source);
   } catch {
     return null;
   }

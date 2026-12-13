@@ -38,7 +38,7 @@ describe('local file paths', () => {
 
   it('accepts an extensionless workspace file at an explicit preview entry point', () => {
     expect(toLocalFilePath('workspace/notes')).toBe('workspace/notes');
-    expect(toLocalFileLink('workspace/notes')).toBeNull();
+    expect(toLocalFileLink('workspace/notes')).toBe('workspace/notes');
   });
 });
 
@@ -107,4 +107,14 @@ describe('pathFromToolArguments', () => {
     expect(pathFromToolArguments({path: 'notes.md'})).toBeNull();
     expect(pathFromToolArguments({})).toBeNull();
   });
+});
+
+it('文件上下文内解析同目录引用，拒绝目录穿越和外部协议', () => {
+  const base = 'workspace/docs/a.md';
+  expect(localFilePathFromHref('./图%201.png', base)).toBe(
+    'workspace/docs/图 1.png',
+  );
+  expect(localFilePathFromHref('b.md', base)).toBe('workspace/docs/b.md');
+  expect(localFilePathFromHref('%2e%2e/x', base)).toBeNull();
+  expect(localFilePathFromHref('https://example.org', base)).toBeNull();
 });
