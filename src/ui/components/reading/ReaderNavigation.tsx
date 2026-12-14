@@ -7,7 +7,7 @@ import {PageHeader} from '../../primitives/Screen';
 import {useTheme} from '../../theme/ThemeProvider';
 
 /** 窄屏悬浮操作：32 的描边圆只做视觉，触控仍由外层 48 的图标按钮承担。 */
-function FloatingButton({
+export function FloatingButton({
   name,
   accessibilityLabel,
   testID,
@@ -61,8 +61,7 @@ export function ReaderNavigation({
 }: {
   reader: ReturnType<typeof useReader>;
 }) {
-  const {spacing} = useTheme();
-  const {doc, wide, ready} = reader;
+  const {doc, wide} = reader;
   if (!doc) return null;
   const actions = <ReaderActions reader={reader} />;
   if (wide)
@@ -84,61 +83,71 @@ export function ReaderNavigation({
         testID="page-back"
         onPress={reader.close}
       />
-      <View
-        style={{flexDirection: 'row', alignItems: 'center', gap: spacing.sm}}
-      >
-        <FloatingButton
-          name="annotations"
-          accessibilityLabel="查看标注"
-          testID="reader-marks"
-          disabled={!ready}
-          onPress={() => {
-            Keyboard.dismiss();
-            reader.setSheet({});
-          }}
-        />
-        <FloatingButton
-          name="contents"
-          accessibilityLabel="文章目录"
-          testID={ready ? 'reader-contents' : undefined}
-          disabled={!ready}
-          onPress={reader.openContents}
-        />
-      </View>
+      <ReaderActions reader={reader} floating />
     </View>
   );
 }
 
 export function ReaderActions({
   reader,
+  floating = false,
 }: {
   reader: ReturnType<typeof useReader>;
+  /** 悬浮圆钮：窄屏阅读导航和独立预览共用，宽屏顶栏用普通图标。 */
+  floating?: boolean;
 }) {
   const {spacing, iconSize} = useTheme();
   const {ready} = reader;
+  const items: {
+    key: string;
+    name: IconName;
+    label: string;
+    testID?: string;
+    onPress: () => void;
+  }[] = [
+    {
+      key: 'marks',
+      name: 'annotations',
+      label: '查看标注',
+      testID: 'reader-marks',
+      onPress: () => {
+        Keyboard.dismiss();
+        reader.setSheet({});
+      },
+    },
+    {
+      key: 'contents',
+      name: 'contents',
+      label: '文章目录',
+      testID: ready ? 'reader-contents' : undefined,
+      onPress: reader.openContents,
+    },
+  ];
   return (
     <View style={{flexDirection: 'row', alignItems: 'center', gap: spacing.sm}}>
-      <IconButton
-        name="annotations"
-        accessibilityLabel="查看标注"
-        testID="reader-marks"
-        tone="primary"
-        disabled={!ready}
-        onPress={() => {
-          Keyboard.dismiss();
-          reader.setSheet({});
-        }}
-        iconSize={iconSize.lg}
-      />
-      <IconButton
-        name="contents"
-        accessibilityLabel="文章目录"
-        tone="primary"
-        disabled={!ready}
-        testID={ready ? 'reader-contents' : undefined}
-        onPress={reader.openContents}
-        iconSize={iconSize.lg}
-      />
+      {items.map(item =>
+        floating ? (
+          <FloatingButton
+            key={item.key}
+            name={item.name}
+            accessibilityLabel={item.label}
+            testID={item.testID}
+            disabled={!ready}
+            onPress={item.onPress}
+          />
+        ) : (
+          <IconButton
+            key={item.key}
+            name={item.name}
+            accessibilityLabel={item.label}
+            testID={item.testID}
+            tone="primary"
+            disabled={!ready}
+            onPress={item.onPress}
+            iconSize={iconSize.lg}
+          />
+        ),
+      )}
     </View>
   );
 }

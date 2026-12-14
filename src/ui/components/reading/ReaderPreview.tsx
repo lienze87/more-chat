@@ -9,15 +9,14 @@ import {baseName} from '../../../utils/path';
 import {openMarkdown} from '../../hooks/openMarkdown';
 import {useReader} from '../../hooks/useReader';
 import type {RootStackParamList} from '../../navigation/types';
-import {Button} from '../../primitives/Button';
 import {EmptyState} from '../../primitives/EmptyState';
 import {IconButton} from '../../primitives/IconButton';
-import {ContentColumn, PageHeader, Screen} from '../../primitives/Screen';
-import {showAlert} from '../../primitives/dialogStore';
+import {PageHeader, Screen} from '../../primitives/Screen';
+import {layout} from '../../theme/tokens';
 import {useTheme} from '../../theme/ThemeProvider';
 import {AnnotationPanel} from './AnnotationPanel';
 import {ReaderContents} from './ReaderContents';
-import {ReaderActions} from './ReaderNavigation';
+import {FloatingButton, ReaderActions} from './ReaderNavigation';
 import {ReaderViewport} from './ReadingLayout';
 
 type Navigation = NativeStackNavigationProp<RootStackParamList, 'FilePreview'>;
@@ -112,44 +111,49 @@ function PreviewBody({
   session: Session;
   navigation: Navigation;
 }) {
-  const {spacing, colors} = useTheme();
+  const {spacing} = useTheme();
   const reader = useReader({mode: 'preview', session}, path => {
     if (path !== session.doc.source) navigation.push('FilePreview', {path});
   });
-  async function collaborate() {
-    try {
-      await reader.saveProgress();
-      if (navigation.isFocused())
-        navigation.popTo('Chat', {revision: session.doc.revision});
-    } catch (error) {
-      showAlert('无法进入协作', describeError(error));
-    }
-  }
   return (
     <View style={{flex: 1}} testID="reader-preview-page">
       <ReaderViewport
         reader={reader}
         showSelectionBar={!!reader.selection && !reader.sheet}
       />
-      <ContentColumn
-        style={{
-          flexDirection: 'row',
-          alignItems: 'center',
-          justifyContent: 'space-between',
-          paddingHorizontal: spacing.md,
-          paddingVertical: spacing.xs,
-          borderTopWidth: 1,
-          borderColor: colors.border,
-        }}
-      >
-        <ReaderActions reader={reader} />
-        <Button
-          label="进入协作"
-          testID="reader-collaborate"
-          disabled={!reader.ready}
-          onPress={() => void collaborate()}
-        />
-      </ContentColumn>
+      {/* 与协作模式一致：操作栏悬浮在正文上，不参与视口高度计算；标注页打开时隐藏。 */}
+      {!reader.sheet ? (
+        <View
+          pointerEvents="box-none"
+          style={{
+            position: 'absolute',
+            left: 0,
+            right: 0,
+            bottom: spacing.sm,
+          }}
+        >
+          <View
+            pointerEvents="box-none"
+            style={{
+              width: '100%',
+              maxWidth: layout.contentMaxWidth,
+              alignSelf: 'center',
+              flexDirection: 'row',
+              alignItems: 'center',
+              justifyContent: 'space-between',
+              paddingHorizontal: spacing.md,
+            }}
+          >
+            <FloatingButton
+              name="close"
+              accessibilityLabel="退出预览"
+              testID="reader-exit"
+              onPress={() => navigation.goBack()}
+            />
+            <ReaderActions reader={reader} floating />
+          </View>
+        </View>
+      ) : null}
       {reader.sheet ? (
         <AnnotationPanel
           key={reader.sheet.groupId ?? reader.sheet.kind ?? 'list'}

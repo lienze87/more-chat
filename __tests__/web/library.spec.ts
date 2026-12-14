@@ -145,18 +145,16 @@ test('资料库置顶当前会话最近阅读的一篇，搜索时不重复展�
   await page.goto('/');
   await expect(page.getByTestId('open-reader')).toHaveCount(0);
   await openLibrary(page);
+  await expect(page.getByTestId('library-recent')).toHaveCount(0);
+  await page.getByTestId('page-back').click();
+  await page.getByTestId('page-back').click();
   for (const id of ['1706.03762v7', '1234.56789']) {
-    await expect(page.getByTestId('library-recent')).toHaveCount(0);
-    await page.getByTestId('library-import').click();
-    await page.getByPlaceholder('论文链接或编号').fill(id);
-    await page.getByText('打开', {exact: true}).click();
+    await page.getByTestId('composer-input').fill(id);
+    await page.getByTestId('open-arxiv').click();
     await expect(page.getByTestId('reader-contents')).toBeVisible();
-
-    await page.getByTestId('reader-collaborate').click();
-    await expect(page.getByTestId('reader-preview-page')).toHaveCount(0);
     await page.getByTestId('page-back').click();
-    await openLibrary(page);
   }
+  await openLibrary(page);
   const recent = page.getByTestId('paper-1234.56789');
   await expect(page.getByTestId('library-recent')).toBeVisible();
   await expect(page.locator('[data-testid^="paper-"]').first()).toContainText(

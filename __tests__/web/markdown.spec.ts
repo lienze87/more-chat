@@ -4,6 +4,24 @@ test('预览与阅读共用数学排版和文件链接，只有明确选择才�
   page,
 }) => {
   await page.setViewportSize({width: 390, height: 844});
+  await page.route('**/models', route => route.fulfill({json: {data: []}}));
+  await page.route('**/chat/completions', route =>
+    route.fulfill({
+      contentType: 'text/event-stream',
+      body:
+        'data: ' +
+        JSON.stringify({
+          choices: [
+            {
+              index: 0,
+              delta: {content: '请打开 `workspace/a.md`'},
+              finish_reason: 'stop',
+            },
+          ],
+        }) +
+        '\n\ndata: [DONE]\n\n',
+    }),
+  );
   const button = (id: string) => page.getByTestId(id);
   const click = (name: string) =>
     page.getByText(name, {exact: true}).last().click();
@@ -32,8 +50,23 @@ test('预览与阅读共用数学排版和文件链接，只有明确选择才�
     await expect(button('reader-note')).toBeVisible();
     await expect(button('reader-翻译')).toHaveCount(0);
     await expect(button('reader-panel')).toHaveCount(0);
-    await button('reader-collaborate').click();
+    await expect(button('reader-exit')).toBeVisible();
+    await expect(button('reader-collaborate')).toHaveCount(0);
+    await button('reader-exit').click();
+    await button('page-back').click();
+    await button('page-back').click();
+    await button('open-drawer').click();
+    await button('drawer-settings').click();
+    await button('settings-category-api').click();
+    await button('settings-api-key').fill('sk-test');
+    await page.getByLabel('保存 API Key').click();
+    await button('page-back').last().click();
+    await button('page-back').click();
+    await button('composer-input').fill('打开 a.md');
+    await button('composer-send').click();
+    await page.getByLabel('打开文件 workspace/a.md').click();
     await expect(button('reader-preview-page')).toHaveCount(0);
+    await expect(button('reader-panel')).toBeVisible();
     await frame.locator('math msub').click();
     await expect(button('reader-提问')).toContainText('$d_k$');
     await page.getByLabel('移除选文').click();
@@ -138,7 +171,7 @@ test('宽屏独立预览支持标注、源文本和相对链接返回', async ({
   await expect(frame.locator('h1')).toHaveText('另一篇');
   await button('page-back').last().click();
   await expect(frame.locator('h1')).toHaveText('独立文档');
-  await button('reader-collaborate').click();
-  await expect(frame.getByText('追问')).toBeVisible();
-  await expect(frame.locator('aside')).toContainText('预览批注');
+  await expect(button('reader-collaborate')).toHaveCount(0);
+  await button('reader-exit').click();
+  await expect(button('reader-preview-page')).toHaveCount(0);
 });

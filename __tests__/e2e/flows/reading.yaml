@@ -21,8 +21,23 @@ tags:
     timeout: 45000
 - assertNotVisible:
     id: 'reader-panel'
+- assertVisible:
+    id: 'reader-exit'
 - tapOn:
-    id: 'reader-collaborate'
+    id: 'reader-exit'
+- tapOn:
+    id: 'page-back'
+- tapOn:
+    id: 'page-back'
+- tapOn:
+    id: 'composer-input'
+- inputText: '1706.03762v7'
+- tapOn:
+    id: 'open-arxiv'
+- extendedWaitUntil:
+    visible:
+      id: 'reader-panel'
+    timeout: 45000
 - waitForAnimationToEnd
 - tapOn:
     id: 'reader-contents'
