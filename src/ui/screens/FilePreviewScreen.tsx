@@ -1,4 +1,4 @@
-import {prepareMarkdown} from '../../features/reading/library';
+import {ReaderPreview} from '../components/reading/ReaderPreview';
 import React, {useCallback, useState} from 'react';
 import {ActivityIndicator, Platform, StyleSheet, View} from 'react-native';
 import type {NativeStackScreenProps} from '@react-navigation/native-stack';
@@ -27,7 +27,6 @@ import {
   CodeBlock,
   ImagePreview,
   JsonPreview,
-  MarkdownPreview,
   PreviewModeToggle,
   YamlPreview,
 } from '../components/preview/Preview';
@@ -87,7 +86,20 @@ function copy(text: string) {
 }
 
 export function FilePreviewScreen({navigation, route}: Props) {
-  const {path} = route.params;
+  if ('revision' in route.params)
+    return (
+      <ReaderPreview navigation={navigation} revision={route.params.revision} />
+    );
+  return <LocalPreview navigation={navigation} path={route.params.path} />;
+}
+
+function LocalPreview({
+  navigation,
+  path,
+}: {
+  navigation: Props['navigation'];
+  path: string;
+}) {
   const name = baseName(path);
   const {colors, spacing} = useTheme();
   const {bottom} = useSafeAreaInsets();
@@ -134,15 +146,6 @@ export function FilePreviewScreen({navigation, route}: Props) {
       setExporting(false);
     }
   };
-
-  const openFile = useCallback(
-    (target: string) => {
-      if (target !== path) {
-        navigation.push('FilePreview', {path: target});
-      }
-    },
-    [navigation, path],
-  );
 
   const copyContent = () => {
     if (payload) copy(payload.content);
@@ -207,16 +210,6 @@ export function FilePreviewScreen({navigation, route}: Props) {
           <ImagePreview
             uri={`data:${data.mime};base64,${data.content}`}
             name={name}
-          />
-        );
-      case 'markdown':
-        return textMode ? (
-          <CodeBlock content={data.content} />
-        ) : (
-          <MarkdownPreview
-            source={path}
-            content={data.content}
-            onOpenPath={openFile}
           />
         );
       case 'json':
@@ -303,78 +296,54 @@ export function FilePreviewScreen({navigation, route}: Props) {
     );
   })();
 
+  const skillStatus = payload?.skill ? (
+    <View
+      style={{
+        backgroundColor: payload.skill.valid
+          ? colors.surfaceMuted
+          : colors.dangerSoft,
+        paddingHorizontal: spacing.lg,
+        paddingVertical: spacing.xs,
+      }}
+    >
+      <AppText
+        variant="caption"
+        tone={payload.skill.valid ? 'secondary' : 'danger'}
+      >
+        {payload.skill.valid
+          ? `Skill · ${payload.skill.message}`
+          : `Skill 格式无效：${payload.skill.message}`}
+      </AppText>
+    </View>
+  ) : null;
+  if (payload?.kind === 'markdown' && payload.content.trim() && !textMode) {
+    return (
+      <ReaderPreview
+        navigation={navigation}
+        path={path}
+        content={payload.content}
+        onActions={openActions}
+        onSource={() => setTextMode(true)}
+      >
+        {skillStatus}
+      </ReaderPreview>
+    );
+  }
   return (
     <Screen>
       <PageHeader
         title={name}
         onBack={() => navigation.goBack()}
         trailing={
-          <>
-            {payload?.kind === 'markdown' && path.startsWith('workspace/') ? (
-              <IconButton
-                name="book"
-                accessibilityLabel="进入阅读"
-                testID="read-markdown"
-                onPress={async () => {
-                  try {
-                    const {current, doc, accept} = await prepareMarkdown(
-                      path,
-                      payload.content,
-                    );
-                    const read = (revision: string) =>
-                      navigation.popTo('Chat', {revision});
-                    if (current && current.revision !== doc.revision) {
-                      showAlert('有新的阅读版本', name, [
-                        {
-                          text: '继续阅读当前版本',
-                          onPress: () => read(current.revision),
-                        },
-                        {
-                          text: '打开新版本',
-                          onPress: () =>
-                            void accept()
-                              .then(next => read(next.revision))
-                              .catch(error =>
-                                showAlert('无法进入阅读', describeError(error)),
-                              ),
-                        },
-                      ]);
-                    } else read(current?.revision ?? (await accept()).revision);
-                  } catch (error) {
-                    showAlert('无法进入阅读', describeError(error));
-                  }
-                }}
-              />
-            ) : null}
-            <IconButton
-              name="more"
-              accessibilityLabel="文件操作"
-              disabled={!payload}
-              onPress={openActions}
-            />
-          </>
+          <IconButton
+            name="more"
+            accessibilityLabel="文件操作"
+            disabled={!payload}
+            onPress={openActions}
+          />
         }
       />
-      {payload?.skill ? (
-        <View
-          style={{
-            backgroundColor: payload.skill.valid
-              ? colors.surfaceMuted
-              : colors.dangerSoft,
-            paddingHorizontal: spacing.lg,
-            paddingVertical: spacing.xs,
-          }}
-        >
-          <AppText
-            variant="caption"
-            tone={payload.skill.valid ? 'secondary' : 'danger'}
-          >
-            {payload.skill.valid
-              ? `Skill · ${payload.skill.message}`
-              : `Skill 格式无效：${payload.skill.message}`}
-          </AppText>
-        </View>
-      ) : null}
+      {skillStatus}
       {body}
       {canToggle ? (
         <PreviewModeToggle textMode={textMode} onChange={setTextMode} />

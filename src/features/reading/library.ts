@@ -6,7 +6,8 @@ import {z} from 'zod';
 import {readingStorage} from '../../adapters/data/readingStorage';
 import {documentHash} from '../../adapters/data/documentHash';
 import {arxivProvider} from '../../adapters/api/arxiv';
-import {READING, WORKSPACE_ROOT} from '../../config/appConfig';
+import {toLocalFilePath} from '../extensions/filePaths';
+import {READING} from '../../config/appConfig';
 import type {DocumentSnapshot, ReadingPosition} from '../../domain/reading';
 import {parseDocument} from './parseDocument';
 
@@ -32,7 +33,7 @@ function parseOriginal({
 }: z.infer<typeof originalSchema>): DocumentSnapshot {
   const blocks = parseDocument(
     raw,
-    source.startsWith(WORKSPACE_ROOT + '/'),
+    !!toLocalFilePath(source),
     source,
     parserVersion ?? 1,
   );
@@ -48,7 +49,7 @@ export async function loadDocument(
 ): Promise<DocumentSnapshot> {
   if (
     lastDocument?.revision === revision &&
-    !lastDocument.source.startsWith(WORKSPACE_ROOT + '/')
+    !toLocalFilePath(lastDocument.source)
   )
     return lastDocument;
   const stored = await readingStorage.get('version:' + revision);
@@ -56,7 +57,7 @@ export async function loadDocument(
   try {
     const original = originalSchema.parse(JSON.parse(stored));
     if (original.revision === revision) {
-      if (original.source.startsWith(WORKSPACE_ROOT + '/'))
+      if (toLocalFilePath(original.source))
         original.source = await currentPath(
           original.documentId ?? original.source,
           original.source,

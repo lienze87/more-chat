@@ -67,12 +67,6 @@ export function ReadingLayout({
   // 操作栏悬浮在正文上，不参与遮挡计算；正文一直延伸到面板上缘。
   const covered =
     overlay && height ? Math.min(1, (sheetHeight + gap) / height) : 0;
-  const selectionBox = reader.selectionBox;
-  const selectionTop = selectionBox
-    ? selectionBox.top > READING.selectionBar.topLimit
-      ? selectionBox.top - READING.selectionBar.topOffset
-      : Math.min(height - controlSize.touch, selectionBox.bottom + spacing.sm)
-    : spacing.xl;
   const showSelectionBar =
     !!doc && !!reader.selection && !full && !reader.sheet && !keyboardVisible;
   const scrollMode =
@@ -153,27 +147,11 @@ export function ReadingLayout({
         >
           {split ? <ReaderNavigation reader={reader} /> : null}
           <View style={split ? {flex: 1} : {height, flexShrink: 0}}>
-            <ReaderFrame
-              key={doc.revision}
-              html={reader.html}
-              send={reader.send}
-              receive={reader.receive}
+            <ReaderViewport
+              reader={reader}
+              ask={ask}
+              showSelectionBar={showSelectionBar}
             />
-            {showSelectionBar ? (
-              <View
-                pointerEvents="box-none"
-                style={{
-                  position: 'absolute',
-                  top: Math.max(spacing.xs, selectionTop),
-                  left: 0,
-                  right: 0,
-                  alignItems: 'center',
-                  zIndex: 2,
-                }}
-              >
-                <ReadingBar reader={reader} ask={ask} compact={false} />
-              </View>
-            ) : null}
           </View>
         </View>
       ) : null}
@@ -329,6 +307,51 @@ export function ReadingLayout({
             }}
             style={[{flex: 1}, webPointer]}
           />
+        </View>
+      ) : null}
+    </View>
+  );
+}
+
+export function ReaderViewport({
+  reader,
+  ask,
+  showSelectionBar,
+}: Pick<Props, 'reader' | 'ask'> & {showSelectionBar: boolean}) {
+  const {spacing, controlSize} = useTheme();
+  const [height, setHeight] = useState(0);
+  const {doc} = reader;
+  if (!doc) return null;
+  const selectionBox = reader.selectionBox;
+  const selectionTop = selectionBox
+    ? selectionBox.top > READING.selectionBar.topLimit
+      ? selectionBox.top - READING.selectionBar.topOffset
+      : Math.min(height - controlSize.touch, selectionBox.bottom + spacing.sm)
+    : spacing.xl;
+  return (
+    <View
+      style={{flex: 1}}
+      onLayout={event => setHeight(event.nativeEvent.layout.height)}
+    >
+      <ReaderFrame
+        key={doc.revision}
+        html={reader.html}
+        send={reader.send}
+        receive={reader.receive}
+      />
+      {showSelectionBar ? (
+        <View
+          pointerEvents="box-none"
+          style={{
+            position: 'absolute',
+            top: Math.max(spacing.xs, selectionTop),
+            left: 0,
+            right: 0,
+            alignItems: 'center',
+            zIndex: 2,
+          }}
+        >
+          <ReadingBar reader={reader} ask={ask} compact={false} />
         </View>
       ) : null}
     </View>

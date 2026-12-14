@@ -1,3 +1,4 @@
+import {moveLocalSource} from '../../src/features/reading/localSources';
 import type {Skill} from '../../src/domain/skills/types';
 import {listSkillPaths} from '../../src/adapters/files/skillFiles';
 import {
@@ -18,6 +19,10 @@ jest.mock('../../src/adapters/files/fileStorage', () => ({
 
 jest.mock('../../src/adapters/files/skillFiles', () => ({
   listSkillPaths: jest.fn(),
+}));
+
+jest.mock('../../src/features/reading/localSources', () => ({
+  moveLocalSource: jest.fn(),
 }));
 
 const skills: Skill[] = [
@@ -67,7 +72,12 @@ describe('createWorkspacePort', () => {
     );
     expect(onSkillChanged).toHaveBeenCalledTimes(1);
 
+    expect(moveLocalSource).toHaveBeenCalledWith(
+      'skills/alpha/refs/a.md',
+      'skills/alpha/refs/b.md',
+    );
     await port.remove('skills/beta/SKILL.md');
+    expect(moveLocalSource).toHaveBeenCalledWith('skills/beta/SKILL.md');
     expect(onSkillChanged).toHaveBeenCalledTimes(2);
   });
 

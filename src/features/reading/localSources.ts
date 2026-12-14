@@ -1,7 +1,7 @@
 import {z} from 'zod';
 import {readingStorage} from '../../adapters/data/readingStorage';
 
-import {WORKSPACE_ROOT} from '../../config/appConfig';
+import {toLocalFilePath} from '../extensions/filePaths';
 
 const key = 'localSources';
 const schema = z.record(
@@ -45,7 +45,7 @@ export async function publishLocal(
 }
 // 旧路径设为空，防止重用文件名时重新拾取旧版 source: 指针。
 export async function moveLocalSource(from: string, to?: string) {
-  if (!from.startsWith(WORKSPACE_ROOT + '/')) return;
+  if (!toLocalFilePath(from)) return;
   const [previous, target] = await Promise.all([
     legacy(from),
     to ? legacy(to) : null,

@@ -19,6 +19,11 @@ tags:
     visible:
       id: 'reader-contents'
     timeout: 45000
+- assertNotVisible:
+    id: 'reader-panel'
+- tapOn:
+    id: 'reader-collaborate'
+- waitForAnimationToEnd
 - tapOn:
     id: 'reader-contents'
 - assertVisible: '文章目录'

@@ -1,3 +1,6 @@
+import {useIsFocused} from '@react-navigation/native';
+import {previewKind} from '../../features/files/fileKinds';
+import {openMarkdown} from './openMarkdown';
 import {readLocalImage} from '../../features/extensions/appFiles';
 import {openExternalUrl} from '../../adapters/platform/linking';
 import {toLocalFilePath} from '../../features/extensions/filePaths';
@@ -52,21 +55,35 @@ type Session = {
   doc: DocumentSnapshot;
   initial: ReadingPosition;
   target?: number;
-  conversationId: string;
+  conversationId?: string;
 };
 
+type ReaderOptions =
+  | {
+      mode: 'preview';
+      session: Pick<Session, 'doc' | 'initial'>;
+    }
+  | {
+      mode: 'collaboration';
+      conversationId?: string;
+      conversations: Conversation[];
+      showDiscussion: (id: string, index: number) => void;
+    };
+
 export function useReader(
-  conversationId: string | undefined,
-  conversations: Conversation[],
-  showDiscussion: (id: string, index: number) => void,
-  openFile: (path: string) => void,
+  options: ReaderOptions,
+  previewFile: (path: string) => void,
 ) {
+  const focused = useIsFocused();
+  const preview = options.mode === 'preview';
+  const conversationId = preview ? undefined : options.conversationId;
   const {colors} = useTheme();
   const settings = useSettingsStore(state => state.settings);
   const noteMode = settings.readerNoteMode;
   const showImages = settings.readerShowImages;
   const showDiscussions = settings.readerShowDiscussions;
-  const [session, setSession] = useState<Session>();
+  const [active, setSession] = useState<Session>();
+  const session: Session | undefined = preview ? options.session : active;
   const [compact, setCompact] = useState(false);
   const [panel, setPanelState] = useState<Panel>('closed');
   const [markColor, setMarkColor] = useState<MarkColor>('yellow');
@@ -102,7 +119,7 @@ export function useReader(
     setPanelState(next);
   }, []);
   const wide = useWindowDimensions().width >= READING.wideWidth;
-  const position = useRef(beginning);
+  const position = useRef<ReadingPosition>(session?.initial ?? beginning);
   const send = useRef<(message: string) => void>(() => {});
   const generation = useRef(0);
   const doc =
@@ -146,8 +163,9 @@ export function useReader(
       );
   }, [doc, ready, highlights, noteMode]);
   const html = useMemo(
-    () => (session ? readerHtml(session.doc, colors, session.initial) : ''),
-    [session, colors],
+    () =>
+      session ? readerHtml(session.doc, colors, session.initial, !preview) : '',
+    [session, colors, preview],
   );
   const post = useCallback(
     (data: object) =>
@@ -172,7 +190,7 @@ export function useReader(
     [conversationId],
   );
   useEffect(() => {
-    if (!doc) return;
+    if (!doc || !focused || preview) return;
     const subscription = BackHandler.addEventListener(
       'hardwareBackPress',
       () => {
@@ -183,10 +201,11 @@ export function useReader(
       },
     );
     return () => subscription.remove();
-  }, [doc, panel, side, close, setPanel]);
+  }, [doc, panel, side, close, setPanel, focused, preview]);
 
+  const conversations = preview ? undefined : options.conversations;
   const discussions = useMemo(
-    () => discussionIndex(conversations, doc, selection),
+    () => discussionIndex(conversations ?? [], doc, selection),
     [conversations, doc, selection],
   );
   const discussionSummary = useMemo(
@@ -210,11 +229,18 @@ export function useReader(
   const timer = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
   useEffect(() => {
     if (!doc) return;
+    position.current = session?.initial ?? beginning;
     return () => {
       clearTimeout(timer.current);
       void savePosition(doc.revision, position.current).catch(() => {});
     };
-  }, [doc]);
+  }, [doc, session?.initial]);
+
+  function openFile(path: string) {
+    if (!preview && previewKind(path) === 'markdown') {
+      void open(() => openMarkdown(path));
+    } else previewFile(path);
+  }
 
   function receive(data: string) {
     if (!doc) return;
@@ -286,7 +312,7 @@ export function useReader(
       const item = marks.find(
         mark => mark.id === (event.original ?? event.ask),
       );
-      if (!item) return;
+      if (!item || (preview && event.ask)) return;
       if (event.ask) {
         setSelection(item.range);
         setPanel('half');
@@ -295,7 +321,7 @@ export function useReader(
       }
     } else if (Array.isArray(event.marks)) {
       setSheet({ids: event.marks});
-    } else if (event.discussion !== undefined) {
+    } else if (!preview && event.discussion !== undefined) {
       const indexes = discussions.get(event.discussion) ?? [];
       const reveal = ({id, index}: (typeof indexes)[number]) => {
         if (id !== conversationId) {
@@ -303,7 +329,7 @@ export function useReader(
           setSelection();
         }
         setPanel('half');
-        showDiscussion(id, index);
+        options.showDiscussion(id, index);
       };
       if (indexes.length === 1 && indexes[0].id === conversationId)
         reveal(indexes[0]);
@@ -392,6 +418,9 @@ export function useReader(
   }
 
   return {
+    preview,
+    openFile,
+    saveProgress: () => doc && savePosition(doc.revision, position.current),
     doc,
     html,
     receive,

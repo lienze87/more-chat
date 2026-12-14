@@ -68,17 +68,19 @@ export function ReadingBar({
         disabled={busy}
         onPress={() => reader.mark('note')}
       />
-      <Button
-        disabled={!ask}
-        label="翻译"
-        accessibilityLabel={
-          ask ? '发送请求：翻译选文' : '翻译暂不可用，正在处理请求'
-        }
-        variant="plain"
-        size="sm"
-        testID="reader-翻译"
-        onPress={() => ask?.('翻译这段选文。')}
-      />
+      {!reader.preview ? (
+        <Button
+          disabled={!ask}
+          label="翻译"
+          accessibilityLabel={
+            ask ? '发送请求：翻译选文' : '翻译暂不可用，正在处理请求'
+          }
+          variant="plain"
+          size="sm"
+          testID="reader-翻译"
+          onPress={() => ask?.('翻译这段选文。')}
+        />
+      ) : null}
     </View>
   );
 }

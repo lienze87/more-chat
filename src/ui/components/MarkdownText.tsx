@@ -26,7 +26,6 @@ import {useTheme} from '../theme/ThemeProvider';
 import type {Theme} from '../theme/tokens';
 
 interface MarkdownTextProps {
-  source?: string;
   content: string;
   references?: Map<string, {label: string; jump: () => void}>;
   annotations?: CitationAnnotation[];
@@ -101,10 +100,9 @@ const createRules = (
   citationColor: string,
   onOpenPath?: (path: string) => void,
   references?: Map<string, {label: string; jump: () => void}>,
-  source?: string,
 ): RenderRules => ({
   image: (node, children, parents, styles, ...args) => {
-    const path = localFilePathFromHref(node.attributes.src, source);
+    const path = localFilePathFromHref(node.attributes.src);
     if (path)
       return (
         <LocalImage
@@ -121,9 +119,7 @@ const createRules = (
   code_block: scrollCode(renderRules.code_block!),
   fence: scrollCode(renderRules.fence!),
   code_inline: (node, children, parents, styles) => {
-    const path = onOpenPath
-      ? toLocalFileLink(node.content ?? '', source)
-      : null;
+    const path = onOpenPath ? toLocalFileLink(node.content ?? '') : null;
     if (path && onOpenPath) {
       return (
         <Text
@@ -191,8 +187,7 @@ const createRules = (
         </Text>
       );
     }
-    const path =
-      onOpenPath && href ? localFilePathFromHref(href, source) : null;
+    const path = onOpenPath && href ? localFilePathFromHref(href) : null;
     if (path && onOpenPath) {
       return (
         <Text
@@ -230,7 +225,7 @@ const createRules = (
   },
   blocklink: (node, children, parents, styles) =>
     renderRules.blocklink!(node, children, parents, styles, (href: string) => {
-      const path = onOpenPath ? localFilePathFromHref(href, source) : null;
+      const path = onOpenPath ? localFilePathFromHref(href) : null;
       if (path && onOpenPath) {
         onOpenPath(path);
       } else if (isExternalHref(href)) {
@@ -243,7 +238,6 @@ const createRules = (
 export const MarkdownText = memo(function MarkdownText({
   content,
   annotations,
-  source,
   references,
   onOpenPath,
 }: MarkdownTextProps) {
@@ -259,8 +253,8 @@ export const MarkdownText = memo(function MarkdownText({
   const markdownStyles = useMemo(() => createStyles(theme), [theme]);
 
   const rules = useMemo(
-    () => createRules(theme.colors.citation, onOpenPath, references, source),
-    [theme.colors.citation, onOpenPath, references, source],
+    () => createRules(theme.colors.citation, onOpenPath, references),
+    [theme.colors.citation, onOpenPath, references],
   );
 
   return (
