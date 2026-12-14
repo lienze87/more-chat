@@ -7,6 +7,8 @@ async function importPaper(page: Page) {
   await page.getByTestId('library-import').click();
   await page.getByPlaceholder('论文链接或编号').fill('1706.03762v7');
   await page.getByText('打开', {exact: true}).click();
+  await page.getByTestId('reader-collaborate').click();
+  await expect(page.getByTestId('reader-preview-page')).toHaveCount(0);
 }
 
 async function configureReader(page: Page, testID: string) {
@@ -24,6 +26,8 @@ async function reopenPaper(page: Page) {
   await page.getByTestId('drawer-files').click();
   await page.getByTestId('files-library').click();
   await page.getByTestId('paper-1706.03762v7').click();
+  await page.getByTestId('reader-collaborate').click();
+  await expect(page.getByTestId('reader-preview-page')).toHaveCount(0);
   await expect(page.getByTestId('reader-marks')).toBeVisible();
 }
 
@@ -42,6 +46,8 @@ test('跨段批注、重叠选文、离线重开与编辑删除', async ({page})
     await page.getByTestId('drawer-files').click();
     await page.getByTestId('files-library').click();
     await page.getByText('Paper', {exact: true}).click();
+    await page.getByTestId('reader-collaborate').click();
+    await expect(page.getByTestId('reader-preview-page')).toHaveCount(0);
     await expect(page.getByTestId('reader-marks')).toBeVisible();
   }
   await importPaper(page);

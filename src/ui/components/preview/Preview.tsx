@@ -14,7 +14,6 @@ import {AppText} from '../../primitives/AppText';
 import {Icon} from '../../primitives/Icon';
 import {webPointer} from '../../primitives/interaction';
 import {useTheme} from '../../theme/ThemeProvider';
-import {MarkdownText} from '../MarkdownText';
 
 /** 给滚动内容预留的底部空间：让最后几行能滚到悬浮按钮上方。 */
 export const PREVIEW_CONTENT_BOTTOM_SPACE = 88;
@@ -105,22 +104,6 @@ export function ImagePreview({uri, name}: {uri: string; name: string}) {
         />
       )}
     </View>
-  );
-}
-
-export function MarkdownPreview({
-  source,
-  content,
-  onOpenPath,
-}: {
-  content: string;
-  source?: string;
-  onOpenPath?: (path: string) => void;
-}) {
-  return (
-    <PreviewScrollView background="surface">
-      <MarkdownText source={source} content={content} onOpenPath={onOpenPath} />
-    </PreviewScrollView>
   );
 }
 

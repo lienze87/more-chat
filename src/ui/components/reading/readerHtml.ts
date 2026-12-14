@@ -6,6 +6,7 @@ export function readerHtml(
   doc: DocumentSnapshot,
   colors: ThemeColors,
   position: ReadingPosition,
+  collaborative: boolean,
 ) {
   const payload = JSON.stringify(doc.blocks).replace(/</g, '\\u003c');
   return `<!doctype html><html><head>
@@ -230,10 +231,11 @@ function inlineNote(item){
   });
   toggle.className='toggle';
   const original=noteButton('查看原文',()=>emit({original:item.id}));
-  const ask=noteButton('追问',()=>emit({ask:item.id}));
   const more=noteButton('•••',()=>emit({marks:[item.id]}));
   more.setAttribute('aria-label','管理批注');
-  header.append(toggle,original,ask,more);
+  header.append(toggle,original);
+  if(${collaborative}) header.append(noteButton('追问',()=>emit({ask:item.id})));
+  header.append(more);
   note.append(header,body);
   return {note,body,expand};
 }

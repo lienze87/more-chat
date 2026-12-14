@@ -213,7 +213,7 @@ export function FilesScreen({navigation, route}: Props) {
   const read = useCallback(
     (revision: string) => {
       Keyboard.dismiss();
-      navigation.popTo('Chat', {revision});
+      navigation.push('FilePreview', {revision});
     },
     [navigation],
   );

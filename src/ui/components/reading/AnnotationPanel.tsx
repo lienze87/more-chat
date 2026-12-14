@@ -341,18 +341,20 @@ export function AnnotationPanel({reader}: {reader: Reader}) {
                             }
                           />
                         ) : null}
-                        <Button
-                          label="追问"
-                          size="sm"
-                          variant="plain"
-                          testID="annotation-discuss"
-                          onPress={() => {
-                            setRemoving(undefined);
-                            reader.setSelection(item.range);
-                            reader.setPanel('half');
-                            close();
-                          }}
-                        />
+                        {!reader.preview ? (
+                          <Button
+                            label="追问"
+                            size="sm"
+                            variant="plain"
+                            testID="annotation-discuss"
+                            onPress={() => {
+                              setRemoving(undefined);
+                              reader.setSelection(item.range);
+                              reader.setPanel('half');
+                              close();
+                            }}
+                          />
+                        ) : null}
                         <Button
                           label="编辑"
                           size="sm"

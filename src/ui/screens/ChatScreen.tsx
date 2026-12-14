@@ -113,14 +113,17 @@ export function ChatScreen({navigation, route}: Props) {
 
   const conversations = useChatStore(state => state.conversations);
   const reader = useReader(
-    conversation?.id,
-    conversations,
-    (id, index) => {
-      if (id !== conversation?.id) setActiveId(id);
-      beginUserScroll();
-      requestAnimationFrame(() =>
-        listRef.current?.scrollToIndex({index, animated: false}),
-      );
+    {
+      mode: 'collaboration',
+      conversationId: conversation?.id,
+      conversations,
+      showDiscussion: (id, index) => {
+        if (id !== conversation?.id) setActiveId(id);
+        beginUserScroll();
+        requestAnimationFrame(() =>
+          listRef.current?.scrollToIndex({index, animated: false}),
+        );
+      },
     },
     openFile,
   );
@@ -577,7 +580,7 @@ export function ChatScreen({navigation, route}: Props) {
                         onRegenerate={() =>
                           retryReply(item.id, item.status === 'error')
                         }
-                        onOpenFile={openFile}
+                        onOpenFile={reader.openFile}
                       />
                       <AnnotationSummary
                         message={item}

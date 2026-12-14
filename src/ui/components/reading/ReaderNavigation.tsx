@@ -61,34 +61,10 @@ export function ReaderNavigation({
 }: {
   reader: ReturnType<typeof useReader>;
 }) {
-  const {spacing, iconSize} = useTheme();
+  const {spacing} = useTheme();
   const {doc, wide, ready} = reader;
   if (!doc) return null;
-  const actions = (
-    <View style={{flexDirection: 'row', alignItems: 'center', gap: spacing.sm}}>
-      <IconButton
-        name="annotations"
-        accessibilityLabel="查看标注"
-        testID="reader-marks"
-        tone="primary"
-        disabled={!ready}
-        onPress={() => {
-          Keyboard.dismiss();
-          reader.setSheet({});
-        }}
-        iconSize={iconSize.lg}
-      />
-      <IconButton
-        name="contents"
-        accessibilityLabel="文章目录"
-        tone="primary"
-        disabled={!ready}
-        testID={ready ? 'reader-contents' : undefined}
-        onPress={reader.openContents}
-        iconSize={iconSize.lg}
-      />
-    </View>
-  );
+  const actions = <ReaderActions reader={reader} />;
   if (wide)
     return (
       <PageHeader title={doc.title} onBack={reader.close} trailing={actions} />
@@ -129,6 +105,40 @@ export function ReaderNavigation({
           onPress={reader.openContents}
         />
       </View>
+    </View>
+  );
+}
+
+export function ReaderActions({
+  reader,
+}: {
+  reader: ReturnType<typeof useReader>;
+}) {
+  const {spacing, iconSize} = useTheme();
+  const {ready} = reader;
+  return (
+    <View style={{flexDirection: 'row', alignItems: 'center', gap: spacing.sm}}>
+      <IconButton
+        name="annotations"
+        accessibilityLabel="查看标注"
+        testID="reader-marks"
+        tone="primary"
+        disabled={!ready}
+        onPress={() => {
+          Keyboard.dismiss();
+          reader.setSheet({});
+        }}
+        iconSize={iconSize.lg}
+      />
+      <IconButton
+        name="contents"
+        accessibilityLabel="文章目录"
+        tone="primary"
+        disabled={!ready}
+        testID={ready ? 'reader-contents' : undefined}
+        onPress={reader.openContents}
+        iconSize={iconSize.lg}
+      />
     </View>
   );
 }

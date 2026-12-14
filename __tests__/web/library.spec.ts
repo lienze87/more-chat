@@ -31,8 +31,8 @@ test('资料库支持导入、搜索、重复链接去重及无网络续读', as
     await page.getByPlaceholder('论文链接或编号').fill(url);
     await page.getByText('打开', {exact: true}).click();
     await expect(page.getByTestId('reader-contents')).toBeVisible();
-    await page.getByTestId('page-back').click();
-    await openLibrary(page);
+    await expect(page.getByTestId('reader-panel')).toHaveCount(0);
+    await page.getByTestId('page-back').last().click();
     await expect(page.getByTestId('paper-1706.03762v7')).toBeVisible();
   }
   await page.getByTestId('page-back').click();
@@ -151,6 +151,9 @@ test('资料库置顶当前会话最近阅读的一篇，搜索时不重复展�
     await page.getByPlaceholder('论文链接或编号').fill(id);
     await page.getByText('打开', {exact: true}).click();
     await expect(page.getByTestId('reader-contents')).toBeVisible();
+
+    await page.getByTestId('reader-collaborate').click();
+    await expect(page.getByTestId('reader-preview-page')).toHaveCount(0);
     await page.getByTestId('page-back').click();
     await openLibrary(page);
   }

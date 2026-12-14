@@ -848,3 +848,18 @@ it('旧版路径指针在改名后仍能按原始代码偏移回放', async () =
   await candidate.accept();
   expect((await loadDocument('legacy')).blocks[0].text).toBe('abc');
 });
+
+it('技能目录里的 Markdown 使用阅读器解析，移动和删除后同步更新阅读来源', async () => {
+  const port = createWorkspacePort();
+  const from = 'skills/demo/guide.md';
+  const to = 'skills/demo/notes.md';
+  const raw = '# 指南\n\n正文';
+  await port.write(from, raw);
+  const doc = await (await prepareMarkdown(from, raw)).accept();
+  expect(doc.title).toBe('指南');
+  await port.rename(from, to, false);
+  expect((await loadDocument(doc.revision)).source).toBe(to);
+  expect((await prepareMarkdown(to, raw)).current?.revision).toBe(doc.revision);
+  await port.remove(to);
+  expect((await prepareMarkdown(to, raw)).current).toBeUndefined();
+});
