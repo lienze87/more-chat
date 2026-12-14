@@ -11,11 +11,8 @@ async function configureReader(page: Page, testID: string) {
 }
 
 async function reopenPaper(page: Page) {
-  await page.getByTestId('open-drawer').click();
-  await page.getByTestId('drawer-files').click();
-  await page.getByTestId('files-library').click();
-  await page.getByTestId('paper-1706.03762v7').click();
-  await page.getByTestId('reader-collaborate').click();
+  await page.getByTestId('composer-input').fill('1706.03762v7');
+  await page.getByTestId('open-arxiv').click();
   await expect(page.getByTestId('reader-preview-page')).toHaveCount(0);
   await expect(page.getByTestId('reader-contents')).toBeVisible();
 }
@@ -79,13 +76,8 @@ test('跨章节选文提问、引用跳转和恢复阅读', async ({page}) => {
   await page.getByLabel('保存 API Key').click();
   await page.getByTestId('page-back').last().click();
   await page.getByTestId('page-back').click();
-  await page.getByTestId('open-drawer').click();
-  await page.getByTestId('drawer-files').click();
-  await page.getByTestId('files-library').click();
-  await page.getByTestId('library-import').click();
-  await page.getByPlaceholder('论文链接或编号').fill('1706.03762v7');
-  await page.getByText('打开', {exact: true}).click();
-  await page.getByTestId('reader-collaborate').click();
+  await page.getByTestId('composer-input').fill('1706.03762v7');
+  await page.getByTestId('open-arxiv').click();
   await expect(page.getByTestId('reader-preview-page')).toHaveCount(0);
   const frame = page.frameLocator('iframe[title="阅读正文"]');
   const paragraph = frame.getByText('What is attention?');
