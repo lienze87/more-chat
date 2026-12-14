@@ -210,3 +210,26 @@ test('选文工具条浮在选文上方，取消选中后消失', async ({page, 
   await frame.locator('p').nth(1).click();
   await expect(bar).toHaveCount(0);
 });
+
+test('无标题文档在目录里以文档标题作为唯一条目', async ({page}) => {
+  await page.setViewportSize({width: 390, height: 844});
+  await page.route('https://arxiv.org/html/**', route =>
+    route.fulfill({
+      contentType: 'text/html',
+      headers: {'access-control-allow-origin': '*'},
+      body: '<article><p>Alpha</p><p>Beta</p></article>',
+    }),
+  );
+  await page.goto('/');
+  await page.getByTestId('open-drawer').click();
+  await page.getByTestId('drawer-files').click();
+  await page.getByTestId('files-library').click();
+  await page.getByTestId('library-import').click();
+  await page.getByPlaceholder('论文链接或编号').fill('1706.03762v7');
+  await page.getByText('打开', {exact: true}).click();
+
+  await page.getByTestId('reader-contents').click();
+  const row = page.getByTestId('reader-contents-item');
+  await expect(row).toHaveCount(1);
+  await expect(row).not.toHaveText('');
+});

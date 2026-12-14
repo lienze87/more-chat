@@ -91,11 +91,10 @@ export const ICONS = {
 - [ReadingLayout](../src/ui/components/reading/ReadingLayout.tsx) 负责正文和对话的布局。窄屏对话覆盖在固定尺寸的正文视口上，只按面板高度扣除遮挡范围；悬浮操作栏不参与裁剪，正文延伸到面板上缘。全屏对话时，正文从触摸和读屏导航中隐藏。
 - 窄屏面板收起时保留一条常驻输入栏，点它展开半屏并聚焦输入。面板顶部用外阴影与正文分隔。宽屏默认左右并排，右栏是当前对话。
 - [ReadingBar](../src/ui/components/reading/ReadingBar.tsx) 中的摘录紧邻输入框。选文后的紧凑工具条浮在选文上方，只显示复制、标注和翻译；标注打开编辑页，空文字保存为高亮。原生 WebView 的选中菜单通过 `menuItems={[]}` 抑制，Web 端保留系统菜单。
-- [阅读导航](../src/ui/components/reading/ReaderNavigation.tsx) 的目录按钮打开 [ReaderContents](../src/ui/components/reading/ReaderContents.tsx) 独立页面，完整列出当前版本的章节和章节总结；返回或点章节后回到阅读，正文位置不变。没有标题的文档以文档标题作为唯一条目。阅读页只保留标注和目录入口，设置和文件管理从侧边栏进入。
+- [阅读导航](../src/ui/components/reading/ReaderNavigation.tsx) 的目录按钮打开 [ReaderContents](../src/ui/components/reading/ReaderContents.tsx) 独立页面，完整列出当前版本的章节；返回时保留正文位置，点章节跳转到对应位置。没有标题的文档以文档标题作为唯一条目。阅读页只保留标注和目录入口，设置和文件管理从侧边栏进入。
 - 窄屏底部只保留关闭、标注和目录三个白底圆钮：关闭靠左，标注和目录靠右；图标 16（宽屏顶栏 20），32 的圆钮承载白底、边框和阴影，触控区域保持 48。
-- 目录页只保留「整体总结」入口，点击后在弹窗中展示预览、进度和失败后的重试；章节下方只展示总结结果和展开/收起。
-- [readerHtml](../src/ui/components/reading/readerHtml.ts) 在正文中渲染 MathML。高亮边界不能拆开行内公式，选区偏移按原文文本计算。讨论用正文左缘的圆点 + 条数表示，绝对定位、不参与正文流；批注与操作按钮不计入正文，章节总结不在正文渲染。
-- 标注页、目录页和 AI 修改标注确认页共用 [ReaderSidePage](../src/ui/components/reading/ReaderSidePage.tsx)：从右侧滑入、顶部固定返回键；目录页的总结弹窗使用 `DialogSurface`，Android 返回键先关弹窗再关页面。
+- [readerHtml](../src/ui/components/reading/readerHtml.ts) 在正文中渲染 MathML。高亮边界不能拆开行内公式，选区偏移按原文文本计算。讨论用正文左缘的圆点 + 条数表示，绝对定位、不参与正文流；批注与操作按钮不计入正文。
+- 标注页、目录页和 AI 修改标注确认页共用 [ReaderSidePage](../src/ui/components/reading/ReaderSidePage.tsx)：从右侧滑入、顶部固定返回键。
 
 ## 导航和设置
 

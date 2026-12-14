@@ -15,14 +15,6 @@ export const STORAGE_KEYS = {
 export const TOAST_DURATION_MS = 2_000;
 
 export const READING = {
-  analysis: {
-    shardSize: 32,
-    summaryChars: 12000,
-    resultChars: 3000,
-    retries: 2,
-    retryDelayMs: 1500,
-    promptVersion: 1,
-  },
   maxNoteChars: 2000,
   maxAnnotationWrites: 32,
   annotationPageSize: 20,

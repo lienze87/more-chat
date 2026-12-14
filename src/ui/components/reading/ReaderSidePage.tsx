@@ -6,20 +6,16 @@ import {SidePage} from '../../primitives/SidePage';
 export function ReaderSidePage({
   title,
   onClose,
-  onRequestClose,
-  trailing,
   children,
 }: {
   title: string;
   onClose: () => void;
-  onRequestClose?: () => void;
-  trailing?: React.ReactNode;
   children: React.ReactNode;
 }) {
   return (
-    <SidePage onClose={onClose} onRequestClose={onRequestClose}>
+    <SidePage onClose={onClose}>
       <Screen edges={['top', 'bottom']} background="surface">
-        <PageHeader title={title} onBack={onClose} trailing={trailing} />
+        <PageHeader title={title} onBack={onClose} />
         {children}
       </Screen>
     </SidePage>
