@@ -8,14 +8,12 @@ import {
 } from '../../domain/annotations';
 import type {ReadingContext, DocumentSnapshot} from '../../domain/reading';
 import type {ClientToolContext} from '../extensions/toolDefinitions';
-import {loadContent} from './content';
 import {loadDocument} from './library';
 import {confirmChange, loadMarks, saveMark} from './annotations';
 import type {DocumentAccess} from './download';
 
 const parameters = z.strictObject({
   op: z.enum([
-    'contents',
     'highlight',
     'annotate',
     'annotations',
@@ -87,7 +85,7 @@ export function readerTool(
   let writes = 0;
   return {
     description:
-      '在已关联文档上标注。highlight 高亮，annotate 写批注。使用本轮 document 返回的 ref 和该块内唯一的原文 quote，省略 quote 标整块，省略 ref 使用用户选文。annotations 分页查询，可按 author、kind、color、group_id 过滤。update/remove 指定 id 和 version，undo 按 group_id 撤销本对话的 AI 标注。多文档时指定 revision_id。用中文讨论、写批注。用 contents 分页查询已有章节总结。章节总结由用户在文章目录中发起。',
+      '在已关联文档上标注。highlight 高亮，annotate 写批注。使用本轮 document 返回的 ref 和该块内唯一的原文 quote，省略 quote 标整块，省略 ref 使用用户选文。annotations 分页查询，可按 author、kind、color、group_id 过滤。update/remove 指定 id 和 version，undo 按 group_id 撤销本对话的 AI 标注。多文档时指定 revision_id。用中文讨论、写批注。',
     parameters,
     programmatic: true,
     async execute(
@@ -113,35 +111,6 @@ export function readerTool(
         (target && target.revision !== revision)
       )
         throw new Error('请指定已关联的文档版本。');
-      if (input.op === 'contents') {
-        const {items} = await loadContent(revision);
-        const start = input.cursor ?? 0;
-        const list = Object.values(items)
-          .filter(
-            item =>
-              !target ||
-              (item.range.first <= target.index &&
-                item.range.last >= target.index),
-          )
-          .sort((a, b) => a.range.first - b.range.first);
-        const contents = [];
-        let chars = 0;
-        for (const item of list.slice(
-          start,
-          start + READING.annotationPageSize,
-        )) {
-          if (chars + item.text.length > READING.pageChars) break;
-          contents.push({kind: item.kind, range: item.range, text: item.text});
-          chars += item.text.length;
-        }
-        const end = start + contents.length;
-        return {
-          text: JSON.stringify({
-            contents,
-            next_cursor: end < list.length ? end : null,
-          }),
-        };
-      }
       if (input.op === 'annotations') {
         const items = (await loadMarks(revision)).filter(
           item =>

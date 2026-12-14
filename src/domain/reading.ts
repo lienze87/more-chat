@@ -8,7 +8,6 @@ export const rangeSchema = z.object({
   end: index,
 });
 
-export const analysisKind = z.enum(['summary']);
 export const readingSchema = z.object({
   source: z.string(),
   title: z.string(),
