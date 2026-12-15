@@ -1,4 +1,6 @@
 import {readLocalImage} from '../../features/extensions/appFiles';
+import {indexMarkdown, previewMarkdown, stableBoundary} from './streamMarkdown';
+import {fadingText, useStreamText} from './StreamText';
 import {Formula} from './Formula';
 import {markdown as markdownItInstance} from '../../features/reading/math';
 import React, {memo, useMemo} from 'react';
@@ -27,6 +29,8 @@ import type {Theme} from '../theme/tokens';
 
 interface MarkdownTextProps {
   content: string;
+  streaming?: boolean;
+  finish?: boolean;
   references?: Map<string, {label: string; jump: () => void}>;
   annotations?: CitationAnnotation[];
   /** 文件内可打开同目录链接，对话中需提供完整应用内路径。 */
@@ -40,17 +44,72 @@ const MarkdownAst = Markdown as React.ComponentType<
 const parseAst = parser as unknown as (
   source: string,
   render: (nodes: ASTNode[]) => ASTNode[],
-  markdownIt: typeof markdownItInstance,
+  markdownIt: Pick<typeof markdownItInstance, 'parse'>,
 ) => ASTNode[];
 
-function assignNodeKeys(nodes: ASTNode[]): ASTNode[] {
+function assignNodeKeys(nodes: ASTNode[], offset = 0): ASTNode[] {
   for (const [index, node] of nodes.entries()) {
     // Keys are scoped to siblings. Appending text keeps preceding native views mounted.
-    node.key = `${node.type}-${index}`;
+    node.key = `${node.type}-${offset + index}`;
     assignNodeKeys(node.children);
   }
   return nodes;
 }
+
+function createStreamParser() {
+  let prefix = '';
+  let cached: ASTNode[] = [];
+  return (source: string, streaming: boolean) => {
+    // 后置链接定义会改变前文的解析结果。
+    const reusable = !source.includes(']:') && !source.includes('\r');
+    if (!reusable || !source.startsWith(prefix)) {
+      prefix = '';
+      cached = [];
+    }
+    const tail = source.slice(prefix.length);
+    const preview = streaming ? previewMarkdown(tail) : tail;
+    const starts: number[] = [];
+    const nodes = parseAst(
+      preview,
+      items => assignNodeKeys(items, cached.length),
+      {
+        parse(text, env) {
+          const tokens = markdownItInstance.parse(text, env);
+          for (const token of tokens) {
+            if (token.level === 0 && token.map && token.nesting !== -1)
+              starts.push(token.map[0]);
+          }
+          return tokens;
+        },
+      },
+    );
+    const all = cached.concat(nodes);
+    if (streaming && reusable && starts.length === nodes.length) {
+      const count = stableBoundary(preview, starts);
+      if (count) {
+        prefix += tail.split('\n', starts[count]).join('\n') + '\n';
+        cached = all.slice(0, cached.length + count);
+      }
+    }
+    return all;
+  };
+}
+
+const MarkdownBlock = memo(function MarkdownBlock({
+  node,
+  rules,
+  styles,
+}: {
+  node: ASTNode;
+  rules: RenderRules;
+  styles: ReturnType<typeof createStyles>;
+}) {
+  return (
+    <MarkdownAst style={styles} rules={rules} markdownit={markdownItInstance}>
+      {[node]}
+    </MarkdownAst>
+  );
+});
 
 const isExternalHref = (href: string) =>
   /^(?:[a-z][a-z0-9+.-]*:|\/\/)/i.test(href);
@@ -235,8 +294,19 @@ const createRules = (
     }),
 });
 
+function useOpenPath(onOpenPath: MarkdownTextProps['onOpenPath']) {
+  // 阅读器回调会随会话更新，已缓存块点击时仍需使用最新的回调。
+  const openPath = React.useRef(onOpenPath);
+  React.useLayoutEffect(() => {
+    openPath.current = onOpenPath;
+  }, [onOpenPath]);
+  return React.useCallback((path: string) => openPath.current?.(path), []);
+}
+
 export const MarkdownText = memo(function MarkdownText({
   content,
+  streaming = false,
+  finish = false,
   annotations,
   references,
   onOpenPath,
@@ -246,16 +316,96 @@ export const MarkdownText = memo(function MarkdownText({
     () => buildCitedMarkdown(content, annotations),
     [content, annotations],
   );
+  const parseStream = useMemo(() => createStreamParser(), []);
+  const live = streaming || finish;
   const nodes = useMemo(
-    () => parseAst(markdown, assignNodeKeys, markdownItInstance),
-    [markdown],
+    () =>
+      live
+        ? parseStream(markdown, streaming)
+        : parseAst(markdown, assignNodeKeys, markdownItInstance),
+    [markdown, streaming, live, parseStream],
   );
   const markdownStyles = useMemo(() => createStyles(theme), [theme]);
 
-  const rules = useMemo(
-    () => createRules(theme.colors.citation, onOpenPath, references),
-    [theme.colors.citation, onOpenPath, references],
+  const plan = useMemo(
+    () => (live ? indexMarkdown(nodes) : undefined),
+    [nodes, live],
   );
+  const frame = useStreamText(
+    plan?.text ?? '',
+    streaming,
+    finish,
+    plan?.byLetter,
+  );
+  const handleOpen = useOpenPath(onOpenPath);
+  const canOpen = Boolean(onOpenPath);
+  const links = references?.size ? references : undefined;
+  const rules = useMemo(
+    () =>
+      createRules(
+        theme.colors.citation,
+        canOpen ? handleOpen : undefined,
+        links,
+      ),
+    [theme.colors.citation, canOpen, handleOpen, links],
+  );
+  const activeRules = useMemo(() => {
+    const base = {...rules};
+    if (plan && frame) {
+      base.text = (node, children, parents, styles, inherited) => {
+        const offset = plan.offsets.get(node)!;
+        const text = node.content.slice(0, frame.end - offset);
+        return (
+          <Text key={node.key} style={[inherited, styles.text]}>
+            {fadingText(
+              text,
+              offset,
+              inherited?.color ?? theme.colors.text,
+              frame.runs,
+              frame.now,
+            )}
+          </Text>
+        );
+      };
+    }
+    return base;
+  }, [rules, theme.colors.text, plan, frame]);
+
+  const blocks = useMemo(
+    () =>
+      plan &&
+      nodes.map(node => (
+        <MarkdownBlock
+          key={node.key}
+          node={node}
+          styles={markdownStyles}
+          rules={rules}
+        />
+      )),
+    [plan, nodes, markdownStyles, rules],
+  );
+
+  if (plan && blocks) {
+    const settled = frame?.runs[0]?.start ?? frame?.end ?? plan.text.length;
+    const visible = frame ? plan.visible(frame.end) : nodes;
+    return (
+      <View>
+        {visible.map((node, index) => {
+          const next = nodes[index + 1];
+          const end = next ? plan.offsets.get(next)! : plan.text.length;
+          if (end <= settled) return blocks[index];
+          return (
+            <MarkdownBlock
+              key={node.key}
+              node={node}
+              styles={markdownStyles}
+              rules={activeRules}
+            />
+          );
+        })}
+      </View>
+    );
+  }
 
   return (
     <MarkdownAst
