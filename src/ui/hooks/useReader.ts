@@ -35,15 +35,14 @@ import {useTheme} from '../theme/ThemeProvider';
 import {loadMarks, noMarks, useMarks} from '../../features/reading/annotations';
 import type {MarkColor, MarkKind} from '../../domain/annotations';
 import {readerHtml} from '../components/reading/readerHtml';
+import type {
+  ReaderEvent,
+  ReaderCommand,
+} from '../components/reading/readerProtocol';
 import {useSettingsStore} from '../../features/settings/settingsStore';
 
 type Panel = 'closed' | 'half' | 'full';
-type SelectionBox = {
-  top: number;
-  bottom: number;
-  left: number;
-  right: number;
-};
+
 type Sheet = {
   ids?: string[];
   kind?: MarkKind;
@@ -92,7 +91,8 @@ export function useReader(
     range: TextRange;
   };
   const [draft, setDraft] = useState<Draft>();
-  const [selectionBox, setSelectionBox] = useState<SelectionBox>();
+  const [selectionBox, setSelectionBox] =
+    useState<ReaderEvent['selectionBox']>();
   const [side, setSide] = useState<Side>();
   const contentsOpen = side?.kind === 'contents';
   const sheet = side?.kind === 'sheet' ? side.sheet : undefined;
@@ -168,7 +168,7 @@ export function useReader(
     [session, colors, preview],
   );
   const post = useCallback(
-    (data: object) =>
+    (data: ReaderCommand) =>
       send.current(JSON.stringify({...data, revision: doc?.revision})),
     [doc?.revision],
   );
@@ -244,7 +244,7 @@ export function useReader(
 
   function receive(data: string) {
     if (!doc) return;
-    const event = JSON.parse(data);
+    const event: ReaderEvent & {revision: string} = JSON.parse(data);
     if (event.revision !== doc.revision) return;
     if (typeof event.image === 'string') {
       const image = event.image;
@@ -284,10 +284,11 @@ export function useReader(
       doc.blocks[event.position.first] &&
       doc.blocks[event.position.last]
     ) {
-      position.current = event.position;
+      const current = event.position;
+      position.current = current;
       clearTimeout(timer.current);
       timer.current = setTimeout(() => {
-        void savePosition(doc.revision, event.position).catch(() => {});
+        void savePosition(doc.revision, current).catch(() => {});
       }, READING.progressDelayMs);
     } else if (event.selection === null) {
       setSelection(undefined);

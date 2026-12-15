@@ -47,7 +47,7 @@ test('跨段批注、重叠选文、离线重开与编辑删除', async ({page})
     selection.setBaseAndExtent(
       el.firstChild!,
       2,
-      el.nextElementSibling!.nextElementSibling!.firstChild!,
+      el.ownerDocument.querySelectorAll('p')[1].firstChild!,
       4,
     );
   });
