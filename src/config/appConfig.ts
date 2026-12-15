@@ -74,6 +74,17 @@ export const CHAT_LIMITS = {
   maxDiagnosticIdLength: 256,
 } as const;
 
+export const STREAM_DISPLAY = {
+  charactersPerSecond: 110,
+  bufferSeconds: 0.4,
+  responseRate: 5,
+  finishMs: 300,
+  waitDelayMs: 300,
+  fadeMs: 400,
+  blurEm: 0.09,
+  shimmerMs: 1600,
+} as const;
+
 export const CHAT_SCROLL_BOTTOM_TOLERANCE = 12;
 
 export const JAVASCRIPT_LIMITS = {

@@ -1,5 +1,7 @@
 import React, {useCallback, useEffect, useMemo, useRef, useState} from 'react';
-import {ActivityIndicator, StyleSheet, View} from 'react-native';
+import {StyleSheet, View} from 'react-native';
+import Animated, {FadeIn, useReducedMotion} from 'react-native-reanimated';
+import {motion} from '../theme/tokens';
 import type {AssistantMessage} from '../../domain/chat/types';
 import {DEFAULT_REFUSAL_MESSAGE} from '../../config/appConfig';
 import {downloadReceipt} from '../../features/reading/download';
@@ -14,6 +16,7 @@ import {IconButton} from '../primitives/IconButton';
 import {AskUserCard} from './AskUserCard';
 import {CitationSources} from './CitationSources';
 import {MarkdownText} from './MarkdownText';
+import {StreamWait} from './StreamWait';
 import {ThinkingBlock} from './ThinkingBlock';
 import {ToolCard} from './ToolCard';
 import {ToolProcessDisclosure} from './ToolProcessDisclosure';
@@ -70,7 +73,7 @@ export function AssistantMessageView({
   onOpenFile,
 }: AssistantMessageViewProps) {
   const theme = useTheme();
-  const {colors, spacing} = theme;
+  const {spacing} = theme;
   const blocks = useMemo(() => {
     const downloads = new Set<string>();
     return toBlocks(message).filter(block => {
@@ -93,6 +96,8 @@ export function AssistantMessageView({
       ? groupToolProcess(blocks)
       : blocks;
 
+  const [startedLive] = useState(isStreaming);
+  const reduced = useReducedMotion();
   const canCopy = message.content.trim().length > 0 && !isStreaming;
 
   // 复制成功的短暂反馈：图标换成对勾，1.6s 后恢复。
@@ -125,7 +130,7 @@ export function AssistantMessageView({
     blocks.length === 0 && message.status === 'streaming' && isStreaming;
 
   return (
-    <View style={{gap: spacing.xs}}>
+    <View aria-busy={isStreaming} style={{gap: spacing.xs}}>
       {displayBlocks.map((block, index) => {
         if (block.kind === 'process') {
           return (
@@ -183,6 +188,16 @@ export function AssistantMessageView({
           <MarkdownText
             key={`text-${block.segmentIndex}`}
             content={block.text}
+            streaming={
+              isStreaming &&
+              message.status === 'streaming' &&
+              block === blocks.at(-1)
+            }
+            finish={
+              startedLive &&
+              message.status === 'complete' &&
+              block === blocks.at(-1)
+            }
             references={references}
             annotations={annotations}
             onOpenPath={onOpenFile}
@@ -190,27 +205,11 @@ export function AssistantMessageView({
         );
       })}
 
-      {isEmpty ? (
-        <View
-          style={[
-            styles.inlineStatus,
-            {gap: spacing.sm, paddingVertical: spacing.xs},
-          ]}
-        >
-          <ActivityIndicator size="small" color={colors.accent} />
-          <AppText variant="body" tone="secondary">
-            正在生成…
-          </AppText>
-        </View>
-      ) : null}
-
-      {message.status === 'streaming' && isStreaming && !isEmpty ? (
-        <View style={[styles.inlineStatus, {gap: 6, marginTop: spacing.xs}]}>
-          <ActivityIndicator size="small" color={colors.accent} />
-          <AppText variant="footnote" tone="tertiary">
-            正在生成
-          </AppText>
-        </View>
+      {isEmpty ? <StreamWait /> : null}
+      {startedLive ? (
+        <AppText aria-live="polite" style={styles.announcement}>
+          {!isStreaming && message.status === 'complete' ? '回答已生成' : ''}
+        </AppText>
       ) : null}
 
       {message.status === 'refused' ? (
@@ -275,7 +274,12 @@ export function AssistantMessageView({
       <CitationSources annotations={message.annotations} />
 
       {canCopy || (!isStreaming && message.status !== 'error') ? (
-        <View
+        <Animated.View
+          entering={
+            startedLive && !reduced
+              ? FadeIn.duration(motion.duration.enter).easing(motion.easeOut)
+              : undefined
+          }
           style={[
             styles.actions,
             {
@@ -304,16 +308,19 @@ export function AssistantMessageView({
               onPress={onRegenerate}
             />
           ) : null}
-        </View>
+        </Animated.View>
       ) : null}
     </View>
   );
 }
 
 const styles = StyleSheet.create({
-  inlineStatus: {
-    flexDirection: 'row',
-    alignItems: 'center',
+  announcement: {
+    position: 'absolute',
+    width: 1,
+    height: 1,
+    overflow: 'hidden',
+    opacity: 0,
   },
   retryRow: {
     marginTop: 8,

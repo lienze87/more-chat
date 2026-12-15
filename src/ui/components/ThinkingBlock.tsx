@@ -3,6 +3,7 @@ import {View} from 'react-native';
 import {formatDuration} from '../../utils/text';
 import {AppText} from '../primitives/AppText';
 import {useTheme} from '../theme/ThemeProvider';
+import {fadingText, useStreamText} from './StreamText';
 import {CollapsibleCard} from './CollapsibleCard';
 
 interface ThinkingBlockProps {
@@ -14,6 +15,34 @@ interface ThinkingBlockProps {
   endedAt?: number;
   /** 由外层容器提供底色与分割线时使用无卡片样式。 */
   flush?: boolean;
+}
+
+function ThinkingText({
+  text,
+  streaming,
+}: Pick<ThinkingBlockProps, 'text' | 'streaming'>) {
+  const {colors} = useTheme();
+  const [initial] = useState(text);
+  const tail = text.startsWith(initial) ? text.slice(initial.length) : '';
+  const frame = useStreamText(tail, streaming, false);
+  return (
+    <AppText variant="footnote" tone="secondary">
+      {frame ? (
+        <>
+          {initial}
+          {fadingText(
+            tail.slice(0, frame.end),
+            0,
+            colors.textSecondary,
+            frame.runs,
+            frame.now,
+          )}
+        </>
+      ) : (
+        text
+      )}
+    </AppText>
+  );
 }
 
 /** 深度思考过程：按需展开，流式期间实时刷新耗时。 */
@@ -44,9 +73,7 @@ export function ThinkingBlock({
   return (
     <CollapsibleCard icon="spark" label={label} flush={flush}>
       <View style={{paddingHorizontal: spacing.md, paddingBottom: spacing.md}}>
-        <AppText variant="footnote" tone="secondary">
-          {text}
-        </AppText>
+        <ThinkingText text={text} streaming={streaming} />
       </View>
     </CollapsibleCard>
   );
