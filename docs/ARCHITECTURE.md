@@ -130,6 +130,12 @@ ChatScreen.submit
 
 [`code_exec` 设计与维护说明](CODE_EXEC.md)记录脚本接口、宿主工具桥接、各平台的执行后端及验证方式。
 
+## 阅读器正文
+
+[reader-web](../reader-web/src/main.tsx) 是独立编译的展示层。它从宿主共享领域类型、运行配置和[消息协议](../src/ui/components/reading/readerProtocol.ts)。[构建脚本](../reader-web/build.mjs) 将 SolidJS、正文脚本和 CSS 内联到 HTML 模板。[readerHtml](../src/ui/components/reading/readerHtml.ts) 注入转义后的文档数据、主题与初始位置，原生 WebView 和 Web iframe 加载同一份 HTML。
+
+[通信桥](../reader-web/src/bridge/transport.ts) 按文档版本过滤消息。[useReader](../src/ui/hooks/useReader.ts) 收到就绪事件后同步标注、讨论和阅读设置，继续负责保存进度和调用宿主操作。选区偏移与复制由[原生选区逻辑](../reader-web/src/dom/selection.ts) 处理。
+
 ## pnpm 依赖布局
 
 仓库使用 pnpm 的默认 isolated 布局。pnpm 版本以 [CI 配置](../.github/workflows/ci.yml) 为准。

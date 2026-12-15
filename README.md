@@ -24,6 +24,10 @@ pnpm web
 
 打开 `http://localhost:8081`，在 **设置 → 接口与模型** 填入 DeepSeek API Key 并保存。Android 使用系统凭据存储保存 Key。Web 刷新后需重新输入。
 
+### 开发阅读器正文
+
+Metro 启动和导出时会用 Vite 将 [SolidJS 阅读器](reader-web/src/main.tsx) 的脚本和样式内联为单页 HTML。开发时先运行 `pnpm web` 或 `pnpm android`，在另一个终端运行 `pnpm reader:watch`，保存正文源码后会自动重新打包。只构建一次可用 `pnpm reader:build`。生成的 `reader-web/compiled.js` 由 Metro 导入，无需提交。
+
 ## Android
 
 本地编译需要 Android SDK 和 JDK。按 [Android 的 JDK 配置说明](https://developer.android.com/build/jdks) 选择与 Gradle 兼容的版本。SDK 与 Build Tools 版本见安装后的 `node_modules/react-native/gradle/libs.versions.toml`，NDK 和 CMake 版本见 [Expo 配置插件](plugins/withAndroidSdkVersions.js)。

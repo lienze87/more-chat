@@ -96,7 +96,7 @@ export const ICONS = {
 - [ReadingBar](../src/ui/components/reading/ReadingBar.tsx) 中的摘录紧邻输入框。选文后的紧凑工具条浮在选文上方，只显示复制、标注和翻译；标注打开编辑页，空文字保存为高亮。原生 WebView 的选中菜单通过 `menuItems={[]}` 抑制，Web 端保留系统菜单。
 - [阅读导航](../src/ui/components/reading/ReaderNavigation.tsx) 的目录按钮打开 [ReaderContents](../src/ui/components/reading/ReaderContents.tsx) 独立页面，完整列出当前版本的章节；返回时保留正文位置，点章节跳转到对应位置。没有标题的文档以文档标题作为唯一条目。阅读页只保留标注和目录入口，设置和文件管理从侧边栏进入。
 - 窄屏底部只保留关闭、标注和目录三个白底圆钮：关闭靠左，标注和目录靠右；图标 16（宽屏顶栏 20），32 的圆钮承载白底、边框和阴影，触控区域保持 48。
-- [readerHtml](../src/ui/components/reading/readerHtml.ts) 在正文中渲染 MathML。高亮边界不能拆开行内公式，选区偏移按原文文本计算。讨论用正文左缘的圆点 + 条数表示，绝对定位、不参与正文流；批注与操作按钮不计入正文。
+- [正文组件](../reader-web/src/components/Document.tsx) 使用 SolidJS 组织插图、段落、批注和讨论入口。[文本渲染](../reader-web/src/dom/text.ts) 用原生 DOM 创建正文和 MathML，保留未修改段落的文本节点。高亮边界不能拆开行内公式，选区偏移按原文文本计算。讨论用正文左缘的圆点 + 条数表示，绝对定位、不参与正文流；批注与操作按钮不计入正文。
 - 标注页、目录页和 AI 修改标注确认页共用 [ReaderSidePage](../src/ui/components/reading/ReaderSidePage.tsx)：从右侧滑入、顶部固定返回键。
 
 ## 导航和设置

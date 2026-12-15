@@ -226,7 +226,7 @@ Android 和 iOS 的 WebView 原生选中菜单会被抑制，只显示阅读工�
 
 批注以纯文本渲染在原文块之外，选择正文、检索和计算引用偏移只使用原始文档。新增、编辑或撤销标注时按块更新，并保持当前可见原文的位置。
 
-单条折叠状态只在当前阅读页面内生效。整篇文档的批注显示方式保存在设置中，可选值为 `expanded`、`collapsed` 和 `hidden`，默认展开。切换显示模式只改变排版，用户仍可在列表中检索、编辑和删除标注。[行内渲染](../src/ui/components/reading/readerHtml.ts) · [标注面板](../src/ui/components/reading/AnnotationPanel.tsx)
+单条折叠状态只在当前阅读页面内生效。整篇文档的批注显示方式保存在设置中，可选值为 `expanded`、`collapsed` 和 `hidden`，默认展开。切换显示模式只改变排版，用户仍可在列表中检索、编辑和删除标注。[行内渲染](../reader-web/src/components/InlineNote.tsx) · [标注面板](../src/ui/components/reading/AnnotationPanel.tsx)
 
 ### 存储与工具权限
 
