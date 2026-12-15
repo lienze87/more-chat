@@ -99,3 +99,6 @@ blob-report/
 # Environment overrides
 .env
 .env.local
+
+# Vite reader bundle
+/reader-web/compiled.js

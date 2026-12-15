@@ -37,6 +37,15 @@
     "eslint/no-await-in-loop": "off",
     "react/no-array-index-key": "off"
   },
+  "overrides": [
+    {
+      "files": ["reader-web/src/**/*.tsx"],
+      "rules": {
+        "react/react-in-jsx-scope": "off",
+        "import/no-unassigned-import": "off"
+      }
+    }
+  ],
   "ignorePatterns": [
     "node_modules/**",
     "android/**",

@@ -8,7 +8,11 @@ const script = join(__dirname, '..', '..', 'scripts', 'check-architecture.mjs');
 function checkFixture(files) {
   const root = mkdtempSync(join(tmpdir(), 'morechat-arch-'));
   try {
-    for (const [name, source] of Object.entries({'App.tsx': '', ...files})) {
+    for (const [name, source] of Object.entries({
+      'App.tsx': '',
+      'reader-web/src/main.tsx': '',
+      ...files,
+    })) {
       const file = join(root, name);
       mkdirSync(dirname(file), {recursive: true});
       writeFileSync(file, source);
@@ -147,4 +151,16 @@ it('reports the location of an unresolved dynamic import', () => {
 
   expect(result.status).toBe(1);
   expect(result.stderr).toContain('src/features/sample.ts:2 -> ./missing');
+});
+
+it('keeps the reader independent from host implementations', () => {
+  const result = checkFixture({
+    'reader-web/src/main.tsx': "import '../../src/features/reader';",
+    'src/features/reader.ts': '',
+  });
+  expect(result.status).toBe(1);
+  expect(result.stderr).toContain(
+    'reader-web/src/main.tsx:1 -> src/features/reader.ts',
+  );
+  expect(result.stderr).toContain('阅读器正文只共享');
 });

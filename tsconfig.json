@@ -5,5 +5,5 @@
     "types": ["jest"]
   },
   "include": ["**/*.ts", "**/*.tsx"],
-  "exclude": ["node_modules", "android", "ios", "build", "dist"]
+  "exclude": ["node_modules", "android", "ios", "build", "dist", "reader-web"]
 }

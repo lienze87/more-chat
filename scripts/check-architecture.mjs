@@ -67,13 +67,20 @@ function resolveSpecifier(fromFile, specifier, known) {
       path.posix.join(path.posix.dirname(fromFile), specifier),
     );
     // 非脚本资源（如 src 里 import package.json 取版本号）只需文件存在。
-    if (base.endsWith('.json')) {
+    if (base.endsWith('.json') || base.endsWith('.css')) {
       if (existsSync(path.join(ROOT, base))) {
         return base;
       }
       return null;
     }
-    for (const suffix of ['.ts', '.tsx', '/index.ts', '/index.tsx', '']) {
+    for (const suffix of [
+      '.ts',
+      '.tsx',
+      '.d.ts',
+      '/index.ts',
+      '/index.tsx',
+      '',
+    ]) {
       if (known.has(base + suffix)) {
         candidates.push(base + suffix);
       }
@@ -87,9 +94,11 @@ function resolveSpecifier(fromFile, specifier, known) {
 }
 
 async function buildGraph() {
-  const files = [...(await collect(SOURCE_DIR)), 'App.tsx'].filter(
-    file => file.endsWith('.tsx') || file.endsWith('.ts'),
-  );
+  const files = [
+    ...(await collect(SOURCE_DIR)),
+    ...(await collect(path.join(ROOT, 'reader-web'))),
+    'App.tsx',
+  ].filter(file => file.endsWith('.tsx') || file.endsWith('.ts'));
   const known = new Set(files);
   const graph = new Map();
   for (const file of files) {
@@ -123,6 +132,11 @@ async function buildGraph() {
 
 /** 分层规则：命中即视为层次倒置。 */
 const RULES = [
+  {
+    from: /^reader-web\//,
+    to: /^src\/(?!domain\/|config\/|ui\/components\/reading\/readerProtocol\.ts$)/,
+    reason: '阅读器正文只共享领域类型、配置和阅读器消息协议',
+  },
   {
     from: /^src\/domain\//,
     to: /^(?!src\/domain\/)(?!zod$)/,

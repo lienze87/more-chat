@@ -22,7 +22,9 @@
     "lint:staged": "lint-staged",
     "knip": "knip",
     "arch": "node scripts/check-architecture.mjs",
-    "typecheck": "tsc --noEmit",
+    "reader:build": "node reader-web/build.mjs",
+    "reader:watch": "node reader-web/build.mjs --watch",
+    "typecheck": "tsc --noEmit && tsc --noEmit -p reader-web",
     "test": "node --experimental-vm-modules node_modules/jest/bin/jest.js",
     "test:unit": "pnpm test __tests__/unit",
     "test:integration": "pnpm test __tests__/integration",
@@ -112,7 +114,10 @@
     "oxfmt": "^0.79.0",
     "oxlint": "^1.94.0",
     "playwright": "1.63.0",
-    "typescript": "~6.0.3"
+    "solid-js": "^1.9.21",
+    "typescript": "~6.0.3",
+    "vite": "^8.4.4",
+    "vite-plugin-solid": "^2.11.17"
   },
   "engines": {
     "node": "^22.22.1 || ^24.3.0 || >=26.0.0"
