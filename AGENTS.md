@@ -32,6 +32,9 @@ MoreChat 是使用 TypeScript、React Native 和 Expo 构建的单包应用，An
 ## 开发与验证
 
 - 使用 Node.js 与 pnpm 执行仓库脚本。Node.js 最低版本见 `package.json` 的 `engines`，pnpm 版本与 CI 对齐。
+- **pnpm 依赖发布日期校验**。CI 执行 `pnpm install --frozen-lockfile` 时若报 `ERR_PNPM_MINIMUM_RELEASE_AGE_VIOLATION`，先核对日志中的包名、版本、发布时间和 `minimumReleaseAge` 截止时间。当前保护期为 24 小时，本地安装成功也可能在 CI 被拒绝。
+  - 可以等待时，保护期结束后重跑 CI。需要立即修复时，在 [pnpm-workspace.yaml](pnpm-workspace.yaml) 的 `overrides` 中锁定已过保护期的兼容版本，注释说明原因。直接依赖在 `package.json` 中保留包含该版本的兼容范围，不关闭或缩短保护期。
+  - 用与 CI 一致的 pnpm 执行 `pnpm install --lockfile-only` 更新锁文件，核对依赖变更，再运行 `pnpm install --frozen-lockfile` 验证。下次升级时检查是否可以移除临时锁定。
 - 文档改动用 `git diff --check` 与 `pnpm exec oxfmt --check <文件>` 验证，并核对新增的相对链接。
 - 测试统一放在 `__tests__`：`unit/` 单元、`integration/` 集成、`e2e/` Maestro Flow、`web/` Playwright。单点行为改动运行 `pnpm test --runInBand <测试文件>`，按类型跑用 `pnpm test:unit` 或 `pnpm test:integration`；跨模块改动按需执行 `pnpm arch`、`pnpm typecheck` 或完整的 `pnpm check`。
 - 端到端测试使用 [Maestro](docs/E2E_TESTING.md)：`pnpm test:e2e` 跑冒烟 Flow，`pnpm test:e2e:live` 会发起真实 DeepSeek 请求。改关键交互时同步补 `testID` 与 `__tests__/e2e/flows`。
