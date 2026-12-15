@@ -402,14 +402,21 @@ function selectionBox(){
   if(!rect.width&&!rect.height)return;
   return {top:rect.top,bottom:rect.bottom,left:rect.left,right:rect.right};
 }
+// 点击公式也能产生引用，只有正文选区消失时才从 selectionchange 清除它。
+let hasTextSelection=false;
+function clearCollapsedSelection(){
+  if(!getSelection()?.isCollapsed)return;
+  hasTextSelection=false;
+  emit({selection:null});
+}
 document.addEventListener('selectionchange',()=>{
   const selection=selectedRange();
-  if(selection)emit({selection,selectionBox:selectionBox()});
+  if(selection){
+    hasTextSelection=true;
+    emit({selection,selectionBox:selectionBox()});
+  }else if(hasTextSelection)clearCollapsedSelection();
 });
-addEventListener('pointerup',()=>{
-  const selection=getSelection();
-  if(!selection||selection.isCollapsed)emit({selection:null});
-});
+addEventListener('pointerup',clearCollapsedSelection);
 document.addEventListener('copy',event=>{
   const range=selectedRange();
   if(!range||!event.clipboardData)return;

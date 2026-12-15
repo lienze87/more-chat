@@ -183,11 +183,12 @@ test('选文工具条浮在选文上方，取消选中后消失', async ({page, 
   await page.getByText('打开', {exact: true}).click();
   const frame = page.frameLocator('iframe[title="阅读正文"]');
   const paragraph = frame.locator('p').first();
-  await paragraph.evaluate(el => {
-    const text = el.firstChild!;
-    el.ownerDocument.getSelection()!.setBaseAndExtent(text, 6, text, 25);
-    el.ownerDocument.dispatchEvent(new Event('selectionchange'));
-  });
+  const selectText = () =>
+    paragraph.evaluate(el => {
+      const text = el.firstChild!;
+      el.ownerDocument.getSelection()!.setBaseAndExtent(text, 6, text, 25);
+    });
+  await selectText();
   const bar = page.getByTestId('reader-selection-bar');
   await expect(bar).toBeVisible();
   const barBox = (await bar.boundingBox())!;
@@ -201,6 +202,11 @@ test('选文工具条浮在选文上方，取消选中后消失', async ({page, 
   expect(barBox.y + barBox.height).toBeLessThanOrEqual(
     frameBox.y + selectionTop + 1,
   );
+  await paragraph.evaluate(el =>
+    el.ownerDocument.getSelection()!.removeAllRanges(),
+  );
+  await expect(bar).toHaveCount(0);
+  await selectText();
   await page.getByTestId('reader-copy').click();
   await expect(page.getByText('已复制')).toBeVisible();
   await frame.locator('p').nth(1).click();
