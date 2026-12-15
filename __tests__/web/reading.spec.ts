@@ -86,7 +86,7 @@ test('跨章节选文提问、引用跳转和恢复阅读', async ({page}) => {
     selection.setBaseAndExtent(
       el.firstChild!,
       5,
-      el.nextElementSibling!.nextElementSibling!.firstChild!,
+      el.ownerDocument.querySelectorAll('p')[1].firstChild!,
       6,
     );
   });
