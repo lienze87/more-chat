@@ -39,7 +39,6 @@ export interface ReaderEvent {
   compact?: boolean;
   position?: ReadingPosition;
   selection?: TextRange | null;
-  selectionBox?: Pick<DOMRect, 'top' | 'bottom' | 'left' | 'right'>;
   original?: string;
   ask?: string;
   marks?: string[];

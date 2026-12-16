@@ -17,6 +17,7 @@ export const ICONS = {
   expand: 'expand-outline',
   contract: 'contract-outline',
   annotations: 'pencil-outline',
+  translate: 'language-outline',
   recent: 'time-outline',
   filter: 'options-outline',
   menu: 'menu',

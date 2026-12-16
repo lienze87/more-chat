@@ -162,8 +162,7 @@ test('目录页完整显示章节，返回不改变阅读位置，点标题才�
   await expect(frame.getByText('Paper', {exact: true})).toBeInViewport();
 });
 
-test('选文工具条浮在选文上方，取消选中后消失', async ({page, context}) => {
-  await context.grantPermissions(['clipboard-read', 'clipboard-write']);
+test('翻译按钮常驻，无选区时提示，选区时用于翻译和标注', async ({page}) => {
   await page.setViewportSize({width: 390, height: 844});
   await page.route('https://arxiv.org/html/**', route =>
     route.fulfill({
@@ -174,43 +173,88 @@ test('选文工具条浮在选文上方，取消选中后消失', async ({page, 
         '<p>Second paragraph text.</p></article>',
     }),
   );
+  await page.route('**/models', route => route.fulfill({json: {data: []}}));
+  let sent = '';
+  await page.route('**/chat/completions', route => {
+    const last = route.request().postDataJSON().messages.at(-1);
+    if (last.role === 'user') sent = last.content;
+    return route.fulfill({
+      contentType: 'text/event-stream',
+      body:
+        'data: ' +
+        JSON.stringify({
+          choices: [
+            {index: 0, delta: {content: '译文'}, finish_reason: 'stop'},
+          ],
+        }) +
+        '\n\ndata: [DONE]\n\n',
+    });
+  });
   await page.goto('/');
   await page.getByTestId('open-drawer').click();
-  await page.getByTestId('drawer-files').click();
-  await page.getByTestId('files-library').click();
-  await page.getByTestId('library-import').click();
-  await page.getByPlaceholder('论文链接或编号').fill('1706.03762v7');
-  await page.getByText('打开', {exact: true}).click();
+  await page.getByTestId('drawer-settings').click();
+  await page.getByTestId('settings-category-api').click();
+  await page.getByTestId('settings-api-key').fill('sk-test');
+  await page.getByLabel('保存 API Key').click();
+  await page.getByTestId('page-back').last().click();
+  await page.getByTestId('page-back').click();
+  await page.getByTestId('composer-input').fill('1706.03762v7');
+  await page.getByTestId('open-arxiv').click();
+  await expect(page.getByTestId('reader-preview-page')).toHaveCount(0);
   const frame = page.frameLocator('iframe[title="阅读正文"]');
   const paragraph = frame.locator('p').first();
-  const selectText = () =>
-    paragraph.evaluate(el => {
-      const text = el.firstChild!;
-      el.ownerDocument.getSelection()!.setBaseAndExtent(text, 6, text, 25);
-    });
-  await selectText();
-  const bar = page.getByTestId('reader-selection-bar');
-  await expect(bar).toBeVisible();
-  const barBox = (await bar.boundingBox())!;
-  const frameBox = (await page
-    .locator('iframe[title="阅读正文"]')
-    .boundingBox())!;
-  const selectionTop = await frame.locator('body').evaluate(() => {
-    const selection = document.getSelection()!;
-    return selection.getRangeAt(0).getBoundingClientRect().top;
+  const selectText = (start: number, end: number) =>
+    paragraph.evaluate(
+      (el, range: {start: number; end: number}) => {
+        const text = el.firstChild!;
+        el.ownerDocument
+          .getSelection()!
+          .setBaseAndExtent(text, range.start, text, range.end);
+      },
+      {start, end},
+    );
+  await expect(paragraph).toContainText('First paragraph');
+  const translate = page.getByTestId('reader-翻译');
+  await expect(translate).toBeVisible();
+  await translate.click();
+  await expect(page.getByText('请先选中要翻译的内容')).toBeVisible();
+  await expect(page.getByText('请先选中要翻译的内容')).toHaveCount(0);
+  await selectText(6, 25);
+  await expect(page.getByTestId('reader-selection-bar')).toHaveCount(0);
+  await expect(translate).toBeVisible();
+  const translateBox = (await translate.boundingBox())!;
+  const marksBox = (await page.getByTestId('reader-marks').boundingBox())!;
+  expect(translateBox.x + translateBox.width).toBeLessThanOrEqual(marksBox.x);
+  const copied = await frame.locator('body').evaluate(() => {
+    const clipboard = new DataTransfer();
+    document.dispatchEvent(
+      new ClipboardEvent('copy', {
+        clipboardData: clipboard,
+        bubbles: true,
+        cancelable: true,
+      }),
+    );
+    return clipboard.getData('text/plain');
   });
-  expect(barBox.y + barBox.height).toBeLessThanOrEqual(
-    frameBox.y + selectionTop + 1,
-  );
-  await paragraph.evaluate(el =>
-    el.ownerDocument.getSelection()!.removeAllRanges(),
-  );
-  await expect(bar).toHaveCount(0);
-  await selectText();
-  await page.getByTestId('reader-copy').click();
-  await expect(page.getByText('已复制')).toBeVisible();
-  await frame.locator('p').nth(1).click();
-  await expect(bar).toHaveCount(0);
+  expect(copied).toContain('paragraph with');
+  const marks = page.getByTestId('reader-marks');
+  await expect(marks).toHaveAttribute('aria-label', '添加标注');
+  await marks.click();
+  await expect(page.getByTestId('annotation-text')).toBeVisible();
+  await page.getByTestId('page-back').last().click();
+  await expect(page.getByTestId('annotation-text')).toHaveCount(0);
+  await expect(translate).toBeVisible();
+  await translate.click();
+  await expect(page.getByText('请先选中要翻译的内容')).toBeVisible();
+  await expect(page.getByText('请先选中要翻译的内容')).toHaveCount(0);
+  await expect(marks).toHaveAttribute('aria-label', '查看标注');
+  await marks.click();
+  await expect(page.getByTestId('annotation-search')).toBeVisible();
+  await page.getByTestId('page-back').last().click();
+  await selectText(30, 35);
+  await expect(translate).toBeVisible();
+  await translate.click();
+  await expect.poll(() => sent).toContain('翻译这段选文。');
 });
 
 test('无标题文档在目录里以文档标题作为唯一条目', async ({page}) => {

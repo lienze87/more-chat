@@ -47,7 +47,10 @@ test('预览与阅读共用数学排版和文件链接，只有明确选择才�
       )
       .toBe(1);
     await frame.locator('math msub').click();
-    await expect(button('reader-note')).toBeVisible();
+    await expect(button('reader-marks')).toHaveAttribute(
+      'aria-label',
+      '添加标注',
+    );
     await expect(button('reader-翻译')).toHaveCount(0);
     await expect(button('reader-panel')).toHaveCount(0);
     await expect(button('reader-exit')).toBeVisible();
@@ -162,7 +165,7 @@ test('宽屏独立预览支持标注、源文本和相对链接返回', async ({
   await expect(page.getByText(/# 独立文档/)).toBeVisible();
   await page.getByLabel('查看预览').click();
   await frame.locator('math msub').click();
-  await button('reader-note').click();
+  await button('reader-marks').click();
   await button('annotation-text').fill('预览批注');
   await button('annotation-save').click();
   await expect(frame.locator('aside')).toContainText('预览批注');
