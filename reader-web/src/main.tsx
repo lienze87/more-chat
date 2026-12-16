@@ -10,6 +10,7 @@ import {
   updateViewport,
   preservePosition,
 } from './dom/viewport';
+import './dom/selection';
 import './styles/reader.css';
 
 for (const [key, color] of Object.entries(data.colors)) {

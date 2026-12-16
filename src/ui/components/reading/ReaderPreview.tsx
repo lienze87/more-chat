@@ -117,10 +117,7 @@ function PreviewBody({
   });
   return (
     <View style={{flex: 1}} testID="reader-preview-page">
-      <ReaderViewport
-        reader={reader}
-        showSelectionBar={!!reader.selection && !reader.sheet}
-      />
+      <ReaderViewport reader={reader} />
       {/* 与协作模式一致：操作栏悬浮在正文上，不参与视口高度计算；标注页打开时隐藏。 */}
       {!reader.sheet ? (
         <View

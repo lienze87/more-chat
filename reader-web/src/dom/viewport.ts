@@ -3,7 +3,6 @@ import type {ReadingPosition} from '../../../src/domain/reading';
 import type {ReaderCommand} from '../../../src/ui/components/reading/readerProtocol';
 import {emit} from '../bridge/transport';
 import {nodes} from './text';
-import {selectionBox} from './selection';
 export const main = document.querySelector('main')!;
 export function layoutTalks() {
   for (const talk of main.querySelectorAll<HTMLElement>('.talk')) {
@@ -40,8 +39,6 @@ export function visible() {
           : Math.min(1, Math.max(0, -box.top / box.height)),
     },
   });
-  const selected = selectionBox();
-  if (selected) emit({selectionBox: selected});
 }
 export function restore(p: ReadingPosition) {
   resetScroll();

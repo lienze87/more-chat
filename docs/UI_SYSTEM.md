@@ -87,15 +87,15 @@ export const ICONS = {
 
 ## 阅读器组件
 
-文件管理中的 Markdown 和论文使用[独立预览](../src/ui/components/reading/ReaderPreview.tsx)。顶部提供返回，Markdown 另有源文本和文件操作。底部以悬浮圆钮提供退出、标注和目录：退出靠左，标注和目录靠右，与协作模式的阅读导航一致。独立预览只读，不进入协作。选文可复制或标注，批注不显示追问。独立预览与协作模式共用 H5 正文视口。
+文件管理中的 Markdown 和论文使用[独立预览](../src/ui/components/reading/ReaderPreview.tsx)。顶部提供返回，Markdown 另有源文本和文件操作；底部提供退出、标注和目录。独立预览只读，不进入协作，隐藏对话、讨论、翻译和追问，并与协作模式共用 H5 正文视口。
 
 从对话打开文档后使用以下布局。
 
 - [ReadingLayout](../src/ui/components/reading/ReadingLayout.tsx) 负责正文和对话的布局。窄屏对话覆盖在固定尺寸的正文视口上，只按面板高度扣除遮挡范围；悬浮操作栏不参与裁剪，正文延伸到面板上缘。全屏对话时，正文从触摸和读屏导航中隐藏。
 - 窄屏面板收起时保留一条常驻输入栏，点它展开半屏并聚焦输入。面板顶部用外阴影与正文分隔。宽屏默认左右并排，右栏是当前对话。
-- [ReadingBar](../src/ui/components/reading/ReadingBar.tsx) 中的摘录紧邻输入框。选文后的紧凑工具条浮在选文上方，只显示复制、标注和翻译；标注打开编辑页，空文字保存为高亮。原生 WebView 的选中菜单通过 `menuItems={[]}` 抑制，Web 端保留系统菜单。
-- [阅读导航](../src/ui/components/reading/ReaderNavigation.tsx) 的目录按钮打开 [ReaderContents](../src/ui/components/reading/ReaderContents.tsx) 独立页面，完整列出当前版本的章节；返回时保留正文位置，点章节跳转到对应位置。没有标题的文档以文档标题作为唯一条目。阅读页只保留标注和目录入口，设置和文件管理从侧边栏进入。
-- 窄屏底部只保留关闭、标注和目录三个白底圆钮：关闭靠左，标注和目录靠右；图标 16（宽屏顶栏 20），32 的圆钮承载白底、边框和阴影，触控区域保持 48。
+- [ReadingBar](../src/ui/components/reading/ReadingBar.tsx) 中的摘录紧邻输入框。阅读器保留 WebView 原生选中菜单，不显示自绘选文工具条。底部标注按钮有选区时打开新增标注编辑页（空文字保存为高亮），否则打开标注列表。协作模式的翻译按钮常驻在标注左侧：有选区时发送「翻译这段选文。」请求（生成中或导入时禁用），无选区时点击给出轻提示。
+- [阅读导航](../src/ui/components/reading/ReaderNavigation.tsx) 的目录按钮打开 [ReaderContents](../src/ui/components/reading/ReaderContents.tsx) 独立页面，完整列出当前版本的章节；返回时保留正文位置，点章节跳转到对应位置。没有标题的文档以文档标题作为唯一条目。阅读页只保留标注、翻译和目录入口，不设设置按钮；设置和文件管理从侧边栏进入。
+- 窄屏底部关闭靠左，标注和目录靠右；这些入口共用白底圆钮：图标 16（宽屏顶栏 20），32 的圆钮承载白底、边框和阴影，触控区域保持 48。
 - [正文组件](../reader-web/src/components/Document.tsx) 使用 SolidJS 组织插图、段落、批注和讨论入口。[文本渲染](../reader-web/src/dom/text.ts) 用原生 DOM 创建正文和 MathML，保留未修改段落的文本节点。高亮边界不能拆开行内公式，选区偏移按原文文本计算。讨论用正文左缘的圆点 + 条数表示，绝对定位、不参与正文流；批注与操作按钮不计入正文。
 - 标注页、目录页和 AI 修改标注确认页共用 [ReaderSidePage](../src/ui/components/reading/ReaderSidePage.tsx)：从右侧滑入、顶部固定返回键。
 

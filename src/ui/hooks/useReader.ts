@@ -91,14 +91,11 @@ export function useReader(
     range: TextRange;
   };
   const [draft, setDraft] = useState<Draft>();
-  const [selectionBox, setSelectionBox] =
-    useState<ReaderEvent['selectionBox']>();
   const [side, setSide] = useState<Side>();
   const contentsOpen = side?.kind === 'contents';
   const sheet = side?.kind === 'sheet' ? side.sheet : undefined;
   function setSelection(range?: TextRange) {
     if (range) setSide(undefined);
-    if (!range) setSelectionBox(undefined);
     setDraft(range && doc ? {revision: doc.revision, range} : undefined);
   }
   const setContentsOpen = useCallback((isOpen: boolean) => {
@@ -109,7 +106,6 @@ export function useReader(
     Keyboard.dismiss();
     setPanelState('closed');
     setDraft(undefined);
-    setSelectionBox(undefined);
     setSide({kind: 'contents'});
   }, []);
   const [ready, setReady] = useState(false);
@@ -132,7 +128,6 @@ export function useReader(
       return;
     }
     setDraft(undefined);
-    setSelectionBox(undefined);
     setSide({kind: 'sheet', sheet: value});
   }, []);
   const marks = useMarks(state =>
@@ -179,7 +174,6 @@ export function useReader(
     setSide(undefined);
     setSession(undefined);
     setDraft(undefined);
-    setSelectionBox(undefined);
     setLoading(false);
     setPanel('closed');
   }, [setPanel]);
@@ -305,10 +299,7 @@ export function useReader(
             ? current
             : {revision: doc.revision, range: result.data},
         );
-        if (event.selectionBox) setSelectionBox(event.selectionBox);
       }
-    } else if (event.selectionBox) {
-      setSelectionBox(event.selectionBox);
     } else if (event.original || event.ask) {
       const item = marks.find(
         mark => mark.id === (event.original ?? event.ask),
@@ -403,7 +394,6 @@ export function useReader(
 
   function clear() {
     setSelection(undefined);
-    setSelectionBox(undefined);
     post({clear: true});
   }
 
@@ -434,7 +424,6 @@ export function useReader(
     setPanel,
     wide,
     selection,
-    selectionBox,
     setSelection,
     clear,
     marks,

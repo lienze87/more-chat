@@ -43,18 +43,6 @@ function selectedRange() {
     : offset(b, r.endContainer, r.endOffset, true);
   return {first, last, start, end};
 }
-export function selectionBox() {
-  const selection = getSelection();
-  if (!selection || selection.isCollapsed || !selection.rangeCount) return;
-  const rect = selection.getRangeAt(0).getBoundingClientRect();
-  if (!rect.width && !rect.height) return;
-  return {
-    top: rect.top,
-    bottom: rect.bottom,
-    left: rect.left,
-    right: rect.right,
-  };
-}
 // 点击公式也能产生引用，只有正文选区消失时才从 selectionchange 清除它。
 let hasTextSelection = false;
 function clearCollapsedSelection() {
@@ -66,7 +54,7 @@ document.addEventListener('selectionchange', () => {
   const selection = selectedRange();
   if (selection) {
     hasTextSelection = true;
-    emit({selection, selectionBox: selectionBox()});
+    emit({selection});
   } else if (hasTextSelection) clearCollapsedSelection();
 });
 addEventListener('pointerup', clearCollapsedSelection);

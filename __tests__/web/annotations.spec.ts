@@ -51,7 +51,7 @@ test('跨段批注、重叠选文、离线重开与编辑删除', async ({page})
       4,
     );
   });
-  await page.getByTestId('reader-note').click();
+  await page.getByTestId('reader-marks').click();
   await page.getByTestId('annotation-text').fill('重点内容');
   await page.getByTestId('color-green').click();
   await page.getByTestId('annotation-save').click();
@@ -77,14 +77,8 @@ test('跨段批注、重叠选文、离线重开与编辑删除', async ({page})
     );
   const sheet = page.getByTestId('reader-panel');
   await expect(sheet.getByTestId('reader-提问')).toBeVisible();
-  const annotation = page.getByTestId('reader-note');
-  await expect
-    .poll(async () => {
-      const action = await annotation.boundingBox();
-      const grip = await page.getByTestId('reader-panel-handle').boundingBox();
-      return action!.y + action!.height <= grip!.y;
-    })
-    .toBe(true);
+  const annotation = page.getByTestId('reader-marks');
+  await expect(annotation).toBeVisible();
   await annotation.click();
   await expect(page.getByTestId('annotation-save')).toBeVisible();
   await page.getByTestId('color-yellow').click();
@@ -119,6 +113,7 @@ test('跨段批注、重叠选文、离线重开与编辑删除', async ({page})
   await note.getByText('我的批注').click();
   await note.getByText('追问').click();
   await expect(page.getByText('😀 Alpha Beta', {exact: true})).toBeVisible();
+  await page.getByLabel('移除选文').click();
   await page.getByTestId('reader-marks').click();
   const filters = page.getByTestId('annotation-filters');
   await filters.click();
@@ -228,7 +223,7 @@ test('行内公式前后保留选文坐标，标注删除和面板切换保留�
   await para.locator('math').first().click();
   const quote = page.getByTestId('reader-提问');
   await expect(quote).toContainText('d_k');
-  await page.getByTestId('reader-note').click();
+  await page.getByTestId('reader-marks').click();
   await page.getByTestId('color-blue').click();
   await page.getByTestId('annotation-save').click();
   await expect(para.locator('mark math')).toHaveCount(1);

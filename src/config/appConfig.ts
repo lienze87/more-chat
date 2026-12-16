@@ -32,7 +32,6 @@ export const READING = {
   highlightMs: 2200,
   wideWidth: 900,
   panelRatio: 0.2,
-  selectionBar: {topLimit: 64, topOffset: 52},
   scroll: {collapsePx: 32, expandPx: 64, reversalPx: 8, cooldownMs: 300},
   parserVersion: 2,
   mathMaxExpand: 500,
